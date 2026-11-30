@@ -66,7 +66,6 @@
     "register": "Регистрация",
     "userMenu": "Меню пользователя",
     "appNav": "Навигация приложения",
-    "projectLinks": "Ссылки проекта",
     "homeAria": "Vistynq — на главную",
     "dashboard": "Канвасы",
     "toDashboard": "К канвасам"
@@ -76,13 +75,7 @@
     "heroSubtitle": "Vistynq — ваши заметки, метки и связи между ними на одном пространстве.",
     "getStarted": "Начать",
     "footerRights": "© 2026 Vistynq — заметки и связи между ними",
-    "footerTagline": "Сделано с заботой о ваших идеях",
-    "docs": "Документация",
-    "api": "Описание API",
-    "uiux": "Оформление и интерфейс",
-    "roadmap": "Планы",
-    "menuTitle": "Меню",
-    "menuDescription": "Навигация по разделам лендинга"
+    "footerTagline": "Сделано с заботой о ваших идеях"
   },
   "auth": {
     "loginTitle": "Вход",

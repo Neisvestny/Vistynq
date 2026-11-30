@@ -55,64 +55,15 @@
   gap: var(--space-3);
 }
 
-/* Burger-кнопка: скрыта на десктопе, видна только на мобильном */
-.site-header__menu-btn {
-  display: none;
+/* Кнопки входа для гостя; на узких экранах их заменяет кнопка-аватар «G» */
+.site-header__auth {
+  display: inline-flex;
   align-items: center;
-  justify-content: center;
-  width: 2.5rem;
-  height: 2.5rem;
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-sm);
-  background: transparent;
-  color: var(--color-text);
-  cursor: pointer;
-  transition:
-    border-color var(--transition-fast),
-    color var(--transition-fast);
-}
-
-.site-header__menu-btn:hover {
-  border-color: var(--color-accent);
-  color: var(--color-accent);
-}
-
-/* Содержимое выдвижной панели */
-.site-header__sheet-body {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-4);
-  min-height: 100%;
-}
-
-.site-header__sheet-nav {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-2);
-}
-
-.site-header__sheet-nav a {
-  padding: 0.5rem 0;
-  font-size: 1rem;
-  color: var(--color-text-muted);
-  transition: color var(--transition-fast);
-}
-
-.site-header__sheet-nav a:hover {
-  color: var(--color-accent);
-}
-
-.site-header__sheet-actions {
-  display: flex;
-  flex-direction: column;
   gap: var(--space-3);
-  margin-top: auto;
-  padding-top: var(--space-5);
-  border-top: 1px solid var(--color-border);
 }
 
-.site-header__sheet-actions .ui-btn {
-  width: 100%;
+.site-header__guest {
+  display: none;
 }
 
 /* Hero */
@@ -316,27 +267,14 @@
 }
 
 .site-footer__inner {
-  display: grid;
-  grid-template-columns: 1fr auto 1fr;
+  display: flex;
   align-items: center;
+  justify-content: space-between;
   gap: var(--space-4);
 }
 
-.site-footer__links {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: center;
-  gap: var(--space-5);
-  font-size: 0.9rem;
-  color: var(--color-text-muted);
-}
-
-.site-footer__links a:hover {
-  color: var(--color-accent);
-}
-
 .site-footer__meta:last-child {
-  justify-self: end;
+  text-align: right;
 }
 
 .site-footer__meta {
@@ -367,16 +305,6 @@
   .cta__inner {
     grid-template-columns: 1fr;
   }
-
-  .site-footer__inner {
-    grid-template-columns: 1fr auto;
-  }
-
-  .site-footer__links {
-    grid-column: 1 / -1;
-    grid-row: 2;
-    justify-content: flex-start;
-  }
 }
 
 /* Телефон (≤767px) */
@@ -387,10 +315,10 @@
 
   .site-header__inner {
     grid-template-columns: max-content auto;
-    padding-block: var(--space-3);
   }
 
-  /* Десктопная навигация и кнопки уезжают в выдвижную панель */
+  /* Мобильный вариант: навигация убирается, действия прижаты вправо.
+     Вертикальных паддингов нет — высота шапки как на десктопе. */
   .site-header__nav {
     display: none;
   }
@@ -399,12 +327,42 @@
     justify-self: end;
   }
 
-  .site-header__actions > :not(.site-header__menu-btn) {
-    display: none;
+  /* Мобильный вариант: контролы шапки крупнее. Локализация — только масштаб,
+     дизайн не меняется. Высота шапки остаётся как на десктопе. */
+  .brand {
+    font-size: var(--font-size-xl);
   }
 
-  .site-header__menu-btn {
-    display: inline-flex;
+  .brand__mark {
+    width: 2.25rem;
+    height: 2.25rem;
+  }
+
+  .site-header__auth .ui-btn {
+    height: 2.625rem;
+    padding-inline: var(--space-5);
+    font-size: var(--font-size-base);
+  }
+
+  .user-avatar-btn {
+    width: 3.125rem;
+    height: 3.125rem;
+    font-size: var(--font-size-xl);
+  }
+
+  .language-switcher--compact {
+    gap: 3px;
+    padding: 3px;
+  }
+
+  .language-switcher--compact .language-switcher__btn {
+    min-width: 2.125rem;
+    min-height: 2.125rem;
+  }
+
+  .language-switcher__flag {
+    width: 1.5rem;
+    height: 1rem;
   }
 
   .hero {
@@ -446,16 +404,24 @@
   }
 
   .site-footer__inner {
-    grid-template-columns: 1fr;
+    flex-direction: column;
+    align-items: flex-start;
     gap: var(--space-3);
   }
 
-  .site-footer__links {
-    justify-content: flex-start;
+  .site-footer__meta:last-child {
+    text-align: left;
+  }
+}
+
+/* Очень узкий экран: кнопки входа сжимаются в кнопку-аватар «G» */
+@media (max-width: 560px) {
+  .site-header__auth {
+    display: none;
   }
 
-  .site-footer__meta:last-child {
-    justify-self: start;
+  .site-header__guest {
+    display: inline-flex;
   }
 }
 

@@ -1,7 +1,7 @@
 /**
  * Globalnoe UI-sostoyanie (docs/architecture.md §stores, R04).
- * Seychas — mobilnoe menyu (lenivyy sheet iz TheSiteHeader), polozhenie
- * paneli redaktora zametki (R28), lokal (R34) i mesto rasshireniya pod filtry (R29).
+ * Seychas — polozhenie paneli redaktora zametki (R28), lokal (R34) i mesto
+ * rasshireniya pod filtry (R29).
  */
 import { ref } from 'vue'
 import { defineStore } from 'pinia'
@@ -30,21 +30,8 @@ function writeNoteEditorSide(side: NoteEditorSide): void {
 }
 
 export const useUiStore = defineStore('ui', () => {
-  const mobileMenuOpen = ref(false)
   const noteEditorSide = ref<NoteEditorSide>(readNoteEditorSide())
   const locale = ref<AppLocale>(detectLocale())
-
-  function openMenu(): void {
-    mobileMenuOpen.value = true
-  }
-
-  function closeMenu(): void {
-    mobileMenuOpen.value = false
-  }
-
-  function toggleMenu(): void {
-    mobileMenuOpen.value = !mobileMenuOpen.value
-  }
 
   function setNoteEditorSide(side: NoteEditorSide): void {
     if (noteEditorSide.value === side) return
@@ -66,12 +53,8 @@ export const useUiStore = defineStore('ui', () => {
   setI18nLocale(locale.value)
 
   return {
-    mobileMenuOpen,
     noteEditorSide,
     locale,
-    openMenu,
-    closeMenu,
-    toggleMenu,
     setNoteEditorSide,
     toggleNoteEditorSide,
     setLocale,

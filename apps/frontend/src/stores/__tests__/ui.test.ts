@@ -24,19 +24,6 @@ describe('ui store', () => {
     vi.unstubAllGlobals()
   })
 
-  it('mobile menu is closed by default and can be toggled', () => {
-    const store = useUiStore()
-    expect(store.mobileMenuOpen).toBe(false)
-    store.openMenu()
-    expect(store.mobileMenuOpen).toBe(true)
-    store.closeMenu()
-    expect(store.mobileMenuOpen).toBe(false)
-    store.toggleMenu()
-    expect(store.mobileMenuOpen).toBe(true)
-    store.toggleMenu()
-    expect(store.mobileMenuOpen).toBe(false)
-  })
-
   it('note editor side defaults to right and reads stored value', () => {
     expect(useUiStore().noteEditorSide).toBe('right')
     stubStorage({ [NOTE_EDITOR_SIDE_KEY]: 'left' })

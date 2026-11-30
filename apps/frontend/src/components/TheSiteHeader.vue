@@ -1,17 +1,18 @@
 <script setup lang="ts">
 import { computed, onMounted } from 'vue'
-import { Menu as MenuIcon } from 'lucide-vue-next'
+import { useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import UiButton from './ui/UiButton.vue'
-import UiSheet from './ui/UiSheet.vue'
 import AppBrand from './AppBrand.vue'
-import LanguageSwitcher from './LanguageSwitcher.vue'
+import LanguageFlagSwitcher from './LanguageFlagSwitcher.vue'
+import UserAvatarMenu from './UserAvatarMenu.vue'
+import type { MenuItem } from './ui/UiDropdownMenu.vue'
 import { useAuthStore } from '@/stores/auth'
-import { useUiStore } from '@/stores/ui'
+import { useUserMenuItems } from '@/composables/useUserMenuItems'
 
 const { t } = useI18n()
-const ui = useUiStore()
 const auth = useAuthStore()
+const router = useRouter()
 
 const navLinks = computed(() => [
   { label: t('nav.home'), href: '#top' },
@@ -19,13 +20,18 @@ const navLinks = computed(() => [
   { label: t('nav.how'), href: '#how' },
 ])
 
+/** Меню пользователя в кнопке-аватаре (авторизован). */
+const userMenuItems = useUserMenuItems()
+
+/** Гостевое меню: на узких экранах заменяет кнопки «Войти»/«Регистрация». */
+const guestMenuItems = computed<MenuItem[]>(() => [
+  { label: t('nav.login'), onSelect: () => void router.push({ name: 'login' }) },
+  { label: t('nav.register'), onSelect: () => void router.push({ name: 'register' }) },
+])
+
 onMounted(() => {
   void auth.ensureRestored()
 })
-
-function closeSheet() {
-  ui.closeMenu()
-}
 </script>
 
 <template>
@@ -38,58 +44,20 @@ function closeSheet() {
       </nav>
 
       <div class="site-header__actions">
-        <LanguageSwitcher />
+        <LanguageFlagSwitcher />
         <template v-if="auth.isAuthenticated">
-          <UiButton to="/dashboard" variant="ghost" size="sm">{{ t('nav.dashboard') }}</UiButton>
+          <UserAvatarMenu :items="userMenuItems" />
         </template>
         <template v-else>
-          <UiButton to="/login" variant="ghost" size="sm">{{ t('nav.login') }}</UiButton>
-          <UiButton to="/register" size="sm">{{ t('nav.register') }}</UiButton>
+          <div class="site-header__auth">
+            <UiButton to="/login" variant="ghost" size="sm">{{ t('nav.login') }}</UiButton>
+            <UiButton to="/register" size="sm">{{ t('nav.register') }}</UiButton>
+          </div>
+          <span class="site-header__guest">
+            <UserAvatarMenu :items="guestMenuItems" fallback-initial="G" />
+          </span>
         </template>
-
-        <button
-          type="button"
-          class="site-header__menu-btn"
-          :aria-label="t('common.openMenu')"
-          :aria-expanded="ui.mobileMenuOpen"
-          @click="ui.toggleMenu()"
-        >
-          <MenuIcon :size="20" aria-hidden="true" />
-        </button>
       </div>
     </div>
-
-    <UiSheet
-      :open="ui.mobileMenuOpen"
-      :title="t('landing.menuTitle')"
-      @update:open="
-        (value) => {
-          if (!value) closeSheet()
-        }
-      "
-    >
-      <div class="site-header__sheet-body">
-        <LanguageSwitcher />
-        <nav class="site-header__sheet-nav" :aria-label="t('nav.appNav')">
-          <a v-for="link in navLinks" :key="link.href" :href="link.href" @click="closeSheet">
-            {{ link.label }}
-          </a>
-        </nav>
-
-        <div class="site-header__sheet-actions">
-          <template v-if="auth.isAuthenticated">
-            <UiButton to="/dashboard" variant="ghost" @click="closeSheet">{{
-              t('nav.dashboard')
-            }}</UiButton>
-          </template>
-          <template v-else>
-            <UiButton to="/login" variant="ghost" @click="closeSheet">{{
-              t('nav.login')
-            }}</UiButton>
-            <UiButton to="/register" @click="closeSheet">{{ t('nav.register') }}</UiButton>
-          </template>
-        </div>
-      </div>
-    </UiSheet>
   </header>
 </template>

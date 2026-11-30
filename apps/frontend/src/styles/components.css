@@ -724,3 +724,48 @@
   outline: var(--focus-width) solid var(--focus-color);
   outline-offset: var(--focus-offset);
 }
+
+/* Компактный вариант для шапки: только флаги, без подписей */
+.language-switcher--compact {
+  gap: 2px;
+  padding: 2px;
+  border-radius: var(--radius-sm);
+}
+.language-switcher--compact .language-switcher__btn {
+  min-width: 1.75rem;
+  min-height: 1.75rem;
+  padding: 0;
+}
+.language-switcher__flag {
+  display: block;
+  width: 1.125rem;
+  height: 0.75rem;
+  border-radius: 3px;
+  box-shadow: 0 0 0 1px var(--color-border);
+}
+
+/* Кнопка-аватар в шапках: аватар пользователя (или первая буква имени) + меню */
+.user-avatar-btn {
+  display: grid;
+  place-items: center;
+  width: 2.75rem;
+  height: 2.75rem;
+  padding: 0;
+  overflow: hidden;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-full);
+  background: var(--color-surface-alt);
+  color: var(--color-accent-strong);
+  font: inherit;
+  font-size: var(--font-size-lg);
+  font-weight: 600;
+  cursor: pointer;
+}
+.user-avatar-btn:hover {
+  border-color: var(--color-border-strong);
+}
+.user-avatar-btn img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
