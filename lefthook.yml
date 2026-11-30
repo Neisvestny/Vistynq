@@ -12,8 +12,8 @@ pre-commit:
       tags: frontend style
       glob: 'apps/frontend/**/*.{ts,vue}'
       run: >-
-        pnpm --filter frontend exec sh -c 'eslint --fix
-        $(printf "%s\n" {staged_files} | sed "s|^apps/frontend/||")'
+        node apps/frontend/node_modules/eslint/bin/eslint.js
+        --config apps/frontend/eslint.config.js --fix {staged_files}
       skip:
         - merge
         - rebase
