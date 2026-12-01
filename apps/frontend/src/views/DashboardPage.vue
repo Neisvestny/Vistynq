@@ -131,7 +131,7 @@ onMounted(async () => {
         :busy="store.creating"
       >
         <template #trigger>
-          <UiButton>+ {{ t('dashboard.createCanvas') }}</UiButton>
+          <UiButton class="dashboard__create-btn">+ {{ t('dashboard.createCanvas') }}</UiButton>
         </template>
 
         <form class="dashboard__create" novalidate @submit.prevent="onCreateCanvas">

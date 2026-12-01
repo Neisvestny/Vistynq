@@ -399,9 +399,20 @@
 
 .dashboard__grid {
   display: grid;
-  /* auto-fit — пустые колонки схлопываются, карточки растягивают ряд без дыр */
-  grid-template-columns: repeat(auto-fit, minmax(min(260px, 100%), 1fr));
+  /* Дефолтный паддинг <ul> (40px слева, справа 0) сдвигал карточки
+     относительно контейнера — обнуляем, боковые отступы даёт .container. */
+  padding: 0;
+  /* Счёт колонок по минимуму (max=1fr) — ряд плотно заполняется на любых
+     ширинах без дыр. Потолок ширины задаём карточке ниже. */
+  grid-template-columns: repeat(auto-fill, minmax(min(260px, 100%), 1fr));
   gap: var(--space-4);
+}
+
+/* Карточка растягивается в своей колонке, но не шире 360px — как превью
+   видео на YouTube: колонка может быть шире, карточка прижата влево,
+   в конце ряда остаётся место. */
+.dashboard__grid > * {
+  max-width: 360px;
 }
 
 .dashboard__card {
@@ -534,6 +545,33 @@
 
 .dashboard__pagination-total {
   color: var(--color-text-muted);
+}
+
+/* Мобильный (≤767px): шапка дашборда в колонку, заголовок и пояснение
+   по центру экрана, кнопка создания — отдельной строкой без растягивания. */
+@media (max-width: 767px) {
+  .dashboard__header {
+    flex-direction: column;
+    align-items: center;
+    text-align: center;
+    gap: var(--space-4);
+  }
+
+  .dashboard__create-btn {
+    max-width: 100%;
+  }
+}
+
+/* Узкие экраны: одна колонка карточек во всю ширину (потолок 360px отключаем,
+   иначе в одноколоночном диапазоне оставалась бы пустая полоса справа). */
+@media (max-width: 600px) {
+  .dashboard__grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .dashboard__grid > * {
+    max-width: none;
+  }
 }
 
 /* --- CanvasView (R14: read-only рендер графа) --- */
