@@ -202,7 +202,11 @@
     "profileLoadError": "Failed to load profile",
     "deleteCanvas": "Delete canvas",
     "deleteConfirm": "Delete “{title}”? Its notes and links will be permanently removed.",
-    "canvasDeleted": "Canvas “{title}” deleted"
+    "canvasDeleted": "Canvas “{title}” deleted",
+    "renameCanvas": "Rename",
+    "renameDialogDescription": "Enter a new canvas title.",
+    "canvasMenuLabel": "Actions for canvas “{title}”",
+    "canvasRenamed": "Canvas “{title}” renamed"
   },
   "profile": {
     "title": "Profile",

@@ -202,7 +202,11 @@
     "profileLoadError": "Не удалось загрузить профиль",
     "deleteCanvas": "Удалить канвас",
     "deleteConfirm": "Удалить «{title}»? Заметки и связи будут удалены безвозвратно.",
-    "canvasDeleted": "Канвас «{title}» удалён"
+    "canvasDeleted": "Канвас «{title}» удалён",
+    "renameCanvas": "Изменить название",
+    "renameDialogDescription": "Введите новое название канваса.",
+    "canvasMenuLabel": "Действия с канвасом «{title}»",
+    "canvasRenamed": "Канвас «{title}» переименован"
   },
   "profile": {
     "title": "Профиль",

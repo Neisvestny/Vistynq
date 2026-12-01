@@ -6,12 +6,13 @@
 import { computed, onMounted, ref } from 'vue'
 import { RouterLink, useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
-import { Trash2 } from 'lucide-vue-next'
+import { EllipsisVertical } from 'lucide-vue-next'
 import UiButton from '@/components/ui/UiButton.vue'
 import UiCard from '@/components/ui/UiCard.vue'
 import UiBadge from '@/components/ui/UiBadge.vue'
 import UiDialog from '@/components/ui/UiDialog.vue'
 import UiInput from '@/components/ui/UiInput.vue'
+import UiDropdownMenu, { type MenuItem } from '@/components/ui/UiDropdownMenu.vue'
 import { applyApiError } from '@/api/errors'
 import { notify } from '@/api/notify'
 import type { Canvas } from '@/api/types'
@@ -27,7 +28,27 @@ const store = useCanvasesStore()
 const createErrors = ref<Record<string, string>>({})
 const newTitle = ref('')
 const createOpen = ref(false)
-const confirmingDeleteId = ref<string | null>(null)
+
+/** Dialog udaleniya: cel (kanvas) + otkryt (computed cherez nabor). */
+const deleteTarget = ref<Canvas | null>(null)
+const deleteOpen = computed({
+  get: () => deleteTarget.value !== null,
+  set: (value: boolean) => {
+    if (!value) deleteTarget.value = null
+  },
+})
+
+/** Dialog izmeneniya nazvaniya. */
+const renameTarget = ref<Canvas | null>(null)
+const renameTitle = ref('')
+const renameErrors = ref<Record<string, string>>({})
+const renaming = ref(false)
+const renameOpen = computed({
+  get: () => renameTarget.value !== null,
+  set: (value: boolean) => {
+    if (!value) renameTarget.value = null
+  },
+})
 
 const greeting = computed(() => {
   const suffix = auth.user ? t('dashboard.greetingSuffix', { name: auth.user.displayName }) : ''
@@ -58,11 +79,66 @@ async function onDeleteCanvas(canvas: Canvas) {
   if (store.deletingId) return
   try {
     await store.remove(canvas.id)
-    confirmingDeleteId.value = null
+    deleteTarget.value = null
     notify({ title: t('dashboard.canvasDeleted', { title: canvas.title }), status: 'success' })
   } catch (error) {
     notify({ title: applyApiError(error, {}), status: 'error' })
   }
+}
+
+/** Otkryvaet dialog izmeneniya nazvaniya s tekushchim zagolovkom kanvasa. */
+function openRename(canvas: Canvas) {
+  renameTarget.value = canvas
+  renameTitle.value = canvas.title
+  renameErrors.value = {}
+}
+
+async function onRenameCanvas() {
+  if (renaming.value || !renameTarget.value) return
+
+  renameErrors.value = {}
+  const title = renameTitle.value.trim()
+  if (!title) {
+    renameErrors.value.title = t('dashboard.canvasTitleRequired')
+    return
+  }
+
+  const canvas = renameTarget.value
+  if (title === canvas.title) {
+    renameOpen.value = false
+    return
+  }
+
+  renaming.value = true
+  try {
+    await store.rename(canvas.id, title)
+    renameOpen.value = false
+    notify({ title: t('dashboard.canvasRenamed', { title }), status: 'success' })
+  } catch (error) {
+    applyApiError(error, renameErrors.value)
+  } finally {
+    renaming.value = false
+  }
+}
+
+/** Podtverzhdaet udalenie iz dialoga (cel vsegda est, poka dialog otkryt). */
+function confirmDelete() {
+  if (deleteTarget.value) void onDeleteCanvas(deleteTarget.value)
+}
+
+/** Kontekstnoe menyu kartochki: izmenenie nazvaniya, udalenie, otmena. */
+function canvasMenuItems(canvas: Canvas): MenuItem[] {
+  return [
+    { label: t('dashboard.renameCanvas'), onSelect: () => openRename(canvas) },
+    {
+      label: t('common.delete'),
+      danger: true,
+      onSelect: () => {
+        deleteTarget.value = canvas
+      },
+    },
+    { label: t('common.cancel') },
+  ]
 }
 
 function formatDate(iso: string): string {
@@ -187,15 +263,17 @@ onMounted(async () => {
           >
             <div class="dashboard__card-top">
               <h2 class="dashboard__card-title">{{ canvas.title }}</h2>
+              <UiBadge v-if="roleLabel(canvas)" :tone="roleTone(canvas)">
+                {{ roleLabel(canvas) }}
+              </UiBadge>
               <UiBadge v-if="canvas.access.level === 'public'" tone="public">
                 {{ t('dashboard.public') }}
               </UiBadge>
             </div>
+          </RouterLink>
 
+          <div class="dashboard__card-actions">
             <div class="dashboard__card-meta">
-              <UiBadge v-if="roleLabel(canvas)" :tone="roleTone(canvas)">
-                {{ roleLabel(canvas) }}
-              </UiBadge>
               <span class="dashboard__meta-text">
                 {{ t('dashboard.notesShort', { count: canvas.noteCount ?? 0 }) }}
               </span>
@@ -203,38 +281,21 @@ onMounted(async () => {
                 {{ formatDate(canvas.updatedAt ?? canvas.createdAt) }}
               </span>
             </div>
-          </RouterLink>
 
-          <div v-if="canvas.access.myRole === 'owner'" class="dashboard__card-actions">
-            <template v-if="confirmingDeleteId === canvas.id">
-              <p class="dashboard__delete-hint" role="group">
-                {{ t('dashboard.deleteConfirm', { title: canvas.title }) }}
-              </p>
-              <UiButton
-                variant="danger"
-                size="sm"
-                :disabled="store.deletingId === canvas.id"
-                @click="onDeleteCanvas(canvas)"
-              >
-                {{
-                  store.deletingId === canvas.id
-                    ? t('common.deleting')
-                    : t('dashboard.deleteCanvas')
-                }}
-              </UiButton>
-              <UiButton
-                variant="ghost"
-                size="sm"
-                :disabled="store.deletingId === canvas.id"
-                @click="confirmingDeleteId = null"
-              >
-                {{ t('common.cancel') }}
-              </UiButton>
-            </template>
-            <UiButton v-else variant="ghost" size="sm" @click="confirmingDeleteId = canvas.id">
-              <Trash2 :size="16" aria-hidden="true" />
-              <span class="sr-only">{{ t('dashboard.deleteCanvas') }}</span>
-            </UiButton>
+            <UiDropdownMenu
+              v-if="canvas.access.myRole === 'owner'"
+              :items="canvasMenuItems(canvas)"
+            >
+              <template #trigger>
+                <UiButton
+                  variant="ghost"
+                  size="sm"
+                  :aria-label="t('dashboard.canvasMenuLabel', { title: canvas.title })"
+                >
+                  <EllipsisVertical :size="16" aria-hidden="true" />
+                </UiButton>
+              </template>
+            </UiDropdownMenu>
           </div>
         </li>
       </ul>
@@ -277,5 +338,53 @@ onMounted(async () => {
       </h2>
       <p class="dashboard__hint">{{ t('dashboard.invitesHint') }}</p>
     </section>
+
+    <!-- Udalenie: podtverzhdenie po centru ekrana, ostalnoe zatemnyato. -->
+    <UiDialog
+      v-model:open="deleteOpen"
+      :title="t('dashboard.deleteCanvas')"
+      :description="
+        deleteTarget ? t('dashboard.deleteConfirm', { title: deleteTarget.title }) : undefined
+      "
+      :busy="store.deletingId !== null"
+    >
+      <div class="dashboard__dialog-actions">
+        <UiButton variant="danger" :disabled="store.deletingId !== null" @click="confirmDelete">
+          {{ store.deletingId ? t('common.deleting') : t('common.delete') }}
+        </UiButton>
+        <UiButton variant="ghost" :disabled="store.deletingId !== null" @click="deleteOpen = false">
+          {{ t('common.cancel') }}
+        </UiButton>
+      </div>
+    </UiDialog>
+
+    <!-- Izmenenie nazvaniya: dialog po centru ekrana, ostalnoe zatemnyato. -->
+    <UiDialog
+      v-model:open="renameOpen"
+      :title="t('dashboard.renameCanvas')"
+      :description="t('dashboard.renameDialogDescription')"
+      :busy="renaming"
+    >
+      <form class="dashboard__create" novalidate @submit.prevent="onRenameCanvas">
+        <UiInput
+          id="rename-canvas-title"
+          v-model="renameTitle"
+          :placeholder="t('dashboard.titlePlaceholder')"
+          :disabled="renaming"
+          :error="renameErrors.title"
+        >
+          {{ t('dashboard.titleLabel') }}
+        </UiInput>
+
+        <div class="dashboard__dialog-actions">
+          <UiButton type="submit" :disabled="renaming">
+            {{ renaming ? t('common.saving') : t('common.save') }}
+          </UiButton>
+          <UiButton type="button" variant="ghost" :disabled="renaming" @click="renameOpen = false">
+            {{ t('common.cancel') }}
+          </UiButton>
+        </div>
+      </form>
+    </UiDialog>
   </div>
 </template>

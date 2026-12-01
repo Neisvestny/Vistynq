@@ -66,6 +66,16 @@ export const useCanvasesStore = defineStore('canvases', () => {
     }
   }
 
+  /**
+   * Pereimenovyvaet kanvas (PATCH /canvases/:id) i obnovlyaet ego v spiske.
+   * Error NE glotaetsya — ApiError probrasyvaetsya naverkh k view.
+   */
+  async function rename(id: string, title: string): Promise<void> {
+    const updated = await canvasApi.update(id, { title })
+    const index = items.value.findIndex((canvas) => canvas.id === id)
+    if (index !== -1) items.value[index] = updated
+  }
+
   function reset(): void {
     items.value = []
     loading.value = true
@@ -88,6 +98,7 @@ export const useCanvasesStore = defineStore('canvases', () => {
     load,
     create,
     remove,
+    rename,
     deletingId,
     reset,
   }

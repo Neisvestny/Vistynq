@@ -11,6 +11,8 @@ export interface MenuItem {
   label: string
   onSelect?: () => void
   disabled?: boolean
+  /** Опасное действие (например, удаление) — подсветка цветом danger. */
+  danger?: boolean
 }
 
 defineProps<{
@@ -30,6 +32,7 @@ defineProps<{
           v-for="item in items"
           :key="item.label"
           class="ui-menu__item"
+          :class="item.danger ? 'ui-menu__item--danger' : undefined"
           :disabled="item.disabled"
           @select="item.onSelect?.()"
         >

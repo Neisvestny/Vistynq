@@ -392,6 +392,13 @@
   margin-top: var(--space-4);
 }
 
+/* Строка кнопок в модалках подтверждения: действие справа, отмена рядом. */
+.dashboard__dialog-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--space-2);
+}
+
 .dashboard__error {
   color: var(--importance-5);
   font-size: 0.85rem;
@@ -408,11 +415,11 @@
   gap: var(--space-4);
 }
 
-/* Карточка растягивается в своей колонке, но не шире 360px — как превью
-   видео на YouTube: колонка может быть шире, карточка прижата влево,
-   в конце ряда остаётся место. */
+/* Карточка растягивается в своей колонке, но не шире 400px — как превью
+   видео на YouTube. Потолок покрывает ширину колонки на всём диапазоне:
+   на 768–851px колонка достигает ~397px, и карточка должна её заполнять. */
 .dashboard__grid > * {
-  max-width: 360px;
+  max-width: 440px;
 }
 
 .dashboard__card {
@@ -452,12 +459,23 @@
 
 .dashboard__card-top {
   display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
+  align-items: center;
   gap: var(--space-2);
+  /* Высота строки под бейдж (32px): карточки одинаковой высоты,
+     даже если у какой-то нет бейджа роли. */
+  min-height: var(--control-height-sm);
+}
+
+.dashboard__card-top .ui-badge {
+  /* Бейджи прижаты к правому краю и не сжимаются заголовком. */
+  flex-shrink: 0;
 }
 
 .dashboard__card-title {
+  flex: 1;
+  /* min-width: 0 даёт заголовку сжиматься в пределах flex-строки
+     и обрезаться многоточием, если название не вмещается. */
+  min-width: 0;
   font-size: 1.05rem;
   font-weight: 600;
   overflow: hidden;
@@ -469,27 +487,22 @@
   display: flex;
   align-items: center;
   gap: var(--space-2);
-  flex-wrap: wrap;
+  min-width: 0;
 }
 
 .dashboard__meta-text {
   color: var(--color-text-muted);
   font-size: var(--font-size-sm);
+  white-space: nowrap;
 }
 
 .dashboard__card-actions {
   display: flex;
   align-items: center;
+  /* Мета слева, кнопка удаления справа. */
+  justify-content: space-between;
   gap: var(--space-2);
-  flex-wrap: wrap;
   margin-top: auto;
-}
-
-.dashboard__delete-hint {
-  flex: 1 1 100%;
-  color: var(--color-danger);
-  font-size: var(--font-size-sm);
-  line-height: var(--line-height-base);
 }
 
 .dashboard__skeleton {

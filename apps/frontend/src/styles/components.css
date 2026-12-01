@@ -341,7 +341,8 @@
 }
 
 .ui-dialog__description {
-  margin-top: var(--space-2);
+  margin-top: var(--space-1);
+  margin-bottom: var(--space-4);
   color: var(--color-text-muted);
   font-size: 0.95rem;
 }
@@ -377,6 +378,9 @@
 .ui-menu__content {
   z-index: var(--z-dropdown);
   min-width: 12rem;
+  /* Длинный текст-заголовок (подтверждение удаления) не должен растягивать
+     меню на весь экран — ограничиваем, текст переносится на несколько строк. */
+  max-width: min(20rem, calc(100vw - 16px));
   padding: var(--space-2);
   border: 1px solid var(--color-border);
   border-radius: var(--radius-md);
@@ -410,6 +414,7 @@
   margin: var(--space-2) calc(var(--space-2) * -1);
 }
 
+/* Строка-заголовок меню — обычный текст, без заглавных. */
 .ui-menu__label {
   padding: 0.35rem 0.75rem;
   color: var(--color-text-muted);
@@ -417,6 +422,14 @@
   font-weight: 700;
   letter-spacing: 0.04em;
   text-transform: uppercase;
+}
+
+.ui-menu__item--danger {
+  color: var(--color-danger);
+}
+
+.ui-menu__item--danger[data-highlighted] {
+  background: color-mix(in srgb, var(--color-danger) 10%, transparent);
 }
 
 /* Подсказка */
