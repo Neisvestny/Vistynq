@@ -21,7 +21,7 @@ const menuItems = useUserMenuItems()
       </div>
     </header>
 
-    <main id="main" class="page__main" tabindex="-1">
+    <main id="main" class="page__main app-page__main" tabindex="-1">
       <RouterView />
     </main>
   </div>

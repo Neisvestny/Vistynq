@@ -117,7 +117,7 @@ onMounted(async () => {
 </script>
 
 <template>
-  <div class="dashboard">
+  <div class="container dashboard">
     <header class="dashboard__header">
       <div>
         <h1 class="dashboard__title">{{ greeting }}</h1>
