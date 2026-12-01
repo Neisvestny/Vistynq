@@ -225,8 +225,6 @@
     "avatarDeleteError": "Failed to delete avatar",
     "avatarTooLarge": "File is too large (maximum 5 MB)",
     "avatarInvalidType": "PNG, JPEG, GIF, and WebP are supported",
-    "language": "Interface language",
-    "languageDescription": "Choose the interface language. This setting is saved in your browser.",
     "nameRequired": "Enter a name",
     "emailRequired": "Enter an email",
     "emailInvalid": "Invalid email",

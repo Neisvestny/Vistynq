@@ -225,8 +225,6 @@
     "avatarDeleteError": "Не удалось удалить аватар",
     "avatarTooLarge": "Файл слишком большой (максимум 5 МБ)",
     "avatarInvalidType": "Поддерживаются PNG, JPEG, GIF и WebP",
-    "language": "Язык интерфейса",
-    "languageDescription": "Выберите язык интерфейса. Настройка сохраняется в браузере.",
     "nameRequired": "Укажите имя",
     "emailRequired": "Укажите email",
     "emailInvalid": "Некорректный email",

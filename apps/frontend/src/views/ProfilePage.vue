@@ -6,7 +6,6 @@ import { useI18n } from 'vue-i18n'
 import UiButton from '@/components/ui/UiButton.vue'
 import UiCard from '@/components/ui/UiCard.vue'
 import UiInput from '@/components/ui/UiInput.vue'
-import LanguageSwitcher from '@/components/LanguageSwitcher.vue'
 import { useAuthStore } from '@/stores/auth'
 import { ApiError } from '@/api/http'
 import { profileApi } from '@/api/profile'
@@ -182,11 +181,6 @@ async function onSubmit() {
     saving.value = false
   }
 }
-
-async function onLogout() {
-  await auth.logout()
-  await router.push({ name: 'home' })
-}
 </script>
 
 <template>
@@ -197,15 +191,6 @@ async function onLogout() {
           <h1 class="profile-page__title">{{ t('profile.title') }}</h1>
           <p class="profile-page__subtitle">{{ t('profile.subtitle') }}</p>
         </div>
-        <UiButton variant="ghost" size="sm" type="button" @click="onLogout">
-          {{ t('nav.logout') }}
-        </UiButton>
-      </div>
-
-      <div class="profile-page__section">
-        <h2 class="profile-page__section-title">{{ t('profile.language') }}</h2>
-        <p class="profile-page__section-description">{{ t('profile.languageDescription') }}</p>
-        <LanguageSwitcher />
       </div>
 
       <div class="profile-page__section">
