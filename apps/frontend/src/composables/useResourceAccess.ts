@@ -36,15 +36,11 @@ export function useResourceAccess(adapter: () => ResourceAccessAdapter) {
     inviteErrors.value = {}
     try {
       const result = await adapter().invite(payload)
-      if (result.status === 'granted') {
-        notify({ title: tGlobal('access.granted'), status: 'success' })
-      } else {
-        notify({
-          title: tGlobal('access.inviteSent'),
-          description: tGlobal('access.inviteSentDescription'),
-          status: 'success',
-        })
-      }
+      notify({
+        title: tGlobal('access.inviteSent'),
+        description: tGlobal('access.inviteSentDescription'),
+        status: 'success',
+      })
       await load()
       return result
     } catch (error) {

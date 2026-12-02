@@ -9,8 +9,7 @@ use Vistynq\Http\Response;
 
 /**
  * Доступ к канвасу (docs/ROADMAP.md R16, docs/api.md §Доступ):
- * public/private + slug, список участников, мгновенный grant, pending-инвайт,
- * смена роли и отзыв.
+ * public/private + slug, список участников, pending-инвайт, смена роли и отзыв.
  */
 final class CanvasAccessTest extends IntegrationTestCase
 {
@@ -62,66 +61,56 @@ final class CanvasAccessTest extends IntegrationTestCase
         $this->assertSame('EMAIL_NOT_VERIFIED', $e->errorCode());
     }
 
-    public function testInviteExistingUserGrantsImmediately(): void
+    public function testInviteExistingUserCreatesPending(): void
     {
         $editorEmail = $this->emailOf($this->editorId);
 
         $response = $this->invite($editorEmail, 'viewer');
         $this->assertSame(201, $response->status());
-        $this->assertSame(['status' => 'granted'], $this->json($response));
+        $this->assertSame(['status' => 'pending'], $this->json($response));
 
-        $row = $this->canvasAccessRow($this->editorId);
-        $this->assertNotNull($row);
-        $this->assertSame('viewer', $row['role']);
+        // Доступ появляется только после принятия приглашения.
+        $this->assertNull($this->canvasAccessRow($this->editorId));
 
         $entries = $this->listAccess();
         $entry = $this->entryFor($entries, $editorEmail);
-        $this->assertSame($this->editorId, $entry['userId']);
-        $this->assertSame('viewer', $entry['role']);
-        $this->assertFalse($entry['pending']);
-        $this->assertNull($entry['invitationId']);
-
-        // Письмо-уведомление ушло (best-effort, но в dev/CI Mailpit доступен).
-        $this->assertInviteMailContains($editorEmail, 'Вам открыли доступ', 'Доступ к канвасу');
-
-        // Повторная выдача уже существующего доступа — 409.
-        $this->assertApiStatus(409, fn (): Response => $this->invite($editorEmail, 'editor'));
-    }
-
-    public function testInviteUnknownEmailCreatesPendingAndCanBeReinvited(): void
-    {
-        $email = 'pending-' . bin2hex(random_bytes(6)) . '@example.local';
-
-        $response = $this->invite($email, 'viewer');
-        $this->assertSame(201, $response->status());
-        $this->assertSame(['status' => 'pending'], $this->json($response));
-
-        $entry = $this->entryFor($this->listAccess(), $email);
         $this->assertNull($entry['userId']);
         $this->assertSame('viewer', $entry['role']);
         $this->assertTrue($entry['pending']);
         $this->assertIsString($entry['invitationId']);
 
-        $this->assertInviteMailContains($email, 'Вас пригласили', 'Доступ к канвасу');
+        // Письмо ведёт в дашборд, где приглашение можно принять.
+        $this->assertInviteMailContains($editorEmail, 'Вас пригласили', 'Доступ к канвасу');
 
         // Повторный pending-инвайт upsert'ит роль, а не плодит вторую строку.
-        $this->assertSame(['status' => 'pending'], $this->json($this->invite($email, 'editor')));
+        $this->assertSame(['status' => 'pending'], $this->json($this->invite($editorEmail, 'editor')));
         $entries = array_values(array_filter(
             $this->listAccess(),
-            static fn (array $e): bool => $e['email'] === $email,
+            static fn (array $e): bool => $e['email'] === $editorEmail,
         ));
         $this->assertCount(1, $entries);
         $this->assertSame('editor', $entries[0]['role']);
 
-        $this->assertSame(204, $this->revokeInvitation($entries[0]['invitationId'])->status());
-        $this->assertFalse($this->hasEntry($this->listAccess(), $email));
+        // Повторная выдача уже существующего доступа — 409.
+        $this->grantCanvasAccess($this->canvasId, $this->editorId, 'viewer');
+        $this->assertApiStatus(409, fn (): Response => $this->invite($editorEmail, 'editor'));
+    }
 
-        $this->assertApiStatus(404, fn (): Response => $this->revokeInvitation($entries[0]['invitationId']));
+    public function testInviteUnknownEmailIsRejected(): void
+    {
+        $email = 'unknown-' . bin2hex(random_bytes(6)) . '@example.local';
+
+        $error = $this->assertApiStatus(422, fn (): Response => $this->invite($email, 'viewer'));
+        $this->assertSame(
+            ['email' => ['пользователь с таким email не найден']],
+            $error->errorDetails(),
+        );
+        $this->assertFalse($this->hasEntry($this->listAccess(), $email), 'инвайт для неизвестного адреса не создаётся');
     }
 
     public function testUpdateRoleAndRevokeParticipant(): void
     {
-        $this->assertSame('granted', $this->json($this->invite($this->emailOf($this->viewerId), 'viewer'))['status']);
+        $this->grantCanvasAccess($this->canvasId, $this->viewerId, 'viewer');
 
         $patch = $this->access->updateCanvasRole($this->request(
             'PATCH',

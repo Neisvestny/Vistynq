@@ -156,9 +156,9 @@
 
 - [x] `PUT /canvases/{id}/access-level` (новый slug / обнуление)
 - [x] `PUT /notes/{id}/visibility`
-- [x] `POST …/access/invite`: аккаунт есть → мгновенный grant + письмо; нет → `pending`
+- [x] `POST …/access/invite`: только для зарегистрированного email — создаётся/обновляется `pending`-инвайт + письмо; неизвестный адрес — `422`
 - [x] `GET …/access`, `PATCH/DELETE …/access/{userId}`, `DELETE …/invitations/{invitationId}`
-- [x] `InvitationService`: `pending` → `accepted` при подтверждении email
+- [x] `GET /invitations`, `POST /invitations/{id}/accept`, `POST /invitations/{id}/decline`
 - [x] только owner/author выдают и меняют доступ
 - [x] `GET /shared/canvases/{slug}` (только публичные заметки, без `removed`-рёбер)
 - [x] `GET /shared/canvases/{slug}/notes/{noteId}`
@@ -207,7 +207,7 @@
 - [x] graph-фильтрация и состояния `removed`
 - [x] 404 vs 403
 - [x] purge: tombstone, 410 на restore, прямые ссылки удалены (каскад FK), косвенные → `to_note_id = NULL` + `deleted_target_id` («ссылка удалена»)
-- [ ] мгновенный grant существующему пользователю; `pending` → `accepted` при подтверждении email — частично: не покрыты (InvitationService не существует)
+- [x] pending-инвайты, принятие/отклонение в дашборде, отсутствие автоматической выдачи после подтверждения email
 
 ---
 

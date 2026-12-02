@@ -175,7 +175,7 @@ PK `(canvas_id, user_id)` / `(note_id, user_id)`. Владелец и автор
 
 ### invitations
 
-Только для адресов, у которых **ещё нет аккаунта**. Если пользователь с таким email существует, доступ выдаётся сразу строкой в `*_access`, без инвайта.
+Приглашения только для зарегистрированных адресов (email должен существовать в `users`, иначе `422` и строка не создаётся). Доступ выдаётся только после явного принятия приглашения.
 
 | Поле | Тип | Описание |
 |---|---|---|
@@ -188,7 +188,7 @@ PK `(canvas_id, user_id)` / `(note_id, user_id)`. Владелец и автор
 | invited_by | uuid FK → users ON DELETE SET NULL | |
 | created_at / resolved_at | timestamptz | |
 
-CHECK: `(canvas_id IS NOT NULL) <> (note_id IS NOT NULL)`. UNIQUE `(canvas_id, email)` и `(note_id, email)` среди `pending`. Когда человек регистрируется и **подтверждает email**, все его `pending`-инвайты становятся `accepted`, и создаются строки `*_access`.
+CHECK: `(canvas_id IS NOT NULL) <> (note_id IS NOT NULL)`. UNIQUE `(canvas_id, email)` и `(note_id, email)` среди `pending`. Пока инвайт `pending`, доступа нет. Принятие (`accepted`) создаёт строку `*_access`; отказ пользователя или отзыв владельцем — `revoked`. Подтверждение email само по себе доступ не выдаёт.
 
 ### attachments
 

@@ -6,12 +6,12 @@ require_once __DIR__ . '/IntegrationTestCase.php';
 
 use Vistynq\Controllers\AccessController;
 use Vistynq\Controllers\AuthController;
-use Vistynq\Controllers\ProfileController;
+use Vistynq\Controllers\InvitationController;
+use Vistynq\Http\Response;
 
 /**
- * Резолв pending-инвайтов (docs/api.md §Доступ, R16): доступ выдаётся
- * автоматически после подтверждения email — при регистрации и при смене
- * адреса. Отдельного «принять»-эндпоинта нет.
+ * Входящие приглашения (docs/api.md §Доступ, R16): список в дашборде,
+ * явное принятие/отклонение. Подтверждение email больше не выдаёт доступ.
  */
 final class InvitationAcceptTest extends IntegrationTestCase
 {
@@ -20,7 +20,7 @@ final class InvitationAcceptTest extends IntegrationTestCase
     private string $noteId;
     private AccessController $access;
     private AuthController $auth;
-    private ProfileController $profile;
+    private InvitationController $invitations;
 
     protected function setUp(): void
     {
@@ -28,57 +28,28 @@ final class InvitationAcceptTest extends IntegrationTestCase
 
         $this->access = $this->service(AccessController::class);
         $this->auth = $this->service(AuthController::class);
-        $this->profile = $this->service(ProfileController::class);
+        $this->invitations = $this->service(InvitationController::class);
 
         $this->ownerId = $this->createUser();
         $this->canvasId = $this->createCanvas($this->ownerId, 'Инвайты');
         $this->noteId = $this->createNote($this->canvasId, $this->ownerId, 'Заметка с инвайтом');
     }
 
-    public function testPendingCanvasInviteIsGrantedAfterRegistrationVerification(): void
+    public function testEmailVerificationDoesNotGrantAccess(): void
     {
-        $email = $this->tempEmail('accept-canvas');
-
+        $userId = $this->createUser(verified: false);
+        $email = $this->emailOf($userId);
         $invitationId = $this->inviteCanvas($email, 'editor');
-        $this->assertFalse($this->invitationAccepted($invitationId));
 
-        $userId = $this->registerAndVerify($email);
-
-        $this->assertSame('editor', $this->canvasAccessRole($userId));
-        $this->assertTrue($this->invitationAccepted($invitationId), 'pending → accepted');
-    }
-
-    public function testPendingNoteInviteIsGrantedAfterRegistrationVerification(): void
-    {
-        $email = $this->tempEmail('accept-note');
-
-        $invitationId = $this->inviteNote($email, 'viewer');
-
-        $userId = $this->registerAndVerify($email);
-
-        $this->assertSame('viewer', $this->noteAccessRole($userId));
-        $this->assertTrue($this->invitationAccepted($invitationId));
-    }
-
-    public function testPendingInviteIsGrantedAfterEmailChangeVerification(): void
-    {
-        $userId = $this->createUser();
-        $newEmail = $this->tempEmail('accept-change');
-
-        $invitationId = $this->inviteCanvas($newEmail, 'viewer');
-
-        $patch = $this->profile->update($this->request(
-            'PATCH',
-            '/api/v1/profile',
+        $resend = $this->auth->resendVerification($this->request(
+            'POST',
+            '/api/v1/auth/resend-verification',
             [],
-            ['email' => $newEmail],
-            [],
-            [],
-            $userId,
+            ['email' => $email],
         ));
-        $this->assertSame(200, $patch->status());
+        $this->assertSame(202, $resend->status());
 
-        $token = $this->fetchVerifyTokenFromMailpit($newEmail);
+        $token = $this->fetchVerifyTokenFromMailpit($email);
         $verify = $this->auth->verifyEmail($this->request(
             'POST',
             '/api/v1/auth/verify-email',
@@ -87,39 +58,118 @@ final class InvitationAcceptTest extends IntegrationTestCase
         ));
         $this->assertSame(200, $verify->status());
 
-        $this->assertSame($newEmail, $this->users->findById($userId)->email);
-        $this->assertSame('viewer', $this->canvasAccessRole($userId));
-        $this->assertTrue($this->invitationAccepted($invitationId));
+        $this->assertNull($this->canvasAccessRole($userId), 'доступ не выдаётся без accept');
+        $this->assertSame('pending', $this->invitationStatus($invitationId));
+
+        $items = $this->listInvitations($userId);
+        $this->assertCount(1, $items);
+        $this->assertSame($invitationId, $items[0]['id']);
     }
 
-    public function testExistingUnverifiedUserGetsInstantGrant(): void
+    public function testListAndAcceptCanvasInvitation(): void
     {
-        // Решение R16: аккаунт существует → grant сразу, даже без подтверждения.
-        $unverified = $this->createUser(verified: false);
-        $email = $this->users->findById($unverified)->email;
+        $inviteeId = $this->createUser();
+        $invitationId = $this->inviteCanvas($this->emailOf($inviteeId), 'editor');
 
-        $response = $this->access->inviteCanvas($this->request(
-            'POST',
-            "/api/v1/canvases/{$this->canvasId}/access/invite",
-            ['id' => $this->canvasId],
-            ['email' => $email, 'role' => 'viewer'],
-            [],
-            [],
-            $this->ownerId,
-        ));
+        $items = $this->listInvitations($inviteeId);
+        $this->assertCount(1, $items);
+        $item = $items[0];
+        $this->assertSame($invitationId, $item['id']);
+        $this->assertSame('canvas', $item['resourceType']);
+        $this->assertSame($this->canvasId, $item['canvasId']);
+        $this->assertNull($item['noteId']);
+        $this->assertSame('Инвайты', $item['title']);
+        $this->assertSame('editor', $item['role']);
+        $this->assertSame('R11/R12 Test', $item['invitedByName']);
+        $this->assertIso8601($item['createdAt'], 'createdAt');
 
-        $this->assertSame(201, $response->status());
-        $this->assertSame(['status' => 'granted'], $this->json($response));
-        $this->assertSame('viewer', $this->canvasAccessRole($unverified));
+        $response = $this->acceptInvitation($inviteeId, $invitationId);
+        $this->assertSame(200, $response->status());
+        $this->assertSame([
+            'resourceType' => 'canvas',
+            'canvasId' => $this->canvasId,
+            'noteId' => null,
+        ], $this->json($response));
+
+        $this->assertSame('editor', $this->canvasAccessRole($inviteeId));
+        $this->assertSame('accepted', $this->invitationStatus($invitationId));
+        $this->assertSame([], $this->listInvitations($inviteeId));
+
+        // Повторный accept уже обработанного инвайта — 404.
+        $this->assertApiStatus(404, fn (): Response => $this->acceptInvitation($inviteeId, $invitationId));
     }
 
-    public function testVerifyWithoutPendingInvitesIsNoop(): void
+    public function testListAndAcceptNoteInvitation(): void
     {
-        $email = $this->tempEmail('accept-none');
-        $userId = $this->registerAndVerify($email);
+        $inviteeId = $this->createUser();
+        $invitationId = $this->inviteNote($this->emailOf($inviteeId), 'viewer');
 
-        $this->assertNull($this->canvasAccessRole($userId));
-        $this->assertSame(0, $this->pendingCount($email));
+        $item = $this->listInvitations($inviteeId)[0];
+        $this->assertSame('note', $item['resourceType']);
+        $this->assertSame($this->canvasId, $item['canvasId']);
+        $this->assertSame($this->noteId, $item['noteId']);
+        $this->assertSame('Заметка с инвайтом', $item['title']);
+
+        $response = $this->acceptInvitation($inviteeId, $invitationId);
+        $this->assertSame(200, $response->status());
+        $this->assertSame([
+            'resourceType' => 'note',
+            'canvasId' => $this->canvasId,
+            'noteId' => $this->noteId,
+        ], $this->json($response));
+
+        $this->assertSame('viewer', $this->noteAccessRole($inviteeId));
+        $this->assertSame('accepted', $this->invitationStatus($invitationId));
+        $this->assertSame([], $this->listInvitations($inviteeId));
+    }
+
+    public function testDeclineInvitationRevokesItWithoutAccess(): void
+    {
+        $inviteeId = $this->createUser();
+        $invitationId = $this->inviteCanvas($this->emailOf($inviteeId), 'viewer');
+
+        $response = $this->declineInvitation($inviteeId, $invitationId);
+        $this->assertSame(204, $response->status());
+        $this->assertSame('revoked', $this->invitationStatus($invitationId));
+        $this->assertNull($this->canvasAccessRole($inviteeId));
+        $this->assertSame([], $this->listInvitations($inviteeId));
+
+        // Повторный отказ уже обработанного инвайта — 404.
+        $this->assertApiStatus(404, fn (): Response => $this->declineInvitation($inviteeId, $invitationId));
+    }
+
+    public function testForeignAndMissingInvitationsAreNotFound(): void
+    {
+        $inviteeId = $this->createUser();
+        $strangerId = $this->createUser();
+        $invitationId = $this->inviteCanvas($this->emailOf($inviteeId), 'viewer');
+
+        // Чужой инвайт не виден и не обрабатывается.
+        $this->assertSame([], $this->listInvitations($strangerId));
+        $this->assertApiStatus(404, fn (): Response => $this->acceptInvitation($strangerId, $invitationId));
+        $this->assertApiStatus(404, fn (): Response => $this->declineInvitation($strangerId, $invitationId));
+        $this->assertSame('pending', $this->invitationStatus($invitationId));
+
+        // Несуществующий id — тоже 404.
+        $this->assertApiStatus(404, fn (): Response => $this->acceptInvitation($inviteeId, $this->uuid()));
+    }
+
+    public function testReinviteAfterDeclineCreatesNewPending(): void
+    {
+        $inviteeId = $this->createUser();
+        $email = $this->emailOf($inviteeId);
+        $firstId = $this->inviteCanvas($email, 'viewer');
+
+        $this->assertSame(204, $this->declineInvitation($inviteeId, $firstId)->status());
+
+        $secondId = $this->inviteCanvas($email, 'editor');
+        $this->assertNotSame($firstId, $secondId);
+        $this->assertSame('pending', $this->invitationStatus($secondId));
+
+        $items = $this->listInvitations($inviteeId);
+        $this->assertCount(1, $items);
+        $this->assertSame($secondId, $items[0]['id']);
+        $this->assertSame('editor', $items[0]['role']);
     }
 
     private function inviteCanvas(string $email, string $role): string
@@ -156,35 +206,54 @@ final class InvitationAcceptTest extends IntegrationTestCase
         return $this->pendingInvitationId('note_id', $this->noteId, $email);
     }
 
-    private function registerAndVerify(string $email): string
+    /**
+     * @return list<array<string, mixed>>
+     */
+    private function listInvitations(string $userId): array
     {
-        $register = $this->auth->register($this->request(
-            'POST',
-            '/api/v1/auth/register',
+        $response = $this->invitations->index($this->request(
+            'GET',
+            '/api/v1/invitations',
             [],
-            ['email' => $email, 'password' => 'secret-pass-123', 'displayName' => 'Invite Test'],
-        ));
-        $this->assertSame(201, $register->status());
-
-        $userId = $this->userIdByEmail($email);
-        $this->assertNotNull($userId);
-        $this->trackUserId($userId);
-
-        $token = $this->fetchVerifyTokenFromMailpit($email);
-        $verify = $this->auth->verifyEmail($this->request(
-            'POST',
-            '/api/v1/auth/verify-email',
+            null,
             [],
-            ['token' => $token],
+            [],
+            $userId,
         ));
-        $this->assertSame(200, $verify->status());
+        $this->assertSame(200, $response->status());
 
-        return $userId;
+        return $this->json($response);
     }
 
-    private function tempEmail(string $prefix): string
+    private function acceptInvitation(string $userId, string $invitationId): Response
     {
-        return sprintf('%s-%s@example.local', $prefix, bin2hex(random_bytes(6)));
+        return $this->invitations->accept($this->request(
+            'POST',
+            "/api/v1/invitations/{$invitationId}/accept",
+            ['id' => $invitationId],
+            null,
+            [],
+            [],
+            $userId,
+        ));
+    }
+
+    private function declineInvitation(string $userId, string $invitationId): Response
+    {
+        return $this->invitations->decline($this->request(
+            'POST',
+            "/api/v1/invitations/{$invitationId}/decline",
+            ['id' => $invitationId],
+            null,
+            [],
+            [],
+            $userId,
+        ));
+    }
+
+    private function emailOf(string $userId): string
+    {
+        return $this->users->findById($userId)->email;
     }
 
     private function pendingInvitationId(string $column, string $resourceId, string $email): string
@@ -201,22 +270,12 @@ final class InvitationAcceptTest extends IntegrationTestCase
         return $id;
     }
 
-    private function invitationAccepted(string $invitationId): bool
+    private function invitationStatus(string $invitationId): string
     {
         $stmt = $this->db->pdo()->prepare('SELECT status FROM invitations WHERE id = :id');
         $stmt->execute(['id' => $invitationId]);
 
-        return $stmt->fetchColumn() === 'accepted';
-    }
-
-    private function pendingCount(string $email): int
-    {
-        $stmt = $this->db->pdo()->prepare(
-            "SELECT count(*) FROM invitations WHERE email = :email AND status = 'pending'"
-        );
-        $stmt->execute(['email' => $email]);
-
-        return (int) $stmt->fetchColumn();
+        return (string) $stmt->fetchColumn();
     }
 
     private function canvasAccessRole(string $userId): ?string

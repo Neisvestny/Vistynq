@@ -67,6 +67,7 @@ components:
     TagId: { name: id, in: path, required: true, schema: { type: string, format: uuid } }
     UserId: { name: userId, in: path, required: true, schema: { type: string, format: uuid } }
     InvitationId: { name: invitationId, in: path, required: true, schema: { type: string, format: uuid } }
+    InvitationRefId: { name: id, in: path, required: true, schema: { type: string, format: uuid } }
     Page: { name: page, in: query, required: false, schema: { type: integer, minimum: 1, default: 1 } }
     PerPage: { name: perPage, in: query, required: false, schema: { type: integer, minimum: 1, maximum: 200, default: 50 } }
   schemas:
@@ -208,7 +209,7 @@ components:
         userId: { type: [string, "null"], format: uuid, description: "null для pending-инвайта" }
         email: { type: string }
         role: { type: string, enum: [viewer, editor] }
-        pending: { type: boolean, description: "true — у адреса ещё нет аккаунта" }
+        pending: { type: boolean, description: "true — приглашение ожидает решения адресата" }
         invitationId: { type: [string, "null"], format: uuid }
     InviteRequest:
       type: object
@@ -219,7 +220,24 @@ components:
     InviteResult:
       type: object
       properties:
-        status: { type: string, enum: [granted, pending], description: "granted — аккаунт есть, доступ выдан сразу; pending — ждёт регистрации" }
+        status: { type: string, enum: [pending], description: "Всегда pending: доступ выдаётся только после принятия приглашения" }
+    Invitation:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        resourceType: { type: string, enum: [canvas, note] }
+        canvasId: { type: string, format: uuid }
+        noteId: { type: [string, "null"], format: uuid }
+        title: { type: string }
+        role: { type: string, enum: [viewer, editor] }
+        invitedByName: { type: [string, "null"] }
+        createdAt: { type: string, format: date-time }
+    AcceptInvitationResult:
+      type: object
+      properties:
+        resourceType: { type: string, enum: [canvas, note] }
+        canvasId: { type: string, format: uuid }
+        noteId: { type: [string, "null"], format: uuid }
     RoleRequest:
       type: object
       required: [role]
@@ -807,10 +825,10 @@ paths:
   /canvases/{id}/access/invite:
     parameters: [{ $ref: '#/components/parameters/CanvasId' }]
     post:
-      summary: Выдать доступ или пригласить по email
+      summary: Пригласить по email
       operationId: postCanvases_id_access_invite
       tags: [access]
-      description: "owner. Аккаунт есть — доступ выдан сразу (granted); аккаунта нет — pending-инвайт до регистрации и подтверждения email."
+      description: "owner. Только для зарегистрированного email: создаётся pending-инвайт, доступ выдаётся после POST /invitations/{id}/accept. Неизвестный адрес — 422, инвайт не создаётся."
       requestBody:
         required: true
         content: { application/json: { schema: { $ref: '#/components/schemas/InviteRequest' } } }
@@ -890,10 +908,10 @@ paths:
   /notes/{id}/access/invite:
     parameters: [{ $ref: '#/components/parameters/NoteId' }]
     post:
-      summary: Выдать доступ к заметке или пригласить по email
+      summary: Пригласить к заметке по email
       operationId: postNotes_id_access_invite
       tags: [access]
-      description: "Owner/author (и владелец канваса). Семантика та же, что у канваса."
+      description: "Owner/author (и владелец канваса). Только для зарегистрированного email: pending-инвайт, доступ после принятия. Неизвестный адрес — 422."
       requestBody:
         required: true
         content: { application/json: { schema: { $ref: '#/components/schemas/InviteRequest' } } }
@@ -938,6 +956,38 @@ paths:
         '204': { description: Инвайт отозван }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /invitations:
+    get:
+      summary: Мои ожидающие приглашения
+      operationId: getInvitations
+      tags: [access]
+      description: Pending-приглашения на email текущего пользователя.
+      responses:
+        '200': { description: Успешный ответ, content: { application/json: { schema: { type: array, items: { $ref: '#/components/schemas/Invitation' } } } } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+  /invitations/{id}/accept:
+    parameters: [{ $ref: '#/components/parameters/InvitationRefId' }]
+    post:
+      summary: Принять приглашение
+      operationId: postInvitations_id_accept
+      tags: [access]
+      description: Выдаёт доступ к канвасу или заметке и переводит инвайт в accepted.
+      responses:
+        '200': { description: Доступ выдан, content: { application/json: { schema: { $ref: '#/components/schemas/AcceptInvitationResult' } } } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /invitations/{id}/decline:
+    parameters: [{ $ref: '#/components/parameters/InvitationRefId' }]
+    post:
+      summary: Отклонить приглашение
+      operationId: postInvitations_id_decline
+      tags: [access]
+      description: Переводит инвайт в revoked, доступ не выдаётся.
+      responses:
+        '204': { description: Приглашение отклонено }
+        '401': { $ref: '#/components/responses/Unauthorized' }
         '404': { $ref: '#/components/responses/NotFound' }
 
   /notes/{id}/attachments:

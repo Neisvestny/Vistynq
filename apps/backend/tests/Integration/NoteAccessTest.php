@@ -9,8 +9,8 @@ use Vistynq\Http\Response;
 
 /**
  * Доступ к заметке (docs/api.md §Доступ): видимость public/private,
- * участники/инвайты, мгновенный grant и pending; управляют только
- * владелец канваса и автор заметки.
+ * участники/инвайты, pending и выдача доступа после принятия; управляют
+ * только владелец канваса и автор заметки.
  */
 final class NoteAccessTest extends IntegrationTestCase
 {
@@ -71,37 +71,53 @@ final class NoteAccessTest extends IntegrationTestCase
         $this->assertSame([], $this->listAccess($this->authorId));
     }
 
-    public function testInviteExistingUserGrantsImmediately(): void
+    public function testInviteExistingUserCreatesPending(): void
     {
         $email = $this->emailOf($this->strangerId);
 
         $response = $this->invite($email, 'viewer', $this->authorId);
         $this->assertSame(201, $response->status());
-        $this->assertSame(['status' => 'granted'], $this->json($response));
+        $this->assertSame(['status' => 'pending'], $this->json($response));
 
-        $row = $this->noteAccessRow($this->strangerId);
-        $this->assertNotNull($row);
-        $this->assertSame('viewer', $row['role']);
+        $this->assertNull($this->noteAccessRow($this->strangerId));
 
         $entry = $this->entryFor($this->listAccess($this->authorId), $email);
-        $this->assertSame($this->strangerId, $entry['userId']);
-        $this->assertFalse($entry['pending']);
+        $this->assertNull($entry['userId']);
+        $this->assertSame('viewer', $entry['role']);
+        $this->assertTrue($entry['pending']);
+        $this->assertIsString($entry['invitationId']);
 
+        // Повторный pending-инвайт обновляет роль.
+        $this->assertSame(
+            ['status' => 'pending'],
+            $this->json($this->invite($email, 'editor', $this->authorId)),
+        );
+        $entries = array_values(array_filter(
+            $this->listAccess($this->authorId),
+            static fn (array $e): bool => $e['email'] === $email,
+        ));
+        $this->assertCount(1, $entries);
+        $this->assertSame('editor', $entries[0]['role']);
+
+        // После выдачи доступа повторный инвайт — 409.
+        $this->grantNoteAccess($this->noteId, $this->strangerId, 'viewer');
         $this->assertApiStatus(409, fn (): Response => $this->invite($email, 'editor', $this->authorId));
     }
 
-    public function testInviteUnknownEmailCreatesPendingAndCanBeRevoked(): void
+    public function testInviteUnknownEmailIsRejected(): void
     {
-        $email = 'note-pending-' . bin2hex(random_bytes(6)) . '@example.local';
+        $email = 'note-unknown-' . bin2hex(random_bytes(6)) . '@example.local';
 
-        $this->assertSame(['status' => 'pending'], $this->json($this->invite($email, 'editor', $this->authorId)));
-        $entry = $this->entryFor($this->listAccess($this->authorId), $email);
-        $this->assertNull($entry['userId']);
-        $this->assertTrue($entry['pending']);
-        $this->assertSame('editor', $entry['role']);
-
-        $this->assertSame(204, $this->revokeInvitation($entry['invitationId'], $this->authorId)->status());
-        $this->assertApiStatus(404, fn (): Response => $this->revokeInvitation($entry['invitationId'], $this->authorId));
+        $error = $this->assertApiStatus(422, fn (): Response => $this->invite($email, 'editor', $this->authorId));
+        $this->assertSame(
+            ['email' => ['пользователь с таким email не найден']],
+            $error->errorDetails(),
+        );
+        $entries = array_values(array_filter(
+            $this->listAccess($this->authorId),
+            static fn (array $e): bool => $e['email'] === $email,
+        ));
+        $this->assertCount(0, $entries, 'инвайт для неизвестного адреса не создаётся');
     }
 
     public function testInviteAuthorOwnerAndSelfAre422(): void
@@ -116,7 +132,7 @@ final class NoteAccessTest extends IntegrationTestCase
 
     public function testUpdateRoleAndRevokeNoteAccess(): void
     {
-        $this->assertSame('granted', $this->json($this->invite($this->emailOf($this->strangerId), 'viewer', $this->authorId))['status']);
+        $this->grantNoteAccess($this->noteId, $this->strangerId, 'viewer');
 
         $patch = $this->access->updateNoteRole($this->request(
             'PATCH',

@@ -11,16 +11,6 @@ namespace Vistynq\Repositories;
 interface InvitationRepositoryInterface
 {
     /**
-     * @return array<string,mixed>|null
-     */
-    public function findPendingForCanvasEmail(string $canvasId, string $email): ?array;
-
-    /**
-     * @return array<string,mixed>|null
-     */
-    public function findPendingForNoteEmail(string $noteId, string $email): ?array;
-
-    /**
      * @return array<string,mixed> the stored invitation row
      */
     public function upsertPendingForCanvas(string $canvasId, string $email, string $role, ?string $invitedBy): array;
@@ -36,11 +26,19 @@ interface InvitationRepositoryInterface
     public function findPendingById(string $invitationId): ?array;
 
     /**
-     * Все pending-инвайты адреса с блокировкой строк (вызывать в транзакции).
+     * Pending-инвайты адреса для дашборда: тип и название ресурса, роль,
+     * имя пригласившего.
      *
      * @return list<array<string,mixed>>
      */
-    public function findPendingForEmail(string $email): array;
+    public function findPendingForEmailWithDetails(string $email): array;
+
+    /**
+     * Pending-инвайт адреса с блокировкой строки (вызывать в транзакции).
+     *
+     * @return array<string,mixed>|null
+     */
+    public function findPendingByIdForUpdate(string $invitationId, string $email): ?array;
 
     public function accept(string $invitationId): void;
 

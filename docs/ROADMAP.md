@@ -10,7 +10,7 @@
 > - канвас удаляется hard-delete с каскадом; прод-параметры — заглушки до R36;
 > - JSON и код — `camelCase`, БД — `snake_case`;
 > - владелец канваса = автор канваса, автор заметки = её владелец; роль `editor` одна, различается область (канвас или заметка);
-> - канвас: `private` / `public`; заметка: `public` / `private`; доступ существующему пользователю — мгновенный, без «принять/отклонить»;
+> - канвас: `private` / `public`; заметка: `public` / `private`; доступ по email — только через приглашение, которое получатель принимает или отклоняет;
 > - переименовывает и удаляет канвас только владелец; `.md/.txt` не хранятся как вложения (импорт через `from-text`);
 > - войти без подтверждённого email нельзя; смена email — через `pending_email`;
 > - лендинг на `/` входит в v1, Dashboard — на `/dashboard`.
@@ -52,7 +52,7 @@
 | R13 | P1 | Заметки: create, `from-text`, манифест, body, PATCH позиций, soft-delete/restore/purge+tombstone (+`deleted_target_id`), архив (`section`), поиск (`matchedTag`) | Ядро продукта | `Services/{Note,Archive,Search}`, `Controllers/Note` | R12 | L |
 | R14 | P1 | Теги: CRUD + транзакционная синхронизация `note_tags`; назначение тегов editor-ом заметки | Пер-канвасные теги | `Services/TagService`, `Controllers/Tag` | R12 | M |
 | R15 | P2 | Ссылки (backend): прямые (create/delete/reverse, `derive`), `LinkParserService` (`[[target\|label]]`, пересоздание `indirect_links`, дедуп), состояния «ссылка удалена» при purge/soft-delete, табличные unit-тесты | Прямые и косвенные связи — ключевая фича | `Services/{Link,LinkParserService}`, `Controllers/Link`, `Controllers/Note(body)` | R13 | L |
-| R16 | P2 | Доступ и публикация (backend): `access-level`, `visibility`, выдача по email (мгновенная / `pending`), `InvitationService` + резолв при подтверждении email, смена роли/отзыв/отзыв инвайта, письма-уведомления, `/shared/canvases/{slug}` и `/shared/canvases/{slug}/notes/{noteId}` | Шеринг: бэкенд до UI | `Services/Invitation`, `Controllers/{Access,Shared}`, `Repositories/{Access,Invitation}` | R10, R12, R13 | L |
+| R16 | P2 | Доступ и публикация (backend): `access-level`, `visibility`, выдача по email (всегда `pending`-инвайт с accept/decline), `InvitationService`, список приглашений и их принятие/отклонение, смена роли/отзыв/отзыв инвайта, письма-уведомления, `/shared/canvases/{slug}` и `/shared/canvases/{slug}/notes/{noteId}` | Шеринг: бэкенд до UI | `Services/Invitation`, `Controllers/{Access,Invitation,Shared}`, `Repositories/{Access,Invitation}` | R10, R12, R13 | L |
 | R17 | P2 | Storage/upload: `StorageInterface` + LocalAdapter, S3/MinIO-адаптер на aws-sdk (установка пакета здесь), валидация finfo/mime, лимиты image 5 МБ / audio 25 МБ, uuid-ключи без имени файла, presigned TTL, `attachments` API, аватар, удаление объектов после коммита | Безопасные загрузки до S3 | `Services/Storage/`, `Controllers/Attachment`, `apps/backend/storage/` (gitignored), composer.json | R08, R13 | M |
 | R18 | P2 | XSS: санитизация markdown (рендер `/shared`), экранирование чужих `[[...]]`, DOMPurify на Tiptap | Чужой контент безопасен | `Services/MarkdownRenderer`, `frontend/editor/` | R15, R16 | M |
 | R19 | P2 | Пагинация `/canvases`, search, archive (`page`/`perPage`, `{items,page,perPage,total}`) + синхронизация openapi | Большие канвасы | `Services/*`, `docs/openapi.yaml` | R12, R13 | S-M |
@@ -128,7 +128,7 @@ http-клиент: перехват 401 → single-flight refresh (Promise-мь�
 
 **R15 · Ссылки backend.** Прямые: `POST/DELETE /links/direct`, `reverse`, `derive`; проверки одного канваса, дубля, `from≠to`. `LinkParserService` — изолированный regex-парсер `[[target|label]]`, транзакционное пересоздание `indirect_links` при `PUT /notes/{id}/body`, состояния строки (живая / не найдена / стёрта). Табличные unit-кейсы. L.
 
-**R16 · Доступ и публикация backend.** `PUT access-level` (новый slug / обнуление), `PUT visibility`, `access/invite` (аккаунт есть → мгновенный grant + письмо; нет → `pending`), смена роли, отзыв, отзыв инвайта, резолв `pending` при подтверждении email, `/shared/canvases/{slug}` и `/shared/canvases/{slug}/notes/{noteId}` (только публичные заметки, без `removed`-рёбер). Права выдачи — только owner/author. L.
+**R16 · Доступ и публикация backend.** `PUT access-level` (новый slug / обнуление), `PUT visibility`, `access/invite` (только для зарегистрированного email — `pending`-инвайт и письмо со ссылкой на дашборд; неизвестный адрес — `422`), `GET /invitations`, `accept`/`decline` приглашения, смена роли, отзыв, отзыв инвайта, `/shared/canvases/{slug}` и `/shared/canvases/{slug}/notes/{noteId}` (только публичные заметки, без `removed`-рёбер). Права выдачи — только owner/author. L.
 
 **R17 · Storage/upload.** `StorageInterface` + LocalAdapter + S3-адаптер; ключ без имени файла; mime по содержимому (finfo); лимиты image 5 МБ / audio 25 МБ; presigned TTL 1 ч; `attachments` API; аватар; `StorageService` удаляет объекты после коммита (ошибки — в лог). M.
 
@@ -142,7 +142,7 @@ http-клиент: перехват 401 → single-flight refresh (Promise-мь�
 
 **R21 · Тесты 1.** PHPUnit: JwtService, Validator, ErrorHandler; интеграция register→verify→login→refresh→logout на test-postgres (`AuthFlowTest`). M.
 
-**R22 · Тесты 2.** Матрица прав (owner/editor канваса/editor заметки/viewer/аноним), приватные заметки, graph-фильтрация, 404 vs 403, парсер ссылок, purge/tombstone/410, мгновенная выдача и pending→accepted при подтверждении email. L.
+**R22 · Тесты 2.** Матрица прав (owner/editor канваса/editor заметки/viewer/аноним), приватные заметки, graph-фильтрация, 404 vs 403, парсер ссылок, purge/tombstone/410, pending-инвайты и принятие/отклонение, поведение после подтверждения email. L.
 
 Стратегия: unit (R15, R21, R33) → интеграция (R21, R22) → e2e (R35).
 
@@ -235,4 +235,4 @@ R06/R07 (параллельны и независимы)
 
 **Если их не выполнить:** проект остаётся «доки + заглушки»; быстрый старт не работает; PHP-хуки падают; контракт API расплывается; разрыв «доки ↔ код» растёт, и первые критические решения (миграции, права, auth) придётся переделывать.
 
-**После прохождения roadmap:** рабочий продукт v1 — канвасы-графы с wiki-связями и тегами, аккаунты и доступы (приватные/публичные канвасы и заметки, мгновенная выдача по email), файлы на S3/MinIO, лендинг, i18n, закрытый unit-интеграционно-e2e тестами, зелёный CI, воспроизводимое docker-окружение, синхронизированная документация и OpenAPI.
+**После прохождения roadmap:** рабочий продукт v1 — канвасы-графы с wiki-связями и тегами, аккаунты и доступы (приватные/публичные канвасы и заметки, приглашения с принятием по email), файлы на S3/MinIO, лендинг, i18n, закрытый unit-интеграционно-e2e тестами, зелёный CI, воспроизводимое docker-окружение, синхронизированная документация и OpenAPI.

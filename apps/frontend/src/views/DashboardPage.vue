@@ -14,15 +14,18 @@ import UiDialog from '@/components/ui/UiDialog.vue'
 import UiInput from '@/components/ui/UiInput.vue'
 import UiDropdownMenu, { type MenuItem } from '@/components/ui/UiDropdownMenu.vue'
 import { applyApiError } from '@/api/errors'
+import { ApiError } from '@/api/http'
 import { notify } from '@/api/notify'
-import type { Canvas } from '@/api/types'
+import type { Canvas, Invitation } from '@/api/types'
 import { useAuthStore } from '@/stores/auth'
 import { useCanvasesStore } from '@/stores/canvases'
+import { useInvitationsStore } from '@/stores/invitations'
 
 const { t, locale } = useI18n()
 const router = useRouter()
 const auth = useAuthStore()
 const store = useCanvasesStore()
+const invites = useInvitationsStore()
 
 /** Lokalnoe sostoyanie formy dialoga (ne globalnoe). */
 const createErrors = ref<Record<string, string>>({})
@@ -179,6 +182,45 @@ async function goToPage(nextPage: number) {
   await store.load(target)
 }
 
+function invitationTypeLabel(invitation: Invitation): string {
+  return invitation.resourceType === 'canvas'
+    ? t('dashboard.inviteCanvasType')
+    : t('dashboard.inviteNoteType')
+}
+
+async function onAcceptInvitation(invitation: Invitation) {
+  if (invites.busyId) return
+  try {
+    await invites.accept(invitation.id)
+    notify({
+      title: t('dashboard.inviteAccepted', { title: invitation.title }),
+      status: 'success',
+    })
+    await Promise.all([store.load(store.page || 1), invites.load()])
+  } catch (error) {
+    notify({
+      title: t('dashboard.inviteAcceptError'),
+      description: error instanceof ApiError ? error.message : undefined,
+      status: 'error',
+    })
+  }
+}
+
+async function onDeclineInvitation(invitation: Invitation) {
+  if (invites.busyId) return
+  try {
+    await invites.decline(invitation.id)
+    notify({ title: t('dashboard.inviteDeclined'), status: 'success' })
+    await invites.load()
+  } catch (error) {
+    notify({
+      title: t('dashboard.inviteDeclineError'),
+      description: error instanceof ApiError ? error.message : undefined,
+      status: 'error',
+    })
+  }
+}
+
 onMounted(async () => {
   // guard uzhe vosstanovil sessiyu, no posle pryamogo F5 /auth/me mozhet ne byt
   if (!auth.user) {
@@ -188,7 +230,7 @@ onMounted(async () => {
       notify({ title: t('dashboard.profileLoadError'), status: 'error' })
     }
   }
-  await store.load()
+  await Promise.all([store.load(), invites.load()])
 })
 </script>
 
@@ -227,6 +269,65 @@ onMounted(async () => {
         </form>
       </UiDialog>
     </header>
+
+    <section
+      v-if="invites.items.length > 0 || invites.loadFailed"
+      class="dashboard__invites"
+      aria-labelledby="dashboard-invites-title"
+    >
+      <h2 id="dashboard-invites-title" class="dashboard__invites-title">
+        {{ t('dashboard.invitesTitle') }}
+      </h2>
+
+      <p v-if="invites.loadFailed" class="dashboard__error" role="alert">
+        {{ t('dashboard.invitesLoadError') }}
+        <UiButton variant="ghost" size="sm" @click="invites.load()">
+          {{ t('common.retry') }}
+        </UiButton>
+      </p>
+
+      <ul v-else class="dashboard__invites-list">
+        <li v-for="invitation in invites.items" :key="invitation.id" class="dashboard__invite">
+          <div class="dashboard__invite-body">
+            <div class="dashboard__invite-top">
+              <h3 class="dashboard__invite-title">{{ invitation.title }}</h3>
+              <UiBadge :tone="invitation.role === 'editor' ? 'editor' : 'viewer'">
+                {{
+                  invitation.role === 'editor'
+                    ? t('dashboard.roleEditor')
+                    : t('dashboard.roleViewer')
+                }}
+              </UiBadge>
+            </div>
+            <p class="dashboard__invite-meta">
+              {{ invitationTypeLabel(invitation) }}
+              <template v-if="invitation.invitedByName">
+                · {{ t('dashboard.inviteFrom', { name: invitation.invitedByName }) }}
+              </template>
+              · {{ formatDate(invitation.createdAt) }}
+            </p>
+          </div>
+
+          <div class="dashboard__invite-actions">
+            <UiButton
+              size="sm"
+              :disabled="invites.busyId !== null"
+              @click="onAcceptInvitation(invitation)"
+            >
+              {{ t('dashboard.acceptInvite') }}
+            </UiButton>
+            <UiButton
+              variant="ghost"
+              size="sm"
+              :disabled="invites.busyId !== null"
+              @click="onDeclineInvitation(invitation)"
+            >
+              {{ t('dashboard.declineInvite') }}
+            </UiButton>
+          </div>
+        </li>
+      </ul>
+    </section>
 
     <!-- Loading -->
     <div
@@ -331,13 +432,6 @@ onMounted(async () => {
         </UiButton>
       </nav>
     </template>
-
-    <section class="dashboard__invites" aria-labelledby="dashboard-invites-title">
-      <h2 id="dashboard-invites-title" class="dashboard__invites-title">
-        {{ t('dashboard.invitesTitle') }}
-      </h2>
-      <p class="dashboard__hint">{{ t('dashboard.invitesHint') }}</p>
-    </section>
 
     <!-- Udalenie: podtverzhdenie po centru ekrana, ostalnoe zatemnyato. -->
     <UiDialog

@@ -7,6 +7,7 @@ use Vistynq\Controllers\AttachmentController;
 use Vistynq\Controllers\AuthController;
 use Vistynq\Controllers\CanvasController;
 use Vistynq\Controllers\HealthController;
+use Vistynq\Controllers\InvitationController;
 use Vistynq\Controllers\LinkController;
 use Vistynq\Controllers\NoteController;
 use Vistynq\Controllers\ProfileController;
@@ -79,6 +80,11 @@ $router->add('POST', '/api/v1/notes/{id}/access/invite', [AccessController::clas
 $router->add('PATCH', '/api/v1/notes/{id}/access/{userId}', [AccessController::class, 'updateNoteRole']);
 $router->add('DELETE', '/api/v1/notes/{id}/access/{userId}', [AccessController::class, 'revokeNote']);
 $router->add('DELETE', '/api/v1/notes/{id}/invitations/{invitationId}', [AccessController::class, 'revokeNoteInvitation']);
+
+// Мои приглашения (R16): список и решение по инвайту.
+$router->add('GET', '/api/v1/invitations', [InvitationController::class, 'index']);
+$router->add('POST', '/api/v1/invitations/{id}/accept', [InvitationController::class, 'accept']);
+$router->add('POST', '/api/v1/invitations/{id}/decline', [InvitationController::class, 'decline']);
 
 // Публичные read-only страницы (R16): без Bearer.
 $router->add('GET', '/api/v1/shared/canvases/{slug}', [SharedController::class, 'canvas']);

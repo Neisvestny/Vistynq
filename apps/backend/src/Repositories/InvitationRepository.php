@@ -13,16 +13,6 @@ final class InvitationRepository implements InvitationRepositoryInterface
     {
     }
 
-    public function findPendingForCanvasEmail(string $canvasId, string $email): ?array
-    {
-        return $this->findPendingOne('canvas_id', $canvasId, $email);
-    }
-
-    public function findPendingForNoteEmail(string $noteId, string $email): ?array
-    {
-        return $this->findPendingOne('note_id', $noteId, $email);
-    }
-
     public function upsertPendingForCanvas(string $canvasId, string $email, string $role, ?string $invitedBy): array
     {
         return $this->upsertPending('canvas_id', $canvasId, $email, $role, $invitedBy);
@@ -44,17 +34,40 @@ final class InvitationRepository implements InvitationRepositoryInterface
         return is_array($row) ? $row : null;
     }
 
-    public function findPendingForEmail(string $email): array
+    public function findPendingForEmailWithDetails(string $email): array
     {
         $stmt = $this->db->pdo()->prepare(
-            "SELECT * FROM invitations
-              WHERE email = :email AND status = 'pending'
-              ORDER BY created_at
-                FOR UPDATE"
+            "SELECT i.id, i.role, i.created_at,
+                    CASE WHEN i.canvas_id IS NOT NULL THEN 'canvas' ELSE 'note' END AS resource_type,
+                    COALESCE(i.canvas_id, n.canvas_id) AS canvas_id,
+                    i.note_id,
+                    COALESCE(c.title, n.title) AS title,
+                    u.display_name AS invited_by_name
+               FROM invitations i
+               LEFT JOIN canvases c ON c.id = i.canvas_id
+               LEFT JOIN notes n ON n.id = i.note_id
+               LEFT JOIN users u ON u.id = i.invited_by
+              WHERE i.email = :email AND i.status = 'pending'
+              ORDER BY i.created_at DESC"
         );
         $stmt->execute(['email' => $email]);
 
         return $stmt->fetchAll(PDO::FETCH_ASSOC);
+    }
+
+    public function findPendingByIdForUpdate(string $invitationId, string $email): ?array
+    {
+        $stmt = $this->db->pdo()->prepare(
+            "SELECT i.*, COALESCE(i.canvas_id, n.canvas_id) AS resource_canvas_id
+               FROM invitations i
+               LEFT JOIN notes n ON n.id = i.note_id
+              WHERE i.id = :id AND i.email = :email AND i.status = 'pending'
+                FOR UPDATE OF i"
+        );
+        $stmt->execute(['id' => $invitationId, 'email' => $email]);
+        $row = $stmt->fetch(PDO::FETCH_ASSOC);
+
+        return is_array($row) ? $row : null;
     }
 
     public function accept(string $invitationId): void
@@ -78,22 +91,6 @@ final class InvitationRepository implements InvitationRepositoryInterface
         $stmt->execute(['id' => $invitationId]);
 
         return $stmt->fetchColumn() !== false;
-    }
-
-    /**
-     * @return array<string,mixed>|null
-     */
-    private function findPendingOne(string $column, string $id, string $email): ?array
-    {
-        $stmt = $this->db->pdo()->prepare(
-            "SELECT * FROM invitations
-              WHERE {$column} = :resource_id AND email = :email AND status = 'pending'
-              LIMIT 1"
-        );
-        $stmt->execute(['resource_id' => $id, 'email' => $email]);
-        $row = $stmt->fetch(PDO::FETCH_ASSOC);
-
-        return is_array($row) ? $row : null;
     }
 
     /**

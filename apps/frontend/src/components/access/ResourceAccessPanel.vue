@@ -125,7 +125,7 @@ defineExpose({ onInviteSuccess })
             <div class="access-panel__item-email">{{ entry.email }}</div>
             <div class="access-panel__item-meta">
               <UiBadge v-if="entry.pending" tone="neutral">{{
-                t('access.pendingRegistration')
+                t('access.pendingAcceptance')
               }}</UiBadge>
               <span v-else class="access-panel__muted">{{ entry.role }}</span>
             </div>

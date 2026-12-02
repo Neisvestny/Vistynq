@@ -542,14 +542,68 @@
 .dashboard__invites {
   display: flex;
   flex-direction: column;
-  gap: var(--space-2);
-  padding-top: var(--space-4);
-  border-top: 1px solid var(--color-border);
+  gap: var(--space-3);
 }
 
 .dashboard__invites-title {
   font-size: 1.1rem;
   font-weight: 600;
+}
+
+.dashboard__invites-list {
+  display: grid;
+  gap: var(--space-2);
+  padding: 0;
+  list-style: none;
+}
+
+/* Карточка приглашения: ресурс и метаданные слева, решение справа. */
+.dashboard__invite {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  flex-wrap: wrap;
+  padding: var(--space-3);
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-sm);
+}
+
+.dashboard__invite-body {
+  display: flex;
+  flex: 1 1 240px;
+  flex-direction: column;
+  gap: var(--space-1);
+  min-width: 0;
+}
+
+.dashboard__invite-top {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.dashboard__invite-title {
+  flex: 1;
+  min-width: 0;
+  font-size: 1rem;
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.dashboard__invite-meta {
+  color: var(--color-text-muted);
+  font-size: var(--font-size-sm);
+}
+
+.dashboard__invite-actions {
+  display: flex;
+  flex-shrink: 0;
+  gap: var(--space-2);
 }
 
 .dashboard__pagination {
@@ -593,6 +647,14 @@
 
   .dashboard__grid > * {
     max-width: none;
+  }
+
+  .dashboard__invite-actions {
+    width: 100%;
+  }
+
+  .dashboard__invite-actions .ui-btn {
+    flex: 1;
   }
 }
 

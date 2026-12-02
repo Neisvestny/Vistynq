@@ -54,7 +54,7 @@
 | Метод | Путь | Доступ | Описание |
 |---|---|---|---|
 | POST | `/auth/register` | все | `{email, password, displayName}` → 201; письмо верификации; refresh-кука **не** выдаётся. 409 — email занят |
-| POST | `/auth/verify-email` | все | `{token}` → 200 `{ok:true}`. Подтверждает и регистрацию, и смену email; 410 если токен протух. После подтверждения `pending`-инвайты на этот email превращаются в доступы |
+| POST | `/auth/verify-email` | все | `{token}` → 200 `{ok:true}`. Подтверждает и регистрацию, и смену email; 410 если токен протух. Инвайты на этот email остаются `pending` до принятия в дашборде |
 | POST | `/auth/resend-verification` | все | `{email}` → всегда 202 |
 | POST | `/auth/login` | все | `{email, password}` → 200 `{user, accessToken, accessTokenExpiresIn}` + Set-Cookie refresh; 401 — неверные данные; 403 `EMAIL_NOT_VERIFIED` (UI предлагает «письмо не пришло?» → resend) |
 | POST | `/auth/refresh` | cookie | Ротация: `{user, accessToken, accessTokenExpiresIn}` + новая кука; reuse → отзыв всей family (401) |
@@ -152,7 +152,7 @@
 |---|---|---|
 | GET | `/canvases/{id}/access` | список участников и ожидающих инвайтов: `[{userId, email, role, pending, invitationId}]` |
 | PUT | `/canvases/{id}/access-level` | `{level: private\|public}` → 200 `{level, publicSlug}`; `public` генерирует новый slug, `private` обнуляет |
-| POST | `/canvases/{id}/access/invite` | `{email, role}` → 201 `{status: granted\|pending}` |
+| POST | `/canvases/{id}/access/invite` | `{email, role}` → 201 `{status: pending}` |
 | PATCH | `/canvases/{id}/access/{userId}` | `{role}` → 204 |
 | DELETE | `/canvases/{id}/access/{userId}` | отозвать → 204 |
 | DELETE | `/canvases/{id}/invitations/{invitationId}` | отозвать ожидающий инвайт → 204 |
@@ -163,17 +163,24 @@
 |---|---|---|
 | GET | `/notes/{id}/access` | участники и инвайты заметки |
 | PUT | `/notes/{id}/visibility` | `{visibility: public\|private}` → 200 `{visibility}` |
-| POST | `/notes/{id}/access/invite` | `{email, role}` → 201 `{status}` |
+| POST | `/notes/{id}/access/invite` | `{email, role}` → 201 `{status: pending}` |
 | PATCH | `/notes/{id}/access/{userId}` | `{role}` → 204 |
 | DELETE | `/notes/{id}/access/{userId}` | → 204 |
 | DELETE | `/notes/{id}/invitations/{invitationId}` | → 204 |
 
 **Как работает приглашение (`access/invite`):**
-- пользователь с таким email **уже зарегистрирован** → доступ выдаётся **мгновенно** (`status: granted`), ему уходит письмо-уведомление; принимать ничего не нужно;
-- аккаунта нет → создаётся `pending`-инвайт, уходит письмо со ссылкой на регистрацию (`status: pending`); после регистрации и подтверждения email доступ выдаётся автоматически.
+- приглашать можно только зарегистрированный адрес: для него создаётся или обновляется `pending`-инвайт (`status: pending`), письмо ведёт в дашборд, где приглашение можно принять или отклонить; доступ сразу **не** выдаётся;
+- если аккаунта с таким email нет — `422` (`details.email`), инвайт не создаётся и письмо не отправляется;
+- принятие (`POST /invitations/{id}/accept`) создаёт строку `*_access` и переводит инвайт в `accepted`, отклонение (`POST /invitations/{id}/decline`) — в `revoked`;
 - повторная выдача уже существующего доступа → `409`; приглашение самого себя, владельца канваса или автора заметки → `422`.
 
-Отдельных эндпоинтов «принять/отклонить» нет. Пользователь видит выданные ему канвасы в `GET /canvases`.
+**Мои приглашения**
+
+| Метод | Путь | Описание |
+|---|---|---|
+| GET | `/invitations` | `[{id, resourceType, canvasId, noteId, title, role, invitedByName, createdAt}]` — pending-приглашения текущего пользователя |
+| POST | `/invitations/{id}/accept` | принять → 200 `{resourceType, canvasId, noteId}`, доступ выдаётся сразу; 404 если инвайт не ваш или уже обработан |
+| POST | `/invitations/{id}/decline` | отклонить → 204; 404 если инвайт не ваш или уже обработан |
 
 ## Файлы
 
