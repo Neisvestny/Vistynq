@@ -859,7 +859,7 @@ paths:
       summary: Отозвать доступ участника
       operationId: deleteCanvases_id_access_userId
       tags: [access]
-      description: owner.
+      description: "owner; участник (editor/viewer) может отозвать собственный доступ (self-revoke) — владелец отозвать себя не может."
       responses:
         '204': { description: Доступ отозван }
         '401': { $ref: '#/components/responses/Unauthorized' }

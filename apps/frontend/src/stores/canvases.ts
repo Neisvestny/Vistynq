@@ -6,6 +6,7 @@
 import { computed, ref } from 'vue'
 import { defineStore } from 'pinia'
 import { canvasApi } from '@/api/canvas'
+import { accessApi } from '@/api/access'
 import type { Canvas } from '@/api/types'
 
 export const useCanvasesStore = defineStore('canvases', () => {
@@ -76,6 +77,16 @@ export const useCanvasesStore = defineStore('canvases', () => {
     if (index !== -1) items.value[index] = updated
   }
 
+  /**
+   * Otzyvaet sobstvennyy dostup k kanvasu (self-revoke) i ubiraet kartochku
+   * iz spiska. Zerkalo remove(): error NE glotaetsya — view pokazyvaet tost.
+   */
+  async function leave(id: string, userId: string): Promise<void> {
+    await accessApi.revokeCanvasAccess(id, userId)
+    items.value = items.value.filter((canvas) => canvas.id !== id)
+    total.value = Math.max(0, total.value - 1)
+  }
+
   function reset(): void {
     items.value = []
     loading.value = true
@@ -99,6 +110,7 @@ export const useCanvasesStore = defineStore('canvases', () => {
     create,
     remove,
     rename,
+    leave,
     deletingId,
     reset,
   }

@@ -1,7 +1,7 @@
 <script setup lang="ts">
 /**
  * Dashboard (docs/ui-ux.md §1) — spisok kanvasov iz GET /canvases (postranichno),
- * sozdanie kanvasa, sektsiya priglasheniy (ostavlena po resheniyu polzovatelya).
+ * sozdanie kanvasa, sektsiya priglasheniy v nizu spiska (dazhe pustaya).
  */
 import { computed, onMounted, ref } from 'vue'
 import { RouterLink, useRouter } from 'vue-router'
@@ -16,7 +16,7 @@ import UiDropdownMenu, { type MenuItem } from '@/components/ui/UiDropdownMenu.vu
 import { applyApiError } from '@/api/errors'
 import { ApiError } from '@/api/http'
 import { notify } from '@/api/notify'
-import type { Canvas, Invitation } from '@/api/types'
+import type { AccessRole, Canvas, Invitation } from '@/api/types'
 import { useAuthStore } from '@/stores/auth'
 import { useCanvasesStore } from '@/stores/canvases'
 import { useInvitationsStore } from '@/stores/invitations'
@@ -38,6 +38,16 @@ const deleteOpen = computed({
   get: () => deleteTarget.value !== null,
   set: (value: boolean) => {
     if (!value) deleteTarget.value = null
+  },
+})
+
+/** Dialog otkaza ot dostupa (self-revoke): cel — kanvas, k kotorymu priglasili. */
+const leaveTarget = ref<Canvas | null>(null)
+const leaving = ref(false)
+const leaveOpen = computed({
+  get: () => leaveTarget.value !== null,
+  set: (value: boolean) => {
+    if (!value) leaveTarget.value = null
   },
 })
 
@@ -89,6 +99,30 @@ async function onDeleteCanvas(canvas: Canvas) {
   }
 }
 
+/** Otkazivaetsya ot dostupa k kanvasu (self-revoke) i ubiraet kartochku. */
+async function onLeaveCanvas() {
+  if (leaving.value || !leaveTarget.value || !auth.user) return
+
+  const canvas = leaveTarget.value
+  leaving.value = true
+  try {
+    await store.leave(canvas.id, auth.user.id)
+    leaveOpen.value = false
+    notify({
+      title: t('dashboard.canvasAccessRevoked', { title: canvas.title }),
+      status: 'success',
+    })
+  } catch (error) {
+    notify({
+      title: t('dashboard.canvasLeaveError'),
+      description: error instanceof ApiError ? error.message : undefined,
+      status: 'error',
+    })
+  } finally {
+    leaving.value = false
+  }
+}
+
 /** Otkryvaet dialog izmeneniya nazvaniya s tekushchim zagolovkom kanvasa. */
 function openRename(canvas: Canvas) {
   renameTarget.value = canvas
@@ -129,8 +163,24 @@ function confirmDelete() {
   if (deleteTarget.value) void onDeleteCanvas(deleteTarget.value)
 }
 
-/** Kontekstnoe menyu kartochki: izmenenie nazvaniya, udalenie, otmena. */
+/**
+ * Kontekstnoe menyu kartochki. Vladelec: izmenenie nazvaniya, udalenie.
+ * Priglashennyj (editor/viewer): otkaz ot dostupa k kanvasu. Otmena — vsegda.
+ */
 function canvasMenuItems(canvas: Canvas): MenuItem[] {
+  if (canvas.access.myRole !== 'owner') {
+    return [
+      {
+        label: t('dashboard.leaveCanvas'),
+        danger: true,
+        onSelect: () => {
+          leaveTarget.value = canvas
+        },
+      },
+      { label: t('common.cancel') },
+    ]
+  }
+
   return [
     { label: t('dashboard.renameCanvas'), onSelect: () => openRename(canvas) },
     {
@@ -153,15 +203,17 @@ function formatDate(iso: string): string {
   })
 }
 
-function roleTone(canvas: Canvas): 'owner' | 'editor' | 'viewer' | undefined {
-  if (canvas.access.myRole === 'owner') return 'owner'
-  if (canvas.access.myRole === 'editor') return 'editor'
-  if (canvas.access.myRole === 'viewer') return 'viewer'
+/** Ton bejdzha roli — obschiy dlya kartochek kanvasov i kartochek priglasheniy. */
+function roleTone(role: AccessRole): 'owner' | 'editor' | 'viewer' | undefined {
+  if (role === 'owner') return 'owner'
+  if (role === 'editor') return 'editor'
+  if (role === 'viewer') return 'viewer'
   return undefined
 }
 
-function roleLabel(canvas: Canvas): string {
-  switch (canvas.access.myRole) {
+/** Podpis' roli — obschaya dlya kartochek kanvasov i kartochek priglasheniy. */
+function roleLabel(role: AccessRole): string {
+  switch (role) {
     case 'owner':
       return t('dashboard.roleOwner')
     case 'editor':
@@ -175,17 +227,25 @@ function roleLabel(canvas: Canvas): string {
   }
 }
 
+/**
+ * Klik po kartochke otkryvaet kanvas. Knopka menyu (i ssylka zagolovka)
+ * ne schitaetsya klikom po kartochke, vydelenie tekstya tozhe ne otkryvaet.
+ */
+function openCanvas(canvas: Canvas, event: MouseEvent) {
+  const target = event.target as HTMLElement | null
+  if (target?.closest('button, a, [role="menuitem"]')) return
+
+  const selection = window.getSelection()
+  if (selection && !selection.isCollapsed) return
+
+  void router.push({ name: 'canvas', params: { id: canvas.id } })
+}
+
 async function goToPage(nextPage: number) {
   if (store.loading) return
   const target = Math.min(Math.max(1, nextPage), store.totalPages)
   if (target === store.page) return
   await store.load(target)
-}
-
-function invitationTypeLabel(invitation: Invitation): string {
-  return invitation.resourceType === 'canvas'
-    ? t('dashboard.inviteCanvasType')
-    : t('dashboard.inviteNoteType')
 }
 
 async function onAcceptInvitation(invitation: Invitation) {
@@ -270,65 +330,6 @@ onMounted(async () => {
       </UiDialog>
     </header>
 
-    <section
-      v-if="invites.items.length > 0 || invites.loadFailed"
-      class="dashboard__invites"
-      aria-labelledby="dashboard-invites-title"
-    >
-      <h2 id="dashboard-invites-title" class="dashboard__invites-title">
-        {{ t('dashboard.invitesTitle') }}
-      </h2>
-
-      <p v-if="invites.loadFailed" class="dashboard__error" role="alert">
-        {{ t('dashboard.invitesLoadError') }}
-        <UiButton variant="ghost" size="sm" @click="invites.load()">
-          {{ t('common.retry') }}
-        </UiButton>
-      </p>
-
-      <ul v-else class="dashboard__invites-list">
-        <li v-for="invitation in invites.items" :key="invitation.id" class="dashboard__invite">
-          <div class="dashboard__invite-body">
-            <div class="dashboard__invite-top">
-              <h3 class="dashboard__invite-title">{{ invitation.title }}</h3>
-              <UiBadge :tone="invitation.role === 'editor' ? 'editor' : 'viewer'">
-                {{
-                  invitation.role === 'editor'
-                    ? t('dashboard.roleEditor')
-                    : t('dashboard.roleViewer')
-                }}
-              </UiBadge>
-            </div>
-            <p class="dashboard__invite-meta">
-              {{ invitationTypeLabel(invitation) }}
-              <template v-if="invitation.invitedByName">
-                · {{ t('dashboard.inviteFrom', { name: invitation.invitedByName }) }}
-              </template>
-              · {{ formatDate(invitation.createdAt) }}
-            </p>
-          </div>
-
-          <div class="dashboard__invite-actions">
-            <UiButton
-              size="sm"
-              :disabled="invites.busyId !== null"
-              @click="onAcceptInvitation(invitation)"
-            >
-              {{ t('dashboard.acceptInvite') }}
-            </UiButton>
-            <UiButton
-              variant="ghost"
-              size="sm"
-              :disabled="invites.busyId !== null"
-              @click="onDeclineInvitation(invitation)"
-            >
-              {{ t('dashboard.declineInvite') }}
-            </UiButton>
-          </div>
-        </li>
-      </ul>
-    </section>
-
     <!-- Loading -->
     <div
       v-if="store.loading"
@@ -357,15 +358,23 @@ onMounted(async () => {
     <!-- Spisok -->
     <template v-else>
       <ul class="dashboard__grid">
-        <li v-for="canvas in store.items" :key="canvas.id" class="ui-card dashboard__card">
+        <li
+          v-for="canvas in store.items"
+          :key="canvas.id"
+          class="ui-card dashboard__card"
+          @click="openCanvas(canvas, $event)"
+        >
           <RouterLink
             class="dashboard__card-link"
             :to="{ name: 'canvas', params: { id: canvas.id } }"
           >
             <div class="dashboard__card-top">
               <h2 class="dashboard__card-title">{{ canvas.title }}</h2>
-              <UiBadge v-if="roleLabel(canvas)" :tone="roleTone(canvas)">
-                {{ roleLabel(canvas) }}
+              <UiBadge
+                v-if="roleLabel(canvas.access.myRole)"
+                :tone="roleTone(canvas.access.myRole)"
+              >
+                {{ roleLabel(canvas.access.myRole) }}
               </UiBadge>
               <UiBadge v-if="canvas.access.level === 'public'" tone="public">
                 {{ t('dashboard.public') }}
@@ -383,10 +392,7 @@ onMounted(async () => {
               </span>
             </div>
 
-            <UiDropdownMenu
-              v-if="canvas.access.myRole === 'owner'"
-              :items="canvasMenuItems(canvas)"
-            >
+            <UiDropdownMenu v-if="canvas.access.myRole !== 'none'" :items="canvasMenuItems(canvas)">
               <template #trigger>
                 <UiButton
                   variant="ghost"
@@ -432,6 +438,79 @@ onMounted(async () => {
         </UiButton>
       </nav>
     </template>
+
+    <!-- Priglasheniya: vsegda v nizu spiska, dazhe bez aktivnyh priglasheniy. -->
+    <section class="dashboard__invites" aria-labelledby="dashboard-invites-title">
+      <h2 id="dashboard-invites-title" class="dashboard__invites-title">
+        {{ t('dashboard.invitesTitle') }}
+      </h2>
+
+      <p v-if="invites.loadFailed" class="dashboard__error" role="alert">
+        {{ t('dashboard.invitesLoadError') }}
+        <UiButton variant="ghost" size="sm" @click="invites.load()">
+          {{ t('common.retry') }}
+        </UiButton>
+      </p>
+
+      <p
+        v-else-if="!invites.loading && invites.items.length === 0"
+        class="dashboard__invites-empty"
+      >
+        {{ t('dashboard.invitesEmpty') }}
+      </p>
+
+      <ul v-else-if="invites.items.length > 0" class="dashboard__invites-list">
+        <li v-for="invitation in invites.items" :key="invitation.id" class="dashboard__invite">
+          <div class="dashboard__invite-body">
+            <h3 class="dashboard__invite-title">{{ invitation.title }}</h3>
+            <p class="dashboard__invite-meta">
+              <template v-if="invitation.invitedByName">
+                {{ t('dashboard.inviteFrom', { name: invitation.invitedByName }) }} ·
+              </template>
+              {{ formatDate(invitation.createdAt) }}
+              <UiBadge :tone="roleTone(invitation.role)">{{ roleLabel(invitation.role) }}</UiBadge>
+            </p>
+          </div>
+
+          <div class="dashboard__invite-actions">
+            <UiButton
+              size="sm"
+              :disabled="invites.busyId !== null"
+              @click="onAcceptInvitation(invitation)"
+            >
+              {{ t('dashboard.acceptInvite') }}
+            </UiButton>
+            <UiButton
+              variant="ghost"
+              size="sm"
+              :disabled="invites.busyId !== null"
+              @click="onDeclineInvitation(invitation)"
+            >
+              {{ t('dashboard.declineInvite') }}
+            </UiButton>
+          </div>
+        </li>
+      </ul>
+    </section>
+
+    <!-- Otkaz ot dostupa: podtverzhdenie po centru ekrana, ostalnoe zatemnyato. -->
+    <UiDialog
+      v-model:open="leaveOpen"
+      :title="t('dashboard.leaveCanvas')"
+      :description="
+        leaveTarget ? t('dashboard.leaveCanvasConfirm', { title: leaveTarget.title }) : undefined
+      "
+      :busy="leaving"
+    >
+      <div class="dashboard__dialog-actions">
+        <UiButton variant="danger" :disabled="leaving" @click="onLeaveCanvas">
+          {{ t('dashboard.leaveCanvas') }}
+        </UiButton>
+        <UiButton variant="ghost" :disabled="leaving" @click="leaveOpen = false">
+          {{ t('common.cancel') }}
+        </UiButton>
+      </div>
+    </UiDialog>
 
     <!-- Udalenie: podtverzhdenie po centru ekrana, ostalnoe zatemnyato. -->
     <UiDialog

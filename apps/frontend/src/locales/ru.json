@@ -199,8 +199,7 @@
     "totalInfo": "Всего: {total}",
     "invitesTitle": "Приглашения",
     "invitesHint": "Здесь появятся приглашения к совместной работе. Пока их нет.",
-    "inviteCanvasType": "Канвас",
-    "inviteNoteType": "Заметка",
+    "invitesEmpty": "Здесь находятся приглашения в другие канвасы. Пока что их нет.",
     "inviteFrom": "от {name}",
     "acceptInvite": "Принять",
     "declineInvite": "Отклонить",
@@ -216,7 +215,11 @@
     "renameCanvas": "Изменить название",
     "renameDialogDescription": "Введите новое название канваса.",
     "canvasMenuLabel": "Действия с канвасом «{title}»",
-    "canvasRenamed": "Канвас «{title}» переименован"
+    "canvasRenamed": "Канвас «{title}» переименован",
+    "leaveCanvas": "Отказаться от прав доступа",
+    "leaveCanvasConfirm": "Отказаться от доступа к «{title}»? Канвас исчезнет из вашего списка.",
+    "canvasAccessRevoked": "Доступ к «{title}» отозван",
+    "canvasLeaveError": "Не удалось отказаться от доступа"
   },
   "profile": {
     "title": "Профиль",

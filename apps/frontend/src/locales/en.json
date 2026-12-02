@@ -199,8 +199,7 @@
     "totalInfo": "{total} total",
     "invitesTitle": "Invitations",
     "invitesHint": "Invitations to collaborate will appear here. There are none right now.",
-    "inviteCanvasType": "Canvas",
-    "inviteNoteType": "Note",
+    "invitesEmpty": "This is where invitations to other canvases appear. There are none yet.",
     "inviteFrom": "from {name}",
     "acceptInvite": "Accept",
     "declineInvite": "Decline",
@@ -216,7 +215,11 @@
     "renameCanvas": "Rename",
     "renameDialogDescription": "Enter a new canvas title.",
     "canvasMenuLabel": "Actions for canvas “{title}”",
-    "canvasRenamed": "Canvas “{title}” renamed"
+    "canvasRenamed": "Canvas “{title}” renamed",
+    "leaveCanvas": "Give up access",
+    "leaveCanvasConfirm": "Give up access to “{title}”? The canvas will disappear from your list.",
+    "canvasAccessRevoked": "Access to “{title}” revoked",
+    "canvasLeaveError": "Failed to give up access"
   },
   "profile": {
     "title": "Profile",

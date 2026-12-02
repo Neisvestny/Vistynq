@@ -435,6 +435,8 @@
   display: flex;
   flex-direction: column;
   gap: var(--space-3);
+  /* Клик по карточке (кроме кнопки меню) открывает канвас. */
+  cursor: pointer;
   transition:
     border-color var(--transition-fast),
     transform var(--transition-fast),
@@ -578,15 +580,7 @@
   min-width: 0;
 }
 
-.dashboard__invite-top {
-  display: flex;
-  align-items: center;
-  gap: var(--space-2);
-  min-width: 0;
-}
-
 .dashboard__invite-title {
-  flex: 1;
   min-width: 0;
   font-size: 1rem;
   font-weight: 600;
@@ -595,9 +589,23 @@
   white-space: nowrap;
 }
 
+/* Строка меты: «от {имя} · дата» + бейдж роли в конце — как на карточках
+   канвасов. Flex + gap дают отступ и без пробелов между узлами шаблона. */
 .dashboard__invite-meta {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  flex-wrap: wrap;
   color: var(--color-text-muted);
   font-size: var(--font-size-sm);
+}
+
+.dashboard__invite-meta .ui-badge {
+  flex-shrink: 0;
+}
+
+.dashboard__invites-empty {
+  color: var(--color-text-muted);
 }
 
 .dashboard__invite-actions {

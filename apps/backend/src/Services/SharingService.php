@@ -18,7 +18,8 @@ use Vistynq\Support\Slugger;
  * уровень публичности, видимость заметки, список участников, смена роли,
  * отзыв доступа и ожидающего инвайта. Выдача по email — InvitationService.
  *
- * Права: канвасом управляет только owner; заметкой — owner канваса или
+ * Права: канвасом управляет только owner (кроме самовыхода: участник может
+ * отозвать собственный доступ); заметкой — owner канваса или
  * автор заметки (canvas-editor не управляет видимостью и доступами).
  */
 final class SharingService
@@ -94,7 +95,17 @@ final class SharingService
     public function revokeCanvas(string $canvasId, string $userId, string $targetUserId): void
     {
         $this->accessService->assertVerified($userId);
-        $this->accessService->requireCanvasManage($canvasId, $userId);
+
+        if ($targetUserId === $userId) {
+            // Самовыход: участник (editor/viewer) отзывает собственный доступ,
+            // владелец — нет (документы: docs/api.md §Доступ).
+            $ctx = $this->accessService->getCanvasContext($canvasId, $userId);
+            if ($ctx['role'] === 'owner') {
+                throw ApiException::forbidden();
+            }
+        } else {
+            $this->accessService->requireCanvasManage($canvasId, $userId);
+        }
 
         if (!$this->access->revokeCanvas($canvasId, $targetUserId)) {
             throw ApiException::notFound('Участник не найден');

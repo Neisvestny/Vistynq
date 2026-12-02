@@ -147,6 +147,45 @@ final class CanvasAccessTest extends IntegrationTestCase
         )));
     }
 
+    public function testParticipantCanRevokeOwnAccess(): void
+    {
+        $this->grantCanvasAccess($this->canvasId, $this->viewerId, 'viewer');
+        $this->grantCanvasAccess($this->canvasId, $this->editorId, 'editor');
+
+        // Владелец не может отказаться от доступа к своему канвасу.
+        $this->assertApiStatus(
+            403,
+            fn (): Response => $this->revokeAccess($this->ownerId, $this->ownerId),
+            'владелец сам себе',
+        );
+
+        // Чужой доступ по-прежнему отзывает только владелец.
+        $this->assertApiStatus(
+            403,
+            fn (): Response => $this->revokeAccess($this->editorId, $this->viewerId),
+            'участник чужому участнику',
+        );
+
+        // Посторонний (без доступа к канвасу) получает 404, а не 403.
+        $this->assertApiStatus(
+            404,
+            fn (): Response => $this->revokeAccess($this->strangerId, $this->strangerId),
+            'посторонний сам себе',
+        );
+
+        // Участник отзывает собственный доступ, не будучи владельцем.
+        $delete = $this->revokeAccess($this->viewerId, $this->viewerId);
+        $this->assertSame(204, $delete->status());
+        $this->assertNull($this->canvasAccessRow($this->viewerId));
+
+        // Повторный self-revoke без строки доступа — 404.
+        $this->assertApiStatus(
+            404,
+            fn (): Response => $this->revokeAccess($this->viewerId, $this->viewerId),
+            'повторный self-revoke',
+        );
+    }
+
     public function testInviteValidationAndRights(): void
     {
         $this->assertApiStatus(422, fn (): Response => $this->invite($this->emailOf($this->ownerId), 'viewer'));
@@ -202,6 +241,20 @@ final class CanvasAccessTest extends IntegrationTestCase
             [],
             [],
             $this->ownerId,
+        ));
+    }
+
+    /** DELETE /canvases/{id}/access/{userId} от имени $actorId. */
+    private function revokeAccess(string $targetUserId, string $actorId): Response
+    {
+        return $this->access->revokeCanvas($this->request(
+            'DELETE',
+            "/api/v1/canvases/{$this->canvasId}/access/{$targetUserId}",
+            ['id' => $this->canvasId, 'userId' => $targetUserId],
+            null,
+            [],
+            [],
+            $actorId,
         ));
     }
 

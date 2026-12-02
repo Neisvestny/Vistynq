@@ -38,6 +38,10 @@ export const accessApi = {
     })
   },
 
+  /**
+   * Otzyvaet dostup uchastnika: vladelec — chuzhogo, uchastnik —
+   * sobstvennyy dostup (self-revoke, docs/api.md).
+   */
   revokeCanvasAccess(canvasId: string, userId: string): Promise<void> {
     return request<void>(`/canvases/${canvasId}/access/${userId}`, { method: 'DELETE' })
   },
