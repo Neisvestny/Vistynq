@@ -6,12 +6,12 @@ PostgreSQL ≥ 15. Все id — `uuid` (`gen_random_uuid()`), время — `t
 
 ## Роли и права (модель данных)
 
-- **Владелец канваса** (`canvases.owner_id`) и **автор заметки** (`notes.author_id`) — создатель ресурса. Он всегда имеет полные права на свой ресурс и не хранится в таблицах доступа. Владелец канваса имеет полные права и на все заметки своего канваса.
-- Остальные получают доступ выдачей (`canvas_access` / `note_access`) с ролью `viewer` или `editor`. Роль `editor` одна и та же по смыслу; различается только область: editor канваса — весь канвас, editor заметки — только эта заметка.
+- **Владелец канваса** (`canvases.owner_id`) и **автор заметки** (`notes.author_id`) — создатель ресурса. Владелец хранится не в таблицах доступа и имеет полные права на все заметки своего канваса. Авторство — метаданные заметки: оно сохраняется и после выхода автора из канваса, но полных прав без доступа к канвасу не даёт.
+- Остальные получают доступ выдачей `canvas_access` с ролью `viewer` или `editor` (отдельных выдач на заметку нет).
 - **Канвас**: `access_level` = `private` (только владелец и приглашённые) | `public` (любой по публичной ссылке, только чтение).
 - **Заметка**: `visibility` = `public` | `private`.
   - `public` (по умолчанию) — заметка видна всем, кто имеет доступ к канвасу (при публичном канвасе — и анонимам, только чтение);
-  - `private` — только автор, владелец канваса и те, кому выдан доступ именно на эту заметку.
+  - `private` — только автор и владелец канваса.
 
 ## Таблицы
 
@@ -161,34 +161,33 @@ UNIQUE `(from_note_id, raw_target)` (повторяющаяся цель — о�
 
 Нужен, чтобы `POST /notes/{id}/restore` отвечал 410 (а не 404) на стёртую заметку и чтобы показывать заголовок в пометке «ссылка удалена». Удаляется вместе с канвасом.
 
-### canvas_access / note_access (одинаковая структура)
+### canvas_access
 
 | Поле | Тип |
 |---|---|
-| canvas_id / note_id | uuid FK CASCADE |
+| canvas_id | uuid FK CASCADE |
 | user_id | uuid FK → users CASCADE |
 | role | text CHECK IN ('viewer','editor') |
 | granted_by | uuid FK → users ON DELETE SET NULL |
 | created_at | timestamptz |
 
-PK `(canvas_id, user_id)` / `(note_id, user_id)`. Владелец и автор в таблице **не** хранятся.
+PK `(canvas_id, user_id)`. Владелец в таблице **не** хранится; авторство заметки живёт в `notes.author_id` и таблицей доступа не является.
 
 ### invitations
 
-Приглашения только для зарегистрированных адресов (email должен существовать в `users`, иначе `422` и строка не создаётся). Доступ выдаётся только после явного принятия приглашения.
+Приглашения только для зарегистрированных адресов (email должен существовать в `users`, иначе `422` и строка не создаётся). Доступ выдаётся только после явного принятия приглашения. Инвайты бывают только на канвас (`0006_drop_note_access.sql`).
 
 | Поле | Тип | Описание |
 |---|---|---|
 | id | uuid PK | |
-| canvas_id | uuid NULL FK → canvases CASCADE | ровно одно из `canvas_id` / `note_id` |
-| note_id | uuid NULL FK → notes CASCADE | |
+| canvas_id | uuid NOT NULL FK → canvases CASCADE | единственная цель инвайта |
 | email | citext NOT NULL | |
 | role | text CHECK IN ('viewer','editor') | |
 | status | text CHECK IN ('pending','accepted','revoked') DEFAULT 'pending' | |
 | invited_by | uuid FK → users ON DELETE SET NULL | |
 | created_at / resolved_at | timestamptz | |
 
-CHECK: `(canvas_id IS NOT NULL) <> (note_id IS NOT NULL)`. UNIQUE `(canvas_id, email)` и `(note_id, email)` среди `pending`. Пока инвайт `pending`, доступа нет. Принятие (`accepted`) создаёт строку `*_access`; отказ пользователя или отзыв владельцем — `revoked`. Подтверждение email само по себе доступ не выдаёт.
+CHECK: `canvas_id IS NOT NULL`. UNIQUE `(canvas_id, email)` среди `pending`. Пока инвайт `pending`, доступа нет. Принятие (`accepted`) создаёт строку `canvas_access`; отказ пользователя или отзыв владельцем — `revoked`. Подтверждение email само по себе доступ не выдаёт.
 
 ### attachments
 
@@ -239,19 +238,16 @@ erDiagram
     users ||--o{ auth_tokens : "имеет"
     users ||--o{ attachments : "загружает"
     users ||--o{ canvas_access : "viewer/editor"
-    users ||--o{ note_access : "viewer/editor"
 
     canvases ||--o{ notes : "содержит"
     canvases ||--o{ tags : "теги канваса"
     canvases ||--o{ canvas_access : "доступы"
-    canvases ||--o{ invitations : "приглашения на канвас"
+    canvases ||--o{ invitations : "приглашения"
     canvases ||--o{ deleted_notes : "tombstone"
 
     notes ||--o{ note_tags : ""
     tags ||--o{ note_tags : ""
     notes ||--o{ direct_links : "from/to"
     notes ||--o{ indirect_links : "from/to"
-    notes ||--o{ note_access : "доступы"
-    notes ||--o{ invitations : "приглашения на заметку"
     notes ||--o{ attachments : "вложения"
 ```

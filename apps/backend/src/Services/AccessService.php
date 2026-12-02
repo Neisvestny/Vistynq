@@ -17,8 +17,9 @@ use Vistynq\Support\ApiException;
  *    docs/ROADMAP.md R11: недоступное → 404, чтобы не раскрывать существование);
  *  - объект виден, но роли не хватает на действие → 403 (docs/openapi.yaml).
  *
- * Права на заметку = max(права на канвас, собственные права заметки);
- * автор заметки всегда может свою заметку (docs/api.md).
+ * Права на заметку = права на канвас + собственное авторство: private-заметку
+ * читает автор и владелец канваса, публичную — любой, у кого есть доступ к
+ * канвасу. Отзыв доступа к канвасу закрывает и заметки автора (docs/api.md).
  */
 final class AccessService
 {
@@ -97,12 +98,6 @@ final class AccessService
             return 'viewer';
         }
 
-        // Выданный доступ только к заметкам (R12): канвас открывается с ролью
-        // 'none' — без editor/viewer-прав, ноды фильтрует findGraphNotes.
-        if ($userId !== null && $this->notes->hasNoteAccessOnCanvas($canvas['id'], $userId)) {
-            return 'none';
-        }
-
         return null;
     }
 
@@ -129,7 +124,8 @@ final class AccessService
     }
 
     /**
-     * Контекст заметки. 404 — заметки/канваса нет либо прав на чтение нет.
+     * Контекст заметки. 404 — заметки/канваса нет либо прав на чтение нет
+     * (в том числе у автора, ушедшего с канваса: лок-аут по доступу к канвасу).
      *
      * @return array{
      *     note:array<string,mixed>,
@@ -137,8 +133,7 @@ final class AccessService
      *     role:string,
      *     effectiveEdit:bool,
      *     effectiveView:bool,
-     *     isAuthor:bool,
-     *     noteRole:string|null
+     *     isAuthor:bool
      * }
      */
     public function getNoteContext(string $noteId, ?string $userId): array
@@ -153,7 +148,7 @@ final class AccessService
 
     /**
      * Чтение + право редактировать заметку (редактор* из docs/api.md:
-     * автор ∪ editor канваса ∪ editor-инвайт самой заметки). 403 при нехватке.
+     * автор ∪ editor канваса). 403 при нехватке.
      *
      * @return array{
      *     note:array<string,mixed>,
@@ -161,8 +156,7 @@ final class AccessService
      *     role:string,
      *     effectiveEdit:bool,
      *     effectiveView:bool,
-     *     isAuthor:bool,
-     *     noteRole:string|null
+     *     isAuthor:bool
      * }
      */
     public function requireNoteEdit(string $noteId, string $userId): array
@@ -177,8 +171,7 @@ final class AccessService
 
     /**
      * Чтение + право управлять заметкой в рамках канваса — restore/purge
-     * (docs/api.md: «≥editor канваса»; матрица прав: автор ✔¹, editor-инвайт
-     * самой заметки ✖). 403 при нехватке.
+     * (docs/api.md: «≥editor канваса» или автор). 403 при нехватке.
      *
      * @return array{
      *     note:array<string,mixed>,
@@ -186,8 +179,7 @@ final class AccessService
      *     role:string,
      *     effectiveEdit:bool,
      *     effectiveView:bool,
-     *     isAuthor:bool,
-     *     noteRole:string|null
+     *     isAuthor:bool
      * }
      */
     public function requireNoteManage(string $noteId, string $userId): array
@@ -201,9 +193,8 @@ final class AccessService
     }
 
     /**
-     * Чтение + право управлять доступом/видимостью заметки (R16):
-     * owner канваса или автор заметки. Editor канваса, даже если видит
-     * заметку, доступом не управляет (docs/api.md §Доступ).
+     * Чтение + право менять видимость заметки (R16): owner канваса или
+     * автор заметки. Editor канваса видимостью не управляет (docs/api.md §Доступ).
      *
      * @return array{
      *     note:array<string,mixed>,
@@ -211,11 +202,10 @@ final class AccessService
      *     role:string,
      *     effectiveEdit:bool,
      *     effectiveView:bool,
-     *     isAuthor:bool,
-     *     noteRole:string|null
+     *     isAuthor:bool
      * }
      */
-    public function requireNoteAccessManage(string $noteId, string $userId): array
+    public function requireNoteVisibilityManage(string $noteId, string $userId): array
     {
         $ctx = $this->getNoteContext($noteId, $userId);
         if ($ctx['canvas']['owner_id'] !== $userId && !$ctx['isAuthor']) {
@@ -227,14 +217,13 @@ final class AccessService
 
     /**
      * Свёртка прав заметки в одну роль для NoteDetail.myRole
-     * (docs/openapi.yaml: owner | author | editor | viewer | none).
+     * (docs/openapi.yaml: owner | author | editor | viewer).
      *
      * @param array{
      *     role:string,
      *     effectiveEdit:bool,
      *     effectiveView:bool,
-     *     isAuthor:bool,
-     *     noteRole:string|null
+     *     isAuthor:bool
      * } $ctx
      */
     public function describeNoteRole(array $ctx): string
@@ -245,11 +234,10 @@ final class AccessService
         if ($ctx['isAuthor']) {
             return 'author';
         }
-        if ($ctx['noteRole'] !== null) {
-            return $ctx['noteRole'];
-        }
 
-        return $ctx['role'] === 'viewer' ? 'viewer' : 'none';
+        // Ни owner/editor, ни автор — при живом effectiveView остаётся только
+        // роль viewer (null-роль даёт 404 ещё в getNoteContext).
+        return 'viewer';
     }
 
     public function assertVerified(string $userId): void
@@ -270,14 +258,16 @@ final class AccessService
      *     role:string,
      *     effectiveEdit:bool,
      *     effectiveView:bool,
-     *     isAuthor:bool,
-     *     noteRole:string|null
+     *     isAuthor:bool
      * }
      */
     /**
-     * docs/data-model.md §notes: private-заметка — только автор, владелец
-     * канваса и обладатели note_access; права канваса (viewer/editor) на неё
-     * не распространяются. Публичная — как раньше: доступ к канвасу.
+     * docs/data-model.md §notes: private-заметка — только автор и владелец
+     * канваса; права канваса (viewer/editor) на неё не распространяются.
+     * Публичная — как раньше: доступ к канвасу.
+     *
+     * Полный лок-аут: без доступа к канвасу (роль null) автор не видит и
+     * собственные заметки — и на канвас, и по прямой ссылке приходит 404.
      */
     private function buildNoteContext(string $noteId, ?string $userId): array
     {
@@ -292,22 +282,22 @@ final class AccessService
         }
 
         $canvasRole = $this->getCanvasRole($canvas, $userId);
-        $noteRole = $userId !== null ? $this->notes->findNoteAccess($noteId, $userId) : null;
         $isAuthor = $userId !== null && $note['author_id'] === $userId;
+        $canViewCanvas = $this->canViewCanvas($canvas, $canvasRole);
 
-        $effectiveView = ((string) ($note['visibility'] ?? 'public')) === 'private'
-            ? ($isAuthor || $canvasRole === 'owner' || $noteRole !== null)
-            : ($this->canViewCanvas($canvas, $canvasRole) || $noteRole !== null || $isAuthor);
-        $effectiveEdit = $this->canEditCanvas($canvasRole) || $isAuthor || $noteRole === 'editor';
+        $effectiveView = $canViewCanvas
+            && (((string) ($note['visibility'] ?? 'public')) === 'private'
+                ? ($isAuthor || $canvasRole === 'owner')
+                : true);
+        $effectiveEdit = ($this->canEditCanvas($canvasRole) || $isAuthor) && $effectiveView;
 
         return [
             'note' => $note,
             'canvas' => $canvas,
             'role' => $canvasRole ?? 'none',
-            'effectiveEdit' => $effectiveEdit && $effectiveView,
+            'effectiveEdit' => $effectiveEdit,
             'effectiveView' => $effectiveView,
             'isAuthor' => $isAuthor,
-            'noteRole' => $noteRole,
         ];
     }
 }

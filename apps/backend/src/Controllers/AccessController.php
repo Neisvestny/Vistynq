@@ -83,14 +83,6 @@ final class AccessController
         return Response::noContent();
     }
 
-    public function listNote(Request $request): Response
-    {
-        $userId = AuthMiddleware::userId($request);
-        $noteId = (string) $request->routeParam('id');
-
-        return Response::json($this->sharing->listNoteAccess($noteId, $userId));
-    }
-
     public function setVisibility(Request $request): Response
     {
         $userId = AuthMiddleware::userId($request);
@@ -99,51 +91,6 @@ final class AccessController
         Validator::assert($data, ['visibility' => 'required|in:public,private']);
 
         return Response::json($this->sharing->setVisibility($noteId, $userId, (string) $data['visibility']));
-    }
-
-    public function inviteNote(Request $request): Response
-    {
-        $userId = AuthMiddleware::userId($request);
-        $noteId = (string) $request->routeParam('id');
-        [$email, $role] = self::invitePayload($request);
-
-        $status = $this->sharing->inviteToNote($noteId, $userId, $email, $role);
-
-        return Response::json(['status' => $status], 201);
-    }
-
-    public function updateNoteRole(Request $request): Response
-    {
-        $userId = AuthMiddleware::userId($request);
-        $noteId = (string) $request->routeParam('id');
-        $targetUserId = (string) $request->routeParam('userId');
-        $role = self::rolePayload($request);
-
-        $this->sharing->updateNoteRole($noteId, $userId, $targetUserId, $role);
-
-        return Response::noContent();
-    }
-
-    public function revokeNote(Request $request): Response
-    {
-        $userId = AuthMiddleware::userId($request);
-        $noteId = (string) $request->routeParam('id');
-        $targetUserId = (string) $request->routeParam('userId');
-
-        $this->sharing->revokeNote($noteId, $userId, $targetUserId);
-
-        return Response::noContent();
-    }
-
-    public function revokeNoteInvitation(Request $request): Response
-    {
-        $userId = AuthMiddleware::userId($request);
-        $noteId = (string) $request->routeParam('id');
-        $invitationId = (string) $request->routeParam('invitationId');
-
-        $this->sharing->revokeNoteInvitation($noteId, $userId, $invitationId);
-
-        return Response::noContent();
     }
 
     /**

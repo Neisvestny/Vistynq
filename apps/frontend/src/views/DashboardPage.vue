@@ -220,8 +220,6 @@ function roleLabel(role: AccessRole): string {
       return t('dashboard.roleEditor')
     case 'viewer':
       return t('dashboard.roleViewer')
-    case 'none':
-      return t('dashboard.roleNotesAccess')
     default:
       return ''
   }
@@ -392,7 +390,7 @@ onMounted(async () => {
               </span>
             </div>
 
-            <UiDropdownMenu v-if="canvas.access.myRole !== 'none'" :items="canvasMenuItems(canvas)">
+            <UiDropdownMenu :items="canvasMenuItems(canvas)">
               <template #trigger>
                 <UiButton
                   variant="ghost"

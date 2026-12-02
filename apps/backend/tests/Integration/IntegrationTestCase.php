@@ -245,14 +245,6 @@ abstract class IntegrationTestCase extends TestCase
         )->execute(['canvas_id' => $canvasId, 'user_id' => $userId, 'role' => $role]);
     }
 
-    protected function grantNoteAccess(string $noteId, string $userId, string $role): void
-    {
-        $this->db->pdo()->prepare(
-            'INSERT INTO note_access (note_id, user_id, role) VALUES (:note_id, :user_id, :role)
-             ON CONFLICT DO NOTHING'
-        )->execute(['note_id' => $noteId, 'user_id' => $userId, 'role' => $role]);
-    }
-
     protected function setCanvasAccessLevel(string $canvasId, string $level): void
     {
         // CHECK canvases_public_slug_check (0004): public ↔ slug, private ↔ NULL.

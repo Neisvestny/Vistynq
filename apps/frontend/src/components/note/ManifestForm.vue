@@ -1,11 +1,10 @@
 <script setup lang="ts">
 /**
- * Note manifest form (R28): title, importance, tags, relevance,
- * visibility and "Access" button. No requests - only emits changes.
+ * Note manifest form (R28): title, importance, tags, relevance
+ * and visibility. No requests - only emits changes.
  */
 import { computed, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
-import UiButton from '@/components/ui/UiButton.vue'
 import UiInput from '@/components/ui/UiInput.vue'
 import type { Tag } from '@/api/types'
 import { validateManifest, type ManifestDraft } from '@/composables/useNoteDraft'
@@ -15,7 +14,7 @@ const props = defineProps<{
   modelValue: ManifestDraft
   tags: Tag[]
   canEdit: boolean
-  canManageAccess: boolean
+  canManageVisibility: boolean
   canCreateTags: boolean
   authorId: string
 }>()
@@ -23,7 +22,6 @@ const props = defineProps<{
 const emit = defineEmits<{
   'update:modelValue': [value: ManifestDraft]
   'create-tag': [name: string]
-  'open-access': []
 }>()
 
 const { t } = useI18n()
@@ -85,7 +83,7 @@ function createTag(): void {
 }
 
 function setVisibility(visibility: ManifestDraft['visibility']): void {
-  if (!props.canManageAccess) return
+  if (!props.canManageVisibility) return
   patch({ visibility })
 }
 
@@ -190,7 +188,7 @@ defineExpose({ validate })
 
     <div class="manifest-form__field">
       <span class="manifest-form__label">{{ t('note.visibilityLabel') }}</span>
-      <div v-if="canManageAccess" class="manifest-form__segment">
+      <div v-if="canManageVisibility" class="manifest-form__segment">
         <button
           type="button"
           class="manifest-form__segment-button"
@@ -213,12 +211,6 @@ defineExpose({ validate })
       <p v-else class="manifest-form__hint">
         {{ modelValue.visibility === 'public' ? t('note.public') : t('note.private') }}
       </p>
-    </div>
-
-    <div v-if="canManageAccess" class="manifest-form__access">
-      <UiButton variant="ghost" size="sm" type="button" @click="emit('open-access')">
-        {{ t('note.access') }}
-      </UiButton>
     </div>
 
     <p class="manifest-form__author">

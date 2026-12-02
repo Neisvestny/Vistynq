@@ -197,6 +197,92 @@ final class CanvasAccessTest extends IntegrationTestCase
         $this->assertApiStatus(404, fn (): Response => $this->invite($this->emailOf($this->strangerId), 'viewer', $this->strangerId));
     }
 
+    public function testRevokeLocksAuthorOutOfCanvasAndOwnNotes(): void
+    {
+        // Регрессия мёртвой карточки: editor пишет заметку, затем «Отказывается»
+        // от прав доступа. Канвас пропадает из списка, /graph отдаёт 404,
+        // и своя заметка по прямой ссылке тоже недостижима (полный лок-аут).
+        $this->grantCanvasAccess($this->canvasId, $this->editorId, 'editor');
+        $noteId = $this->createNote($this->canvasId, $this->editorId, 'Заметка ушедшего автора');
+        $ownerNoteId = $this->createNote($this->canvasId, $this->ownerId, 'Заметка владельца');
+
+        $this->assertSame(204, $this->revokeAccess($this->editorId, $this->editorId)->status());
+        $this->assertNull($this->canvasAccessRow($this->editorId));
+
+        // 1) Карточки нет в дашборде.
+        $view = $this->json($this->canvasController->index($this->request(
+            'GET',
+            '/api/v1/canvases',
+            [],
+            null,
+            [],
+            [],
+            $this->editorId,
+        )));
+        $this->assertNotContains($this->canvasId, array_column($view['items'], 'id'));
+
+        // 2) Прямой URL графа закрыт.
+        $this->assertApiStatus(404, fn (): Response => $this->canvasController->graph($this->request(
+            'GET',
+            "/api/v1/canvases/{$this->canvasId}/graph",
+            ['id' => $this->canvasId],
+            null,
+            [],
+            [],
+            $this->editorId,
+        )));
+
+        // 3) Лок-аут действует и на собственные заметки ушедшего автора.
+        $this->assertApiStatus(404, fn (): Response => $this->noteController->show($this->request(
+            'GET',
+            "/api/v1/notes/{$noteId}",
+            ['id' => $noteId],
+            null,
+            [],
+            [],
+            $this->editorId,
+        )));
+
+        // 4) У владельца всё на месте: канвас, граф и обе заметки.
+        $ownerView = $this->json($this->canvasController->index($this->request(
+            'GET',
+            '/api/v1/canvases',
+            [],
+            null,
+            [],
+            [],
+            $this->ownerId,
+        )));
+        $this->assertContains($this->canvasId, array_column($ownerView['items'], 'id'));
+
+        $graph = $this->json($this->canvasController->graph($this->request(
+            'GET',
+            "/api/v1/canvases/{$this->canvasId}/graph",
+            ['id' => $this->canvasId],
+            null,
+            [],
+            [],
+            $this->ownerId,
+        )));
+        $nodeIds = array_column($graph['nodes'], 'id');
+        sort($nodeIds);
+        $expected = [$noteId, $ownerNoteId];
+        sort($expected);
+        $this->assertSame($expected, $nodeIds);
+
+        $detail = $this->json($this->noteController->show($this->request(
+            'GET',
+            "/api/v1/notes/{$noteId}",
+            ['id' => $noteId],
+            null,
+            [],
+            [],
+            $this->ownerId,
+        )));
+        $this->assertSame('Заметка ушедшего автора', $detail['title']);
+        $this->assertSame($this->editorId, $detail['authorId'], 'авторство остаётся метаданными');
+    }
+
     /**
      * @return array<string, mixed>
      */

@@ -227,8 +227,8 @@ final class GraphService
 
     /**
      * Маркер soft-deleted цели (to = id) показывается только ≥editor канваса
-     * (docs/api.md §graph: «видно только ≥editor»); роль 'none' и viewer —
-     * нет. Авторизацию проверяет вызывающий код.
+     * (docs/api.md §graph: «видно только ≥editor»); viewer — нет.
+     * Авторизацию проверяет вызывающий код.
      */
     private function maySeeSoftDeletedTarget(string $role): bool
     {

@@ -17,15 +17,13 @@ interface MailServiceInterface
     public function sendPasswordResetEmail(string $to, string $token): void;
 
     /**
-     * Приглашение к ресурсу: ссылка ведёт на дашборд, где приглашение
+     * Приглашение в канвас: ссылка ведёт на дашборд, где приглашение
      * можно принять или отклонить.
      *
-     * @param string $resourceType canvas|note
-     * @param string $link         абсолютная ссылка на дашборд
+     * @param string $link абсолютная ссылка на дашборд
      */
     public function sendAccessInviteEmail(
         string $to,
-        string $resourceType,
         string $resourceTitle,
         string $role,
         string $link,

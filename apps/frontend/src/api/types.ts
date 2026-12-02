@@ -31,12 +31,11 @@ export interface AccessTokenResponse {
 }
 
 export type AccessLevel = 'private' | 'public'
-export type AccessRole = 'owner' | 'editor' | 'viewer' | 'none'
+export type AccessRole = 'owner' | 'editor' | 'viewer'
 export type NoteVisibility = 'public' | 'private'
 export type EdgeState = 'ok' | 'removed'
 export type EdgeType = 'direct' | 'indirect'
 export type InviteStatus = 'pending'
-export type InvitationResourceType = 'canvas' | 'note'
 export type ArchiveSection = 'notRelevant' | 'deleted'
 export type AttachmentKind = 'image' | 'audio' | 'avatar'
 
@@ -129,7 +128,7 @@ export interface Note {
 /** docs/openapi.yaml → NoteDetail */
 export interface NoteDetail extends Note {
   bodyMd: string
-  myRole: 'owner' | 'editor' | 'viewer'
+  myRole: 'owner' | 'editor' | 'viewer' | 'author'
   attachments: Attachment[]
 }
 
@@ -184,9 +183,7 @@ export interface InviteResult {
 /** docs/openapi.yaml → Invitation (GET /invitations) */
 export interface Invitation {
   id: string
-  resourceType: InvitationResourceType
   canvasId: string
-  noteId: string | null
   title: string
   role: 'viewer' | 'editor'
   invitedByName: string | null
@@ -195,9 +192,7 @@ export interface Invitation {
 
 /** docs/openapi.yaml → AcceptInvitationResult */
 export interface AcceptInvitationResult {
-  resourceType: InvitationResourceType
   canvasId: string
-  noteId: string | null
 }
 
 /** docs/openapi.yaml → RoleRequest */

@@ -100,39 +100,16 @@ final class NoteRepository implements NoteRepositoryInterface
         $stmt->execute(['id' => $id]);
     }
 
-    public function findNoteAccess(string $noteId, string $userId): ?string
-    {
-        $stmt = $this->db->pdo()->prepare('SELECT role FROM note_access WHERE note_id = :note_id AND user_id = :user_id');
-        $stmt->execute(['note_id' => $noteId, 'user_id' => $userId]);
-        $role = $stmt->fetchColumn();
-
-        return is_string($role) ? $role : null;
-    }
-
-    public function hasNoteAccessOnCanvas(string $canvasId, string $userId): bool
-    {
-        // Живые заметки: доступ к удалённым не делает канвас видимым —
-        // согласуется с WHERE n.deleted_at IS NULL в findForUser (R12).
-        $stmt = $this->db->pdo()->prepare(
-            'SELECT 1 FROM note_access na
-               JOIN notes n ON n.id = na.note_id
-              WHERE na.user_id = :userId AND n.canvas_id = :canvasId AND n.deleted_at IS NULL
-              LIMIT 1',
-        );
-        $stmt->execute(['userId' => $userId, 'canvasId' => $canvasId]);
-
-        return $stmt->fetch() !== false;
-    }
-
     /**
      * Nodes of GET /canvases/{id}/graph.
      *
      * The canvas-level grant is already established by AccessService; the
-     * per-note predicate below mirrors the max(canvas, note) rule of
-     * docs/architecture.md and is kept as defence in depth so that a note
-     * can never leak through this endpoint. Anonymous callers get a variant
-     * without bound user parameters (native prepares need a type context,
-     * ":userId IS NOT NULL" has none — see migration/bug in git history).
+     * predicates below mirror the visibility rule of docs/architecture.md
+     * (private = author or canvas owner) and are kept as defence in depth so
+     * that a note can never leak through this endpoint. Anonymous callers get
+     * a variant without bound user parameters (native prepares need a type
+     * context, ":userId IS NOT NULL" has none — see migration/bug in git
+     * history).
      *
      * @return list<array<string,mixed>>
      */
@@ -155,7 +132,6 @@ final class NoteRepository implements NoteRepositoryInterface
                 . 'n.author_id = :userId'
                 . ' OR (SELECT c.owner_id FROM canvases c WHERE c.id = n.canvas_id) = :userId'
                 . ' OR EXISTS (SELECT 1 FROM canvas_access ca WHERE ca.canvas_id = n.canvas_id AND ca.user_id = :userId)'
-                . ' OR EXISTS (SELECT 1 FROM note_access na WHERE na.note_id = n.id AND na.user_id = :userId)'
                 . " OR (SELECT c.access_level FROM canvases c WHERE c.id = n.canvas_id) = 'public'"
                 . ')'
                 . ' AND ' . $visible;
@@ -170,9 +146,9 @@ final class NoteRepository implements NoteRepositoryInterface
 
     /**
      * docs/data-model.md §notes: заметка `public` видна всем, у кого есть
-     * доступ к канвасу; `private` — только автор, владелец канваса и те,
-     * кому выдан доступ именно на заметку (права editor/viewer канваса
-     * на неё не распространяются). Аноним получает только `public`.
+     * доступ к канвасу; `private` — только автор и владелец канваса
+     * (права editor/viewer канваса на неё не распространяются).
+     * Аноним получает только `public`.
      *
      * @return array{string, array<string, string>} SQL-фрагмент и его параметры
      */
@@ -185,8 +161,7 @@ final class NoteRepository implements NoteRepositoryInterface
         return [
             "(n.visibility = 'public'"
             . ' OR n.author_id = :userId'
-            . ' OR (SELECT c.owner_id FROM canvases c WHERE c.id = n.canvas_id) = :userId'
-            . ' OR EXISTS (SELECT 1 FROM note_access na WHERE na.note_id = n.id AND na.user_id = :userId))',
+            . ' OR (SELECT c.owner_id FROM canvases c WHERE c.id = n.canvas_id) = :userId)',
             ['userId' => $userId],
         ];
     }

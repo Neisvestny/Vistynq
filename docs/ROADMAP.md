@@ -44,13 +44,13 @@
 | R05 | P0 | Миграционный раннер + auth-схема: `schema_migrations`, users (с `pending_email`), refresh_tokens, auth_tokens | Нет слоя схемы; доки обещают `php bin/migrate` | `apps/backend/bin/migrate`, `migrations/0001_*.sql` | R01, R03 | M |
 | R06 | P0 | CI-1: lint/typecheck/format + php-cs-fixer (верный путь) | Никакой защиты изменений; root `check` не покрывает PHP | `.github/workflows/ci.yml` | R02 | S-M |
 | R07 | P0 | Синхронизация доков: единая модель доступа, camelCase/snake_case, POST-верификация, единая позиция по тестам, README-квикстарт, валидация openapi.yaml | Устраняет противоречия контракта | `docs/*`, корневой `README.md` | — | S |
-| R08 | P1 | Миграции домена: canvases, notes, tags, note_tags, direct_links, indirect_links, deleted_notes, canvas_access, note_access, invitations, attachments + индексы/CHECK/FK (см. data-model.md) | ER-модель отсутствует в БД | `migrations/0002_*.sql` | R05 | M |
+| R08 | P1 | Миграции домена: canvases, notes, tags, note_tags, direct_links, indirect_links, deleted_notes, canvas_access, invitations, attachments + индексы/CHECK/FK (см. data-model.md) | ER-модель отсутствует в БД | `migrations/0002_*.sql` | R05 | M |
 | R09 | P1 | Архитектура: интерфейсы репозиториев, DI-контейнер (`ContainerFactory`), тонкие контроллеры, `Database::transaction()/ping()`, снейк↔кэмел в Models | Тестируемость, разделение слоёв | `src/Repositories/*Interface`, `src/Support/{Container,ContainerFactory,Database}`, `src/Models` | R03 | M |
 | R10 | P1 | Auth-срез 1: register, verify-email (регистрация и смена email), resend, login (403 до верификации), access-JWT, `/auth/me`, `PATCH /profile` (+`pendingEmail`), PHPMailer | Без аккаунтов нет продукта | `Controllers/{Auth,Profile}`, `Services/{Auth,Jwt,Mail}`, `Repositories/{User,AuthToken}` | R03, R05, R08, R09 | M |
 | R11 | P1 | Auth-срез 2: refresh-кука `vistynq_refresh`, hash+ротация+family/reuse-detection, logout, forgot/reset, rate-limit (429) | Долгая сессия безопасно | `Services/{Auth,RefreshToken}`, `Middleware/{RefreshCookie,RateLimit}` | R10 | M |
 | R12 | P1 | Права + канвасы: `AccessService` (owner/author/editor/viewer, `visibility`, public-канвас, 404/403-политика), Canvas CRUD (rename/delete — только owner), `GET /canvases` (включая выданные), `GraphService` (граф одним запросом без N+1, фильтрация недоступного, состояния `removed`) | Единая точка прав; загрузка канваса | `Services/{Access,Canvas,Graph}`, `Repositories/{Canvas,Note}`, `Controllers/Canvas` | R08, R09, R10 | L |
 | R13 | P1 | Заметки: create, `from-text`, манифест, body, PATCH позиций, soft-delete/restore/purge+tombstone (+`deleted_target_id`), архив (`section`), поиск (`matchedTag`) | Ядро продукта | `Services/{Note,Archive,Search}`, `Controllers/Note` | R12 | L |
-| R14 | P1 | Теги: CRUD + транзакционная синхронизация `note_tags`; назначение тегов editor-ом заметки | Пер-канвасные теги | `Services/TagService`, `Controllers/Tag` | R12 | M |
+| R14 | P1 | Теги: CRUD + транзакционная синхронизация `note_tags`; назначение тегов редактором заметки | Пер-канвасные теги | `Services/TagService`, `Controllers/Tag` | R12 | M |
 | R15 | P2 | Ссылки (backend): прямые (create/delete/reverse, `derive`), `LinkParserService` (`[[target\|label]]`, пересоздание `indirect_links`, дедуп), состояния «ссылка удалена» при purge/soft-delete, табличные unit-тесты | Прямые и косвенные связи — ключевая фича | `Services/{Link,LinkParserService}`, `Controllers/Link`, `Controllers/Note(body)` | R13 | L |
 | R16 | P2 | Доступ и публикация (backend): `access-level`, `visibility`, выдача по email (всегда `pending`-инвайт с accept/decline), `InvitationService`, список приглашений и их принятие/отклонение, смена роли/отзыв/отзыв инвайта, письма-уведомления, `/shared/canvases/{slug}` и `/shared/canvases/{slug}/notes/{noteId}` | Шеринг: бэкенд до UI | `Services/Invitation`, `Controllers/{Access,Invitation,Shared}`, `Repositories/{Access,Invitation}` | R10, R12, R13 | L |
 | R17 | P2 | Storage/upload: `StorageInterface` + LocalAdapter, S3/MinIO-адаптер на aws-sdk (установка пакета здесь), валидация finfo/mime, лимиты image 5 МБ / audio 25 МБ, uuid-ключи без имени файла, presigned TTL, `attachments` API, аватар, удаление объектов после коммита | Безопасные загрузки до S3 | `Services/Storage/`, `Controllers/Attachment`, `apps/backend/storage/` (gitignored), composer.json | R08, R13 | M |
@@ -68,7 +68,7 @@
 | R29 | P2 | Архив-панель UI: неактуальные/удалённые (постранично), restore/purge с подтверждением | Жизненный цикл заметки в UI | `components/canvas/ArchivePanel.vue` | R27, R13 | M |
 | R30 | P2 | Ссылки UI: режим связывания, derive, ПКМ по связи (развернуть/удалить, Del), edge-стили (в т.ч. «ссылка удалена»), автодополнение `[[` | Визуальный граф | `components/canvas/LinkLayer.vue`, `components/editor/WikiLink.*` | R27, R15, R28 | L |
 | R31 | P2 | Файлы UI: drop (`.md/.txt` → `from-text`), вставка картинки/аудио, плеер, аватар | Загрузки по UX-спеке | `components/note/*`, `views/Profile.vue` | R17, R28 | L |
-| R32 | P2 | Доступ UI: диалог «Доступ» (канвас и заметка), выдача по email (granted/pending), переключатели public/private, shared-страницы (`SharedCanvas`, `SharedNote`) | Шеринг | `components/share/*`, `views/{SharedCanvas,SharedNote}.vue` | R16, R18, R25 | L |
+| R32 | P2 | Доступ UI: диалог «Доступ» (канвас), выдача по email (granted/pending), переключатели public/private, shared-страницы (`SharedCanvas`, `SharedNote`) | Шеринг | `components/share/*`, `views/{SharedCanvas,SharedNote}.vue` | R16, R18, R25 | L |
 | R33 | P2 | Vitest + @vue/test-utils: парсер `[[...]]`, stores, guard-логика | Ключевая клиентская логика | `apps/frontend/src/**/__tests__`, `vitest.config.*` | R24, R30 | S-M |
 | R34 | P3 | i18n RU/EN (vue-i18n), горячие клавиши, полировка состояний | Локализация, DX | `locales/*`, `views`, `styles/tokens.css` | R29, R30, R31, R32 | M |
 | R35 | P1 | CI-2: phpunit, vitest, playwright (test-postgres), gitleaks secret-scan, openapi-check + e2e `register→verify→canvas→note→link→public` | Защита продакшн-путей | `.github/workflows/ci.yml`, `apps/frontend/e2e/*` | R22, R32, R33 | L |
@@ -110,7 +110,7 @@ http-клиент: перехват 401 → single-flight refresh (Promise-мь�
 
 ### Этап 2 — Backend (P1–P2)
 
-**R08 · Домен-миграции.** Все таблицы заметок/доступов/ссылок/вложений + CHECK/UNIQUE/FK-каскады + partial-индексы. Важно: `indirect_links.to_note_id` — `ON DELETE SET NULL` + `deleted_target_id`; `attachments.note_id` — `CASCADE`; `invitations` с `canvas_id`/`note_id` и CHECK «ровно одно». M.
+**R08 · Домен-миграции.** Все таблицы заметок/доступов/ссылок/вложений + CHECK/UNIQUE/FK-каскады + partial-индексы. Важно: `indirect_links.to_note_id` — `ON DELETE SET NULL` + `deleted_target_id`; `attachments.note_id` — `CASCADE`; `invitations` с `canvas_id`/`note_id` и CHECK «ровно одно» (позже сужено до канваса миграцией `0006_drop_note_access`, таблица `note_access` удалена). M.
 
 **R09 · Архитектура.** Интерфейсы репозиториев (моки для тестов), `ContainerFactory`, тонкие контроллеры, сервисы не трогают PDO/Request. Выполняется **до** auth. M.
 
@@ -119,16 +119,16 @@ http-клиент: перехват 401 → single-flight refresh (Promise-мь�
 **R11 · Auth-срез 2.** Refresh-кука `vistynq_refresh` (HttpOnly, Secure по env, SameSite=Lax, Path=/api/v1/auth/refresh), SHA-256 хэш в БД, ротация + family_id, reuse → отзыв всей семьи, logout, forgot/reset (отзыв всех refresh), rate-limit на `/auth/*`.
 **Критерий:** повторное использование старого refresh отзывает семейство (401); rate-limit даёт 429. M.
 
-**R12 · Права + канвасы.** `AccessService` — единственная точка: owner/author/editor/viewer, `max(canvas_access, note_access)` для публичных заметок и только `note_access` для приватных, недоступное → 404, недостаточно прав → 403. Graph одной выборкой с SQL-фильтрацией + фильтр доступности; правила `removed`-рёбер из `api.md`; `GET /canvases` включает канвасы с выданным доступом (в т.ч. только к заметкам, `myRole: none`); rename/delete — только owner; hard-delete каскадом (+ объекты S3 после коммита, когда будет R17).
+**R12 · Права + канвасы.** `AccessService` — единственная точка: owner/author/editor/viewer, роли берутся только из `canvas_access`, недоступное → 404, недостаточно прав → 403; приватная заметка — только автор и владелец канваса, выход из канваса закрывает доступ полностью (авторство остаётся метаданными). Graph одной выборкой с SQL-фильтрацией + фильтр доступности; правила `removed`-рёбер из `api.md`; `GET /canvases` включает канвасы с выданным доступом; rename/delete — только owner; hard-delete каскадом (+ объекты S3 после коммита, когда будет R17).
 **Тест:** viewer не видит чужую приватную ноду и ребро к ней. L.
 
 **R13 · Заметки.** Create, **`from-text`** (multipart `.md/.txt` ≤1 МБ), манифест (в т.ч. `isRelevant` туда-обратно), body, PATCH позиций, soft-delete → restore → purge (tombstone в `deleted_notes`, обновление `indirect_links.deleted_target_id`, удаление прямых ссылок каскадом), архив `?section=`, поиск с `matchedTag`. Сначала soft-жизненный цикл, purge — отдельным шагом. L.
 
-**R14 · Теги.** CRUD + транзакционная перезапись `note_tags`; editor заметки может назначать существующие теги. M.
+**R14 · Теги.** CRUD + транзакционная перезапись `note_tags`; существующие теги может назначать редактор заметки (владелец, автор, editor канваса). M.
 
 **R15 · Ссылки backend.** Прямые: `POST/DELETE /links/direct`, `reverse`, `derive`; проверки одного канваса, дубля, `from≠to`. `LinkParserService` — изолированный regex-парсер `[[target|label]]`, транзакционное пересоздание `indirect_links` при `PUT /notes/{id}/body`, состояния строки (живая / не найдена / стёрта). Табличные unit-кейсы. L.
 
-**R16 · Доступ и публикация backend.** `PUT access-level` (новый slug / обнуление), `PUT visibility`, `access/invite` (только для зарегистрированного email — `pending`-инвайт и письмо со ссылкой на дашборд; неизвестный адрес — `422`), `GET /invitations`, `accept`/`decline` приглашения, смена роли, отзыв, отзыв инвайта, `/shared/canvases/{slug}` и `/shared/canvases/{slug}/notes/{noteId}` (только публичные заметки, без `removed`-рёбер). Права выдачи — только owner/author. L.
+**R16 · Доступ и публикация backend.** `PUT access-level` (новый slug / обнуление), `PUT visibility` (владелец канваса или автор), `access/invite` (только для зарегистрированного email — `pending`-инвайт и письмо со ссылкой на дашборд; неизвестный адрес — `422`), `GET /invitations`, `accept`/`decline` приглашения, смена роли, отзыв, отзыв инвайта, `/shared/canvases/{slug}` и `/shared/canvases/{slug}/notes/{noteId}` (только публичные заметки, без `removed`-рёбер). Права выдачи — только владелец канваса; инвайты и выдачи — только на канвас. L.
 
 **R17 · Storage/upload.** `StorageInterface` + LocalAdapter + S3-адаптер; ключ без имени файла; mime по содержимому (finfo); лимиты image 5 МБ / audio 25 МБ; presigned TTL 1 ч; `attachments` API; аватар; `StorageService` удаляет объекты после коммита (ошибки — в лог). M.
 
@@ -142,7 +142,7 @@ http-клиент: перехват 401 → single-flight refresh (Promise-мь�
 
 **R21 · Тесты 1.** PHPUnit: JwtService, Validator, ErrorHandler; интеграция register→verify→login→refresh→logout на test-postgres (`AuthFlowTest`). M.
 
-**R22 · Тесты 2.** Матрица прав (owner/editor канваса/editor заметки/viewer/аноним), приватные заметки, graph-фильтрация, 404 vs 403, парсер ссылок, purge/tombstone/410, pending-инвайты и принятие/отклонение, поведение после подтверждения email. L.
+**R22 · Тесты 2.** Матрица прав (owner/editor канваса/автор/viewer/аноним), приватные заметки, graph-фильтрация, 404 vs 403 (в т.ч. полный лок-аут автора, вышедшего из канваса), парсер ссылок, purge/tombstone/410, pending-инвайты и принятие/отклонение, поведение после подтверждения email. L.
 
 Стратегия: unit (R15, R21, R33) → интеграция (R21, R22) → e2e (R35).
 

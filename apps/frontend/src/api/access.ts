@@ -50,11 +50,6 @@ export const accessApi = {
     return request<void>(`/canvases/${canvasId}/invitations/${invitationId}`, { method: 'DELETE' })
   },
 
-  /** Uchastniki i ozhidayushchie invayty zametki (owner/author). */
-  listNoteAccess(noteId: string): Promise<AccessEntry[]> {
-    return request<AccessEntry[]>(`/notes/${noteId}/access`)
-  },
-
   /** Vidimost zametki (owner/author). */
   setNoteVisibility(
     noteId: string,
@@ -64,24 +59,5 @@ export const accessApi = {
       method: 'PUT',
       body: { visibility },
     })
-  },
-
-  inviteToNote(noteId: string, payload: InviteRequest): Promise<InviteResult> {
-    return request<InviteResult>(`/notes/${noteId}/access/invite`, {
-      method: 'POST',
-      body: payload,
-    })
-  },
-
-  updateNoteRole(noteId: string, userId: string, payload: RoleRequest): Promise<void> {
-    return request<void>(`/notes/${noteId}/access/${userId}`, { method: 'PATCH', body: payload })
-  },
-
-  revokeNoteAccess(noteId: string, userId: string): Promise<void> {
-    return request<void>(`/notes/${noteId}/access/${userId}`, { method: 'DELETE' })
-  },
-
-  revokeNoteInvitation(noteId: string, invitationId: string): Promise<void> {
-    return request<void>(`/notes/${noteId}/invitations/${invitationId}`, { method: 'DELETE' })
   },
 }

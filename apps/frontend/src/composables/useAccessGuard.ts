@@ -3,9 +3,12 @@ import type { AccessRole } from '@/api/types'
 import { useAuthStore } from '@/stores/auth'
 import { useCanvasStore } from '@/stores/canvas'
 
+/** Rol' zametki v NoteDetail.myRole: svernaya rol' kanvasa ili avtorstvo. */
+export type NoteRole = 'owner' | 'editor' | 'viewer' | 'author'
+
 export interface NoteAccessLike {
   authorId?: string
-  myRole?: AccessRole | 'owner' | 'editor' | 'viewer'
+  myRole?: NoteRole
 }
 
 /**
@@ -17,13 +20,13 @@ export function useAccessGuard(note?: MaybeRefOrGetter<NoteAccessLike | null | u
   const canvasStore = useCanvasStore()
 
   const userId = computed(() => auth.user?.id ?? null)
-  const canvasRole = computed<AccessRole>(() => canvasStore.canvas?.access.myRole ?? 'none')
+  const canvasRole = computed<AccessRole | null>(() => canvasStore.canvas?.access.myRole ?? null)
   const canvasOwnerId = computed(() => canvasStore.canvas?.ownerId ?? null)
 
   const isOwner = computed(() => canvasRole.value === 'owner')
   const isEditor = computed(() => canvasRole.value === 'editor')
   const isViewer = computed(() => canvasRole.value === 'viewer')
-  const hasCanvasAccess = computed(() => canvasRole.value !== 'none')
+  const hasCanvasAccess = computed(() => canvasRole.value !== null)
   const isCanvasOwnerById = computed(
     () =>
       userId.value !== null && canvasOwnerId.value !== null && userId.value === canvasOwnerId.value
@@ -37,8 +40,8 @@ export function useAccessGuard(note?: MaybeRefOrGetter<NoteAccessLike | null | u
   function canEditNote(target?: NoteAccessLike | null): boolean {
     const n = target ?? toValue(note) ?? null
     if (!n) return false
-    if (n.myRole === 'owner' || n.myRole === 'editor') return true
-    if (n.myRole === 'viewer' || n.myRole === 'none') return false
+    if (n.myRole === 'owner' || n.myRole === 'editor' || n.myRole === 'author') return true
+    if (n.myRole === 'viewer') return false
 
     const uid = userId.value
     if (uid && n.authorId && uid === n.authorId) return true
@@ -47,7 +50,8 @@ export function useAccessGuard(note?: MaybeRefOrGetter<NoteAccessLike | null | u
     return false
   }
 
-  function canManageNoteAccess(target?: NoteAccessLike | null): boolean {
+  /** Vidimost' zametki menyaet tol'ko owner kanvasa ili avtor (R16). */
+  function canManageNoteVisibility(target?: NoteAccessLike | null): boolean {
     const n = target ?? toValue(note) ?? null
     if (!n) return false
     if (n.myRole === 'owner') return true
@@ -83,7 +87,7 @@ export function useAccessGuard(note?: MaybeRefOrGetter<NoteAccessLike | null | u
     canManageCanvasAccess,
     canReadOnly,
     canEditNote,
-    canManageNoteAccess,
+    canManageNoteVisibility,
     canMoveResizeNode,
     canEditCurrentNote,
   }

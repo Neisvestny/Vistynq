@@ -17,7 +17,6 @@ import { notify } from '@/api/notify'
 import type { GraphEdge, GraphNode, Note, NoteDetail, Tag } from '@/api/types'
 import ArchivePanel from '@/components/canvas/ArchivePanel.vue'
 import CanvasAccessDialog from '@/components/access/CanvasAccessDialog.vue'
-import NoteAccessDialog from '@/components/access/NoteAccessDialog.vue'
 import CanvasBoard from '@/components/canvas/CanvasBoard.vue'
 import CanvasSearch from '@/components/canvas/CanvasSearch.vue'
 import ContextMenu, { type ContextMenuItem } from '@/components/canvas/ContextMenu.vue'
@@ -66,9 +65,6 @@ const editorNoteId = ref<string | null>(null)
 /** Archive panel (R29). */
 const archiveOpen = ref(false)
 const canvasAccessOpen = ref(false)
-const noteAccessOpen = ref(false)
-const noteAccessId = ref<string | null>(null)
-const noteAccessVisibility = ref<'public' | 'private'>('public')
 
 /** Linking mode (R30). */
 const linkingSourceId = ref<string | null>(null)
@@ -288,13 +284,6 @@ function openArchive() {
   archiveOpen.value = true
 }
 
-function openNoteAccess(noteId: string): void {
-  const node = notesStore.getNodeById(noteId)
-  noteAccessId.value = noteId
-  noteAccessVisibility.value = node?.visibility ?? 'public'
-  noteAccessOpen.value = true
-}
-
 function onCanvasAccessLevelChanged(payload: {
   level: 'private' | 'public'
   publicSlug: string | null
@@ -305,23 +294,6 @@ function onCanvasAccessLevelChanged(payload: {
       access: { ...store.canvas.access, level: payload.level, publicSlug: payload.publicSlug },
     }
   }
-}
-
-function onNoteVisibilityChanged(visibility: 'public' | 'private'): void {
-  noteAccessVisibility.value = visibility
-  const noteId = noteAccessId.value
-  if (noteId) {
-    const node = notesStore.getNodeById(noteId)
-    if (node) notesStore.upsertNode({ ...node, visibility })
-  }
-  void refreshGraphSilently(false)
-}
-
-function onEditorVisibilityChanged(noteId: string, visibility: 'public' | 'private'): void {
-  const node = notesStore.getNodeById(noteId)
-  if (node) notesStore.upsertNode({ ...node, visibility })
-  if (noteAccessId.value === noteId) noteAccessVisibility.value = visibility
-  void refreshGraphSilently(false)
 }
 
 /**
@@ -847,7 +819,7 @@ function buildNodeMenu(node: GraphNode): ContextMenuItem[] {
     ]
   }
 
-  const canManageAccess = isAuthorOrCanvasOwner(node)
+  const canManageVisibility = isAuthorOrCanvasOwner(node)
   const tagNames = new Set(node.tags)
   const tagChildren: ContextMenuItem[] = [
     ...store.tags.map((tag) => ({
@@ -883,17 +855,10 @@ function buildNodeMenu(node: GraphNode): ContextMenuItem[] {
     { id: 'importance', label: t('importance.title'), children: importanceChildren },
   ]
 
-  if (canManageAccess) {
+  if (canManageVisibility) {
     const visLabel =
       (node.visibility ?? 'public') === 'public' ? t('canvas.makePrivate') : t('canvas.makePublic')
-    items.push(
-      { id: 'visibility', label: visLabel, onSelect: () => toggleVisibility(node) },
-      {
-        id: 'access',
-        label: t('canvas.accessEllipsis'),
-        onSelect: () => openNoteAccess(node.id),
-      }
-    )
+    items.push({ id: 'visibility', label: visLabel, onSelect: () => toggleVisibility(node) })
   }
 
   items.push(
@@ -1058,8 +1023,7 @@ function onGhostRestore(noteId: string) {
 function onGlobalKeydown(event: KeyboardEvent) {
   const typing = isTypingTarget(event.target) || isTypingTarget(document.activeElement)
   const inCanvasSearch = Boolean(canvasSearchRef.value?.rootEl?.contains(event.target as Node))
-  const overlayOpen =
-    editorOpen.value || archiveOpen.value || canvasAccessOpen.value || noteAccessOpen.value
+  const overlayOpen = editorOpen.value || archiveOpen.value || canvasAccessOpen.value
 
   if (event.key === 'Escape') {
     if (contextMenu.state.open) contextMenu.close()
@@ -1311,7 +1275,6 @@ onBeforeUnmount(() => {
         v-model:open="editorOpen"
         :note-id="editorNoteId"
         @saved="onNoteSaved"
-        @visibility-changed="onEditorVisibilityChanged"
       />
 
       <!-- R29: archive of not relevant/deleted notes (>=editor) -->
@@ -1330,14 +1293,6 @@ onBeforeUnmount(() => {
         :access-level="store.canvas.access.level"
         :public-slug="store.canvas.access.publicSlug"
         @access-level-changed="onCanvasAccessLevelChanged"
-      />
-
-      <NoteAccessDialog
-        v-if="noteAccessId"
-        v-model:open="noteAccessOpen"
-        :note-id="noteAccessId"
-        :visibility="noteAccessVisibility"
-        @visibility-changed="onNoteVisibilityChanged"
       />
     </div>
   </div>

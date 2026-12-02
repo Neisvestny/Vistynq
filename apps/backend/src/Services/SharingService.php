@@ -14,13 +14,14 @@ use Vistynq\Support\ApiException;
 use Vistynq\Support\Slugger;
 
 /**
- * Управление доступом к канвасу/заметке (docs/api.md §Доступ, R16):
- * уровень публичности, видимость заметки, список участников, смена роли,
- * отзыв доступа и ожидающего инвайта. Выдача по email — InvitationService.
+ * Управление доступом к канвасу и видимостью заметок (docs/api.md §Доступ, R16):
+ * уровень публичности канваса, видимость заметки (public|private), список
+ * участников канваса, смена роли, отзыв доступа и ожидающего инвайта.
+ * Выдача по email — InvitationService, только для канваса.
  *
  * Права: канвасом управляет только owner (кроме самовыхода: участник может
- * отозвать собственный доступ); заметкой — owner канваса или
- * автор заметки (canvas-editor не управляет видимостью и доступами).
+ * отозвать собственный доступ); видимостью заметки — owner канваса или
+ * автор заметки (canvas-editor не управляет видимостью).
  */
 final class SharingService
 {
@@ -127,75 +128,16 @@ final class SharingService
     }
 
     /**
-     * @return list<array{
-     *     userId: string|null,
-     *     email: string,
-     *     role: string,
-     *     pending: bool,
-     *     invitationId: string|null
-     * }>
-     */
-    public function listNoteAccess(string $noteId, string $userId): array
-    {
-        $this->accessService->requireNoteAccessManage($noteId, $userId);
-
-        return $this->mapEntries($this->access->listNoteEntries($noteId));
-    }
-
-    /**
      * @return array{visibility:string}
      */
     public function setVisibility(string $noteId, string $userId, string $visibility): array
     {
         self::assertVisibility($visibility);
         $this->accessService->assertVerified($userId);
-        $this->accessService->requireNoteAccessManage($noteId, $userId);
+        $this->accessService->requireNoteVisibilityManage($noteId, $userId);
         $this->notes->setVisibility($noteId, $visibility);
 
         return ['visibility' => $visibility];
-    }
-
-    /**
-     * @return string granted|pending
-     */
-    public function inviteToNote(string $noteId, string $userId, string $email, string $role): string
-    {
-        return $this->invitationService->inviteToNote($noteId, $userId, $email, $role);
-    }
-
-    public function updateNoteRole(string $noteId, string $userId, string $targetUserId, string $role): void
-    {
-        self::assertRole($role);
-        $this->accessService->assertVerified($userId);
-        $this->accessService->requireNoteAccessManage($noteId, $userId);
-
-        if (!$this->access->updateNoteRole($noteId, $targetUserId, $role)) {
-            throw ApiException::notFound('Участник не найден');
-        }
-    }
-
-    public function revokeNote(string $noteId, string $userId, string $targetUserId): void
-    {
-        $this->accessService->assertVerified($userId);
-        $this->accessService->requireNoteAccessManage($noteId, $userId);
-
-        if (!$this->access->revokeNote($noteId, $targetUserId)) {
-            throw ApiException::notFound('Участник не найден');
-        }
-    }
-
-    public function revokeNoteInvitation(string $noteId, string $userId, string $invitationId): void
-    {
-        $this->accessService->assertVerified($userId);
-        $this->accessService->requireNoteAccessManage($noteId, $userId);
-
-        $invitation = $this->invitations->findPendingById($invitationId);
-        if ($invitation === null || (string) ($invitation['note_id'] ?? '') !== $noteId) {
-            throw ApiException::notFound('Инвайт не найден');
-        }
-        if (!$this->invitations->revoke($invitationId)) {
-            throw ApiException::notFound('Инвайт не найден');
-        }
     }
 
     /**

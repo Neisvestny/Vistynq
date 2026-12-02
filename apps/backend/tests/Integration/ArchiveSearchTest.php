@@ -320,20 +320,13 @@ final class ArchiveSearchTest extends IntegrationTestCase
         );
         $this->assertNotSame([], $this->searchAs('секретный', $this->ownerId));
 
-        // Editor канваса без note_access — не видит нигде (docs/api.md)
+        // Editor канваса не видит нигде (docs/api.md: права канваса на
+        // private-заметку не распространяются)
         $this->assertNotContains(
             $privateId,
             array_column($this->archiveAs($this->editorId, 'notRelevant')['items'], 'id'),
         );
         $this->assertSame([], $this->searchAs('секретный', $this->editorId));
-
-        // Выданный note_access открывает и архив, и поиск
-        $this->grantNoteAccess($privateId, $this->editorId, 'viewer');
-        $this->assertContains(
-            $privateId,
-            array_column($this->archiveAs($this->editorId, 'notRelevant')['items'], 'id'),
-        );
-        $this->assertNotSame([], $this->searchAs('секретный', $this->editorId));
 
         // Аноним на публичном канвасе — только public
         $this->setCanvasAccessLevel($this->canvasId, 'public');

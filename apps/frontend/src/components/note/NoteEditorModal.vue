@@ -2,7 +2,7 @@
 /**
  * Note editor panel (R28): load NoteDetail, manifest/body draft,
  * Tiptap, save PATCH -> PUT body -> PUT visibility,
- * read-only mode and Access button placeholder (R32).
+ * read-only mode (R32).
  */
 import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
@@ -17,7 +17,6 @@ import type { Attachment, NoteDetail, Tag } from '@/api/types'
 import MarkdownEditor from '@/components/editor/MarkdownEditor.vue'
 import ManifestForm from '@/components/note/ManifestForm.vue'
 import NoteFilesSection, { type PendingUpload } from '@/components/note/NoteFilesSection.vue'
-import NoteAccessDialog from '@/components/access/NoteAccessDialog.vue'
 import UiBadge from '@/components/ui/UiBadge.vue'
 import UiButton from '@/components/ui/UiButton.vue'
 import UiSheet from '@/components/ui/UiSheet.vue'
@@ -47,7 +46,6 @@ const props = withDefaults(
 const emit = defineEmits<{
   'update:open': [value: boolean]
   saved: [detail: NoteDetail, plan: SavePlan]
-  'visibility-changed': [noteId: string, visibility: NoteDetail['visibility']]
 }>()
 
 const canvasStore = useCanvasStore()
@@ -65,7 +63,6 @@ const attachments = ref<Attachment[]>([])
 const pendingUploads = ref<PendingUpload[]>([])
 const editorRef = ref<Editor | null>(null)
 const imageInputRef = ref<HTMLInputElement | null>(null)
-const accessOpen = ref(false)
 let requestSeq = 0
 let confirmingClose = false
 
@@ -85,7 +82,7 @@ const guard = useAccessGuard(
   )
 )
 const canEdit = computed(() => guard.canEditNote(detail.value))
-const canManageAccess = computed(() => guard.canManageNoteAccess(detail.value))
+const canManageVisibility = computed(() => guard.canManageNoteVisibility(detail.value))
 const readOnly = computed(() => !canEdit.value || Boolean(detail.value?.deletedAt))
 const canCreateTags = computed(() => guard.canEditCanvas.value)
 const graphTags = computed<Tag[]>(() => canvasStore.tags)
@@ -232,26 +229,6 @@ function onSheetOpenChange(value: boolean): void {
     return
   }
   requestClose()
-}
-
-function onOpenAccess(): void {
-  if (detail.value) accessOpen.value = true
-}
-
-function onNoteVisibilityChanged(visibility: NoteDetail['visibility']): void {
-  if (!detail.value) return
-  detail.value = { ...detail.value, visibility }
-  draft.value = {
-    ...draft.value,
-    manifest: { ...draft.value.manifest, visibility },
-  }
-  baseline.value = {
-    ...baseline.value,
-    manifest: { ...baseline.value.manifest, visibility },
-  }
-  const node = notesStore.getNodeById(detail.value.id)
-  if (node) notesStore.upsertNode({ ...node, visibility })
-  emit('visibility-changed', detail.value.id, visibility)
 }
 
 function onEditorReady(editor: Editor): void {
@@ -503,12 +480,11 @@ async function onMediaError(attachment: Attachment): Promise<void> {
         :model-value="draft.manifest"
         :tags="graphTags"
         :can-edit="canEdit"
-        :can-manage-access="canManageAccess && !readOnly"
+        :can-manage-visibility="canManageVisibility && !readOnly"
         :can-create-tags="canCreateTags"
         :author-id="detail.authorId"
         @update:model-value="draft.manifest = $event"
         @create-tag="createTag"
-        @open-access="onOpenAccess"
       />
 
       <section class="note-editor__body">
@@ -559,14 +535,6 @@ async function onMediaError(attachment: Attachment): Promise<void> {
         }}</UiButton>
       </div>
     </template>
-
-    <NoteAccessDialog
-      v-if="detail"
-      v-model:open="accessOpen"
-      :note-id="detail.id"
-      :visibility="detail.visibility"
-      @visibility-changed="onNoteVisibilityChanged"
-    />
   </UiSheet>
 </template>
 

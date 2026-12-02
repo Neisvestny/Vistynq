@@ -247,22 +247,24 @@ final class CanvasGraphTest extends IntegrationTestCase
         $this->assertCount(2, $data['nodes']);
     }
 
-    public function testPrivateNoteVisibleOnlyToAuthorOwnerAndNoteAccess(): void
+    public function testPrivateNoteVisibleOnlyToAuthorAndOwner(): void
     {
         $private = $this->createNote($this->canvasId, $this->ownerId, 'Приватная');
         $this->db->pdo()->prepare("UPDATE notes SET visibility = 'private' WHERE id = :id")
             ->execute(['id' => $private]);
 
-        // Автор (owner канваса) видит
+        // Владелец канваса (он же автор) видит
         $this->assertContains($private, array_column($this->graphAs($this->ownerId)['nodes'], 'id'));
 
-        // Editor канваса без note_access — не видит (docs/api.md: права канваса
-        // на private-заметку не распространяются)
+        // Editor канваса не видит (docs/api.md: права канваса на private-заметку
+        // не распространяются)
         $this->assertNotContains($private, array_column($this->graphAs($this->editorId)['nodes'], 'id'));
 
-        // Выданный note_access добавляет private к правам канваса
-        $this->grantNoteAccess($private, $this->editorId, 'viewer');
-        $this->assertContains($private, array_column($this->graphAs($this->editorId)['nodes'], 'id'));
+        // Автор-участник видит свою private-заметку
+        $ownPrivate = $this->createNote($this->canvasId, $this->editorId, 'Своя приватная');
+        $this->db->pdo()->prepare("UPDATE notes SET visibility = 'private' WHERE id = :id")
+            ->execute(['id' => $ownPrivate]);
+        $this->assertContains($ownPrivate, array_column($this->graphAs($this->editorId)['nodes'], 'id'));
 
         // Аноним на публичном канвасе — только public-заметки
         $this->setCanvasAccessLevel($this->canvasId, 'public');

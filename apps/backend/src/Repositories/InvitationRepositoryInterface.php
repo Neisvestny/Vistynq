@@ -6,7 +6,7 @@ namespace Vistynq\Repositories;
 
 /**
  * Contract of InvitationRepository (roadmap R16): pending invitations on
- * canvas/note email, and their transition to accepted/revoked.
+ * canvas email, and their transition to accepted/revoked.
  */
 interface InvitationRepositoryInterface
 {
@@ -16,18 +16,12 @@ interface InvitationRepositoryInterface
     public function upsertPendingForCanvas(string $canvasId, string $email, string $role, ?string $invitedBy): array;
 
     /**
-     * @return array<string,mixed> the stored invitation row
-     */
-    public function upsertPendingForNote(string $noteId, string $email, string $role, ?string $invitedBy): array;
-
-    /**
      * @return array<string,mixed>|null
      */
     public function findPendingById(string $invitationId): ?array;
 
     /**
-     * Pending-инвайты адреса для дашборда: тип и название ресурса, роль,
-     * имя пригласившего.
+     * Pending-инвайты адреса для дашборда: канвас, роль, имя пригласившего.
      *
      * @return list<array<string,mixed>>
      */

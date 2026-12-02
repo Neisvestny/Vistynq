@@ -9,7 +9,6 @@ use Vistynq\Config\Config;
 use Vistynq\Repositories\AccessRepositoryInterface;
 use Vistynq\Repositories\CanvasRepositoryInterface;
 use Vistynq\Repositories\InvitationRepositoryInterface;
-use Vistynq\Repositories\NoteRepositoryInterface;
 use Vistynq\Repositories\UserRepositoryInterface;
 use Vistynq\Support\ApiException;
 use Vistynq\Support\Database;
@@ -28,7 +27,6 @@ final class InvitationService
 
     public function __construct(
         private readonly CanvasRepositoryInterface $canvases,
-        private readonly NoteRepositoryInterface $notes,
         private readonly AccessRepositoryInterface $access,
         private readonly InvitationRepositoryInterface $invitations,
         private readonly UserRepositoryInterface $users,
@@ -60,33 +58,7 @@ final class InvitationService
         }
 
         $this->invitations->upsertPendingForCanvas($canvasId, $email, $role, $inviterId);
-        $this->notifyInvite($email, 'canvas', (string) $canvas['title'], $role);
-
-        return 'pending';
-    }
-
-    /**
-     * @return string pending
-     */
-    public function inviteToNote(string $noteId, string $inviterId, string $email, string $role): string
-    {
-        self::assertRole($role);
-        $this->accessService->assertVerified($inviterId);
-        $ctx = $this->accessService->requireNoteAccessManage($noteId, $inviterId);
-        $note = $ctx['note'];
-        $email = self::normalizeEmail($email);
-        $this->assertNotSelf($inviterId, $email);
-
-        $target = $this->requireAccount($email);
-        if ($target->id === (string) $note['author_id'] || $target->id === (string) $ctx['canvas']['owner_id']) {
-            throw ApiException::validation(['email' => ['автор и владелец канваса уже имеют доступ']]);
-        }
-        if ($this->notes->findNoteAccess($noteId, $target->id) !== null) {
-            throw ApiException::conflict('Доступ уже выдан', ['email' => ['доступ уже существует']]);
-        }
-
-        $this->invitations->upsertPendingForNote($noteId, $email, $role, $inviterId);
-        $this->notifyInvite($email, 'note', (string) $note['title'], $role);
+        $this->notifyInvite($email, (string) $canvas['title'], $role);
 
         return 'pending';
     }
@@ -106,9 +78,7 @@ final class InvitationService
         return array_map(
             static fn (array $row): array => [
                 'id' => (string) $row['id'],
-                'resourceType' => (string) $row['resource_type'],
                 'canvasId' => (string) $row['canvas_id'],
-                'noteId' => $row['note_id'] !== null ? (string) $row['note_id'] : null,
                 'title' => (string) $row['title'],
                 'role' => (string) $row['role'],
                 'invitedByName' => $row['invited_by_name'] !== null ? (string) $row['invited_by_name'] : null,
@@ -121,7 +91,7 @@ final class InvitationService
     /**
      * Принять приглашение: выдать доступ и пометить инвайт accepted.
      *
-     * @return array{resourceType: string, canvasId: string, noteId: ?string}
+     * @return array{canvasId: string}
      */
     public function acceptForUser(string $invitationId, string $userId): array
     {
@@ -132,35 +102,16 @@ final class InvitationService
 
         return $this->db->transaction(function () use ($invitationId, $userId, $user): array {
             $row = $this->invitations->findPendingByIdForUpdate($invitationId, $user->email);
-            if ($row === null) {
+            if ($row === null || $row['canvas_id'] === null) {
                 throw ApiException::notFound('Приглашение не найдено');
             }
 
+            $canvasId = (string) $row['canvas_id'];
             $grantedBy = $row['invited_by'] !== null ? (string) $row['invited_by'] : null;
-
-            if ($row['canvas_id'] !== null) {
-                $canvasId = (string) $row['canvas_id'];
-                $this->access->grantCanvas($canvasId, $userId, (string) $row['role'], $grantedBy);
-                $result = [
-                    'resourceType' => 'canvas',
-                    'canvasId' => $canvasId,
-                    'noteId' => null,
-                ];
-            } elseif ($row['note_id'] !== null) {
-                $noteId = (string) $row['note_id'];
-                $this->access->grantNote($noteId, $userId, (string) $row['role'], $grantedBy);
-                $result = [
-                    'resourceType' => 'note',
-                    'canvasId' => (string) $row['resource_canvas_id'],
-                    'noteId' => $noteId,
-                ];
-            } else {
-                throw ApiException::notFound('Приглашение не найдено');
-            }
-
+            $this->access->grantCanvas($canvasId, $userId, (string) $row['role'], $grantedBy);
             $this->invitations->accept($invitationId);
 
-            return $result;
+            return ['canvasId' => $canvasId];
         });
     }
 
@@ -202,20 +153,18 @@ final class InvitationService
 
     private function notifyInvite(
         string $email,
-        string $resourceType,
         string $title,
         string $role,
     ): void {
         $link = $this->config->frontendUrl() . '/dashboard';
 
         try {
-            $this->mail->sendAccessInviteEmail($email, $resourceType, $title, $role, $link);
+            $this->mail->sendAccessInviteEmail($email, $title, $role, $link);
         } catch (Throwable $e) {
             // Письмо — best-effort: инвайт уже в БД.
             $this->logger->error('access invite mail failed', [
                 'exception' => $e::class,
                 'error' => $e->getMessage(),
-                'resourceType' => $resourceType,
             ]);
         }
     }

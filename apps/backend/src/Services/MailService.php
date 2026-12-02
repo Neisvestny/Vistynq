@@ -79,12 +79,10 @@ final class MailService implements MailServiceInterface
 
     public function sendAccessInviteEmail(
         string $to,
-        string $resourceType,
         string $resourceTitle,
         string $role,
         string $link,
     ): void {
-        $target = self::resourceTarget($resourceType);
         $roleLabel = self::roleLabel($role);
         $safeTitle = htmlspecialchars($resourceTitle, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
         $safeLink = htmlspecialchars($link, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
@@ -93,25 +91,18 @@ final class MailService implements MailServiceInterface
             $to,
             'Приглашение в Vistynq',
             sprintf(
-                "Здравствуйте!\n\nВас пригласили (%s) к %s «%s».\n\nПримите приглашение в дашборде: %s\n",
+                "Здравствуйте!\n\nВас пригласили (%s) к канвасу «%s».\n\nПримите приглашение в дашборде: %s\n",
                 $roleLabel,
-                $target,
                 $resourceTitle,
                 $link,
             ),
             sprintf(
-                '<p>Здравствуйте!</p><p>Вас пригласили (%s) к %s «%s».</p><p><a href="%s">Открыть дашборд</a></p>',
+                '<p>Здравствуйте!</p><p>Вас пригласили (%s) к канвасу «%s».</p><p><a href="%s">Открыть дашборд</a></p>',
                 $roleLabel,
-                $target,
                 $safeTitle,
                 $safeLink,
             ),
         );
-    }
-
-    private static function resourceTarget(string $resourceType): string
-    {
-        return $resourceType === 'note' ? 'заметке' : 'канвасу';
     }
 
     private static function roleLabel(string $role): string

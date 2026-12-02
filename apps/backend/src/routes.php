@@ -66,7 +66,8 @@ $router->add('POST', '/api/v1/links/direct', [LinkController::class, 'create']);
 $router->add('DELETE', '/api/v1/links/direct/{id}', [LinkController::class, 'delete']);
 $router->add('POST', '/api/v1/links/direct/{id}/reverse', [LinkController::class, 'reverse']);
 
-// Доступ и публикация (R16): участники, инвайты, уровень публичности.
+// Доступ и публикация (R16): участники канваса, инвайты, уровень
+// публичности. У заметок — только видимость public|private.
 $router->add('GET', '/api/v1/canvases/{id}/access', [AccessController::class, 'listCanvas']);
 $router->add('PUT', '/api/v1/canvases/{id}/access-level', [AccessController::class, 'setCanvasLevel']);
 $router->add('POST', '/api/v1/canvases/{id}/access/invite', [AccessController::class, 'inviteCanvas']);
@@ -74,12 +75,7 @@ $router->add('PATCH', '/api/v1/canvases/{id}/access/{userId}', [AccessController
 $router->add('DELETE', '/api/v1/canvases/{id}/access/{userId}', [AccessController::class, 'revokeCanvas']);
 $router->add('DELETE', '/api/v1/canvases/{id}/invitations/{invitationId}', [AccessController::class, 'revokeCanvasInvitation']);
 
-$router->add('GET', '/api/v1/notes/{id}/access', [AccessController::class, 'listNote']);
 $router->add('PUT', '/api/v1/notes/{id}/visibility', [AccessController::class, 'setVisibility']);
-$router->add('POST', '/api/v1/notes/{id}/access/invite', [AccessController::class, 'inviteNote']);
-$router->add('PATCH', '/api/v1/notes/{id}/access/{userId}', [AccessController::class, 'updateNoteRole']);
-$router->add('DELETE', '/api/v1/notes/{id}/access/{userId}', [AccessController::class, 'revokeNote']);
-$router->add('DELETE', '/api/v1/notes/{id}/invitations/{invitationId}', [AccessController::class, 'revokeNoteInvitation']);
 
 // Мои приглашения (R16): список и решение по инвайту.
 $router->add('GET', '/api/v1/invitations', [InvitationController::class, 'index']);

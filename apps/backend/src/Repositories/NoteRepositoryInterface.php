@@ -39,18 +39,6 @@ interface NoteRepositoryInterface
     public function hardDelete(string $id): void;
 
     /**
-     * Role from note_access invite row, or null when no invite exists.
-     */
-    public function findNoteAccess(string $noteId, string $userId): ?string;
-
-    /**
-     * Есть ли у пользователя note_access хотя бы на одну живую заметку
-     * канваса: даёт роль 'none' в getCanvasContext (R12 — выданный доступ
-     * только к заметкам делает канвас видимым, но не даёт editor/viewer).
-     */
-    public function hasNoteAccessOnCanvas(string $canvasId, string $userId): bool;
-
-    /**
      * Nodes of GET /canvases/{id}/graph (visibility predicate inside).
      *
      * @return list<array<string,mixed>>
@@ -59,8 +47,8 @@ interface NoteRepositoryInterface
 
     /**
      * Archive «неактуально» (docs/data-model.md: is_relevant = false, живые).
-     * Visibility predicate inside: private-заметки видны только автору,
-     * владельцу канваса и обладателям note_access.
+     * Visibility predicate inside: private-заметки видны только автору
+     * и владельцу канваса.
      *
      * @return array{items: list<array<string,mixed>>, total: int}
      */

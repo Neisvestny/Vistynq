@@ -145,11 +145,30 @@ final class NoteLifecycleTest extends IntegrationTestCase
         $this->assertNull($detail['deletedAt']);
     }
 
-    public function testAuthorWithoutCanvasGrantCanReadOwnNote(): void
+    public function testAuthorWithoutCanvasGrantIs404OnOwnNote(): void
     {
-        // авторство даёт доступ к заметке даже без прав на канвас (docs/api.md)
+        // Полный лок-аут: авторство без членства в канвасе не даёт доступа —
+        // и на канвас, и по прямой ссылке на заметку приходит 404.
         $authorId = $this->createUser();
         $noteId = $this->createNote($this->canvasId, $authorId, 'Чужая для канваса');
+
+        $this->assertApiStatus(404, fn (): Response => $this->noteController->show($this->request(
+            'GET',
+            "/api/v1/notes/{$noteId}",
+            ['id' => $noteId],
+            null,
+            [],
+            [],
+            $authorId,
+        )));
+    }
+
+    public function testAuthorWithCanvasGrantReadsOwnNoteAsAuthor(): void
+    {
+        // Участник-автор видит свою заметку; свёртка ролей — 'author'.
+        $authorId = $this->createUser();
+        $this->grantCanvasAccess($this->canvasId, $authorId, 'viewer');
+        $noteId = $this->createNote($this->canvasId, $authorId, 'Своя на чужом канвасе');
 
         $detail = $this->json($this->noteController->show($this->request(
             'GET',
@@ -263,24 +282,24 @@ final class NoteLifecycleTest extends IntegrationTestCase
         $this->assertSame('Заметка А', $this->noteRow($this->noteId)['title']);
     }
 
-    public function testNoteLevelEditorCanEditButCannotPurge(): void
+    public function testAuthorWithoutGrantCannotEditOrPurge(): void
     {
-        $noteId = $this->createNote($this->canvasId, $this->ownerId, 'По инвайту');
-        $this->grantNoteAccess($noteId, $this->strangerId, 'editor');
+        // Грантов на заметку больше нет: без членства в канвасе автор
+        // получает 404 и на редактирование, и на purge.
+        $authorId = $this->createUser();
+        $noteId = $this->createNote($this->canvasId, $authorId, 'По инвайту');
 
-        $detail = $this->json($this->patchManifest(['title' => 'Переименовано'], $this->strangerId, $noteId));
-        $this->assertSame('Переименовано', $detail['title']);
-        $this->assertSame('editor', $detail['myRole']);
+        $this->assertApiStatus(404, fn (): Response => $this->patchManifest(['title' => 'Переименовано'], $authorId, $noteId));
+        $this->assertSame('По инвайту', $this->noteRow($noteId)['title']);
 
-        // матрица прав docs/api.md: editor-инвайт заметки ✖ для purge
-        $this->assertApiStatus(403, fn (): Response => $this->noteController->purge($this->request(
+        $this->assertApiStatus(404, fn (): Response => $this->noteController->purge($this->request(
             'DELETE',
             "/api/v1/notes/{$noteId}/purge",
             ['id' => $noteId],
             null,
             [],
             [],
-            $this->strangerId,
+            $authorId,
         )));
     }
 

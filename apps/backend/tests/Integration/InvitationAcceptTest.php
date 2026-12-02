@@ -17,7 +17,6 @@ final class InvitationAcceptTest extends IntegrationTestCase
 {
     private string $ownerId;
     private string $canvasId;
-    private string $noteId;
     private AccessController $access;
     private AuthController $auth;
     private InvitationController $invitations;
@@ -32,7 +31,6 @@ final class InvitationAcceptTest extends IntegrationTestCase
 
         $this->ownerId = $this->createUser();
         $this->canvasId = $this->createCanvas($this->ownerId, 'Инвайты');
-        $this->noteId = $this->createNote($this->canvasId, $this->ownerId, 'Заметка с инвайтом');
     }
 
     public function testEmailVerificationDoesNotGrantAccess(): void
@@ -75,9 +73,7 @@ final class InvitationAcceptTest extends IntegrationTestCase
         $this->assertCount(1, $items);
         $item = $items[0];
         $this->assertSame($invitationId, $item['id']);
-        $this->assertSame('canvas', $item['resourceType']);
         $this->assertSame($this->canvasId, $item['canvasId']);
-        $this->assertNull($item['noteId']);
         $this->assertSame('Инвайты', $item['title']);
         $this->assertSame('editor', $item['role']);
         $this->assertSame('R11/R12 Test', $item['invitedByName']);
@@ -85,11 +81,7 @@ final class InvitationAcceptTest extends IntegrationTestCase
 
         $response = $this->acceptInvitation($inviteeId, $invitationId);
         $this->assertSame(200, $response->status());
-        $this->assertSame([
-            'resourceType' => 'canvas',
-            'canvasId' => $this->canvasId,
-            'noteId' => null,
-        ], $this->json($response));
+        $this->assertSame(['canvasId' => $this->canvasId], $this->json($response));
 
         $this->assertSame('editor', $this->canvasAccessRole($inviteeId));
         $this->assertSame('accepted', $this->invitationStatus($invitationId));
@@ -97,30 +89,6 @@ final class InvitationAcceptTest extends IntegrationTestCase
 
         // Повторный accept уже обработанного инвайта — 404.
         $this->assertApiStatus(404, fn (): Response => $this->acceptInvitation($inviteeId, $invitationId));
-    }
-
-    public function testListAndAcceptNoteInvitation(): void
-    {
-        $inviteeId = $this->createUser();
-        $invitationId = $this->inviteNote($this->emailOf($inviteeId), 'viewer');
-
-        $item = $this->listInvitations($inviteeId)[0];
-        $this->assertSame('note', $item['resourceType']);
-        $this->assertSame($this->canvasId, $item['canvasId']);
-        $this->assertSame($this->noteId, $item['noteId']);
-        $this->assertSame('Заметка с инвайтом', $item['title']);
-
-        $response = $this->acceptInvitation($inviteeId, $invitationId);
-        $this->assertSame(200, $response->status());
-        $this->assertSame([
-            'resourceType' => 'note',
-            'canvasId' => $this->canvasId,
-            'noteId' => $this->noteId,
-        ], $this->json($response));
-
-        $this->assertSame('viewer', $this->noteAccessRole($inviteeId));
-        $this->assertSame('accepted', $this->invitationStatus($invitationId));
-        $this->assertSame([], $this->listInvitations($inviteeId));
     }
 
     public function testDeclineInvitationRevokesItWithoutAccess(): void
@@ -187,23 +155,6 @@ final class InvitationAcceptTest extends IntegrationTestCase
         $this->assertSame(['status' => 'pending'], $this->json($response));
 
         return $this->pendingInvitationId('canvas_id', $this->canvasId, $email);
-    }
-
-    private function inviteNote(string $email, string $role): string
-    {
-        $response = $this->access->inviteNote($this->request(
-            'POST',
-            "/api/v1/notes/{$this->noteId}/access/invite",
-            ['id' => $this->noteId],
-            ['email' => $email, 'role' => $role],
-            [],
-            [],
-            $this->ownerId,
-        ));
-        $this->assertSame(201, $response->status());
-        $this->assertSame(['status' => 'pending'], $this->json($response));
-
-        return $this->pendingInvitationId('note_id', $this->noteId, $email);
     }
 
     /**
@@ -284,17 +235,6 @@ final class InvitationAcceptTest extends IntegrationTestCase
             'SELECT role FROM canvas_access WHERE canvas_id = :canvas_id AND user_id = :user_id'
         );
         $stmt->execute(['canvas_id' => $this->canvasId, 'user_id' => $userId]);
-        $role = $stmt->fetchColumn();
-
-        return is_string($role) ? $role : null;
-    }
-
-    private function noteAccessRole(string $userId): ?string
-    {
-        $stmt = $this->db->pdo()->prepare(
-            'SELECT role FROM note_access WHERE note_id = :note_id AND user_id = :user_id'
-        );
-        $stmt->execute(['note_id' => $this->noteId, 'user_id' => $userId]);
         $role = $stmt->fetchColumn();
 
         return is_string($role) ? $role : null;

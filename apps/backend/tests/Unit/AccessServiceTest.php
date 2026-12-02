@@ -17,7 +17,8 @@ require_once __DIR__ . '/Fakes/FakeUserRepository.php';
  * Политика (docs/architecture.md §5, ROADMAP R11):
  *  - недоступное для вызывающего → 404 (не раскрываем существование);
  *  - видно, но роли не хватает на действие → 403;
- *  - права заметки = max(права канваса, свои права), автор всегда может.
+ *  - права заметки = права на канвас + авторство; без доступа к канвасу
+ *    автор тоже получает 404 (полный лок-аут после отзыва).
  */
 final class AccessServiceTest extends TestCase
 {
@@ -151,36 +152,10 @@ final class AccessServiceTest extends TestCase
         $this->expectExceptionApi(404, fn (): mixed => $this->service->requireCanvasEdit(self::CANVAS, self::STRANGER));
     }
 
-    // --- R12: доступ только к заметкам → роль 'none' ---
+    // --- Раньше: R12 «доступ только к заметкам → роль none». Удалено
+    //     вместе с note_access: такой роли больше не существует.
 
-    public function testNoteAccessOnlyGrantsNoneRole(): void
-    {
-        $this->notes->grant(self::NOTE, self::STRANGER, 'viewer');
-
-        $ctx = $this->service->getCanvasContext(self::CANVAS, self::STRANGER);
-
-        $this->assertSame('none', $ctx['role'], 'выданный доступ только к заметкам → myRole none');
-        $this->assertSame(self::CANVAS, $ctx['canvas']['id'], 'канвас открывается для просмотра');
-    }
-
-    public function testNoteAccessOnlyUserCannotEditOrManage(): void
-    {
-        $this->notes->grant(self::NOTE, self::STRANGER, 'editor');
-
-        // Виден, но прав не хватает → 403, а не 404 (политика R11/R12).
-        $this->expectExceptionApi(403, fn (): mixed => $this->service->requireCanvasEdit(self::CANVAS, self::STRANGER));
-    }
-
-    public function testNoteAccessToSoftDeletedNoteDoesNotOpenCanvas(): void
-    {
-        $this->notes->grant(self::NOTE, self::STRANGER, 'viewer');
-        $this->notes->softDelete(self::NOTE);
-
-        // Доступ к живым заметкам закончился → канвас снова недоступен.
-        $this->expectExceptionApi(404, fn (): mixed => $this->service->getCanvasContext(self::CANVAS, self::STRANGER));
-    }
-
-    // --- Контекст заметки: max(canvas, note), автор ---
+    // --- Контекст заметки: права канваса + авторство, лок-аут ---
 
     public function testMissingNoteIs404(): void
     {
@@ -199,14 +174,22 @@ final class AccessServiceTest extends TestCase
         $this->expectExceptionApi(404, fn (): mixed => $this->service->getNoteContext('orphan-note', self::OWNER));
     }
 
-    public function testAuthorAlwaysSeesOwnNote(): void
+    public function testAuthorOnCanvasSeesAndEditsOwnNote(): void
     {
-        // Автор — посторонний для канваса, но заметка видна и редактируется.
+        // Автор — участник канваса: заметка видна и редактируется.
+        $this->canvases->grant(self::CANVAS, self::INVITED, 'viewer');
         $ctx = $this->service->getNoteContext(self::NOTE, self::INVITED);
 
         $this->assertTrue($ctx['effectiveView']);
         $this->assertTrue($ctx['effectiveEdit']);
         $this->assertTrue($ctx['isAuthor']);
+    }
+
+    public function testAuthorWhoLeftCanvasIs404OnOwnNote(): void
+    {
+        // Полный лок-аут: без доступа к канвасу автор не видит и свои заметки
+        // (публичная заметка на приватном канвасе — тоже).
+        $this->expectExceptionApi(404, fn (): mixed => $this->service->getNoteContext(self::NOTE, self::INVITED));
     }
 
     public function testStrangerCannotSeePrivateNote(): void
@@ -216,8 +199,8 @@ final class AccessServiceTest extends TestCase
 
     public function testCanvasViewerSeesNoteButCannotEditIt(): void
     {
-        // Права заметки = max(canvas, note): viewer канваса видит заметку,
-        // но edit не даёт ни канвас, ни авторство, ни note-инвайт.
+        // Права заметки = права канваса: viewer канваса видит публичную
+        // заметку, но edit не даёт ни канвас, ни авторство.
         $this->canvases->grant(self::CANVAS, self::STRANGER, 'viewer');
         $ctx = $this->service->getNoteContext(self::NOTE, self::STRANGER);
 
@@ -226,33 +209,15 @@ final class AccessServiceTest extends TestCase
         $this->expectExceptionApi(403, fn (): mixed => $this->service->requireNoteEdit(self::NOTE, self::STRANGER));
     }
 
-    public function testNoteEditorInviteGrantsEditOnPrivateCanvas(): void
+    public function testStrangerOnPrivateCanvasIs404OnNote(): void
     {
-        // Права заметки = max(canvas, note): note-инвайт editor даёт edit,
-        // даже если канвас приватный и роли в нём нет.
-        $this->notes->grant(self::NOTE, self::STRANGER, 'editor');
-        $ctx = $this->service->getNoteContext(self::NOTE, self::STRANGER);
-
-        $this->assertTrue($ctx['effectiveView']);
-        $this->assertTrue($ctx['effectiveEdit']);
-        $this->assertSame('none', $ctx['role'], 'роли в приватном канвасе у постороннего нет');
-        $this->assertSame('editor', $ctx['noteRole']);
-        $this->assertNotNull($this->service->requireNoteEdit(self::NOTE, self::STRANGER));
-    }
-
-    public function testNoteViewerInviteGivesViewButNotEdit(): void
-    {
-        $this->notes->grant(self::NOTE, self::STRANGER, 'viewer');
-        $ctx = $this->service->getNoteContext(self::NOTE, self::STRANGER);
-
-        $this->assertTrue($ctx['effectiveView']);
-        $this->assertFalse($ctx['effectiveEdit']);
-        $this->expectExceptionApi(403, fn (): mixed => $this->service->requireNoteEdit(self::NOTE, self::STRANGER));
+        // Доступа к канвасу нет → и публичная заметка недостижима (лок-аут).
+        $this->expectExceptionApi(404, fn (): mixed => $this->service->getNoteContext(self::NOTE, self::STRANGER));
     }
 
     public function testCanvasEditorEditsOthersNote(): void
     {
-        // Автор — INVITED, но OWNER как editor канваса тоже может править.
+        // Автор — INVITED, но OWNER как owner канваса тоже может править.
         $ctx = $this->service->requireNoteEdit(self::NOTE, self::OWNER);
 
         $this->assertTrue($ctx['effectiveEdit']);
@@ -280,17 +245,6 @@ final class AccessServiceTest extends TestCase
         $this->assertTrue($ctx['effectiveEdit']);
     }
 
-    public function testPrivateNoteVisibleWithNoteAccessGrant(): void
-    {
-        $this->addPrivateNote('note-private');
-        $this->notes->grant('note-private', self::STRANGER, 'viewer');
-
-        $ctx = $this->service->getNoteContext('note-private', self::STRANGER);
-
-        $this->assertTrue($ctx['effectiveView'], 'выданный note_access открывает private-заметку');
-        $this->assertFalse($ctx['effectiveEdit']);
-    }
-
     public function testPrivateNoteOnPublicCanvasHiddenFromAnonymous(): void
     {
         // Публичный канвас делает публичными только public-заметки.
@@ -312,6 +266,7 @@ final class AccessServiceTest extends TestCase
     public function testAuthorKeepsViewOfOwnPrivateNote(): void
     {
         $this->addPrivateNote('note-private');
+        $this->canvases->grant(self::CANVAS, self::INVITED, 'viewer');
 
         $ctx = $this->service->getNoteContext('note-private', self::INVITED);
 
@@ -319,20 +274,27 @@ final class AccessServiceTest extends TestCase
         $this->assertTrue($ctx['effectiveView']);
     }
 
+    public function testAuthorWhoLeftCanvasIs404OnOwnPrivateNote(): void
+    {
+        $this->addPrivateNote('note-private');
+
+        $this->expectExceptionApi(404, fn (): mixed => $this->service->getNoteContext('note-private', self::INVITED));
+    }
+
     // --- requireNoteManage: restore/purge — только ≥editor канваса или автор ---
 
-    public function testNoteEditorCannotManageNote(): void
+    public function testCanvasViewerCannotManageNote(): void
     {
-        // Матрица прав (docs/api.md): note-инвайт editor ✖ для restore/purge.
-        $this->notes->grant(self::NOTE, self::STRANGER, 'editor');
+        $this->canvases->grant(self::CANVAS, self::STRANGER, 'viewer');
         $ctx = $this->service->getNoteContext(self::NOTE, self::STRANGER);
-        $this->assertTrue($ctx['effectiveEdit']);
+        $this->assertTrue($ctx['effectiveView']);
 
         $this->expectExceptionApi(403, fn (): mixed => $this->service->requireNoteManage(self::NOTE, self::STRANGER));
     }
 
     public function testAuthorCanManageOwnNote(): void
     {
+        $this->canvases->grant(self::CANVAS, self::INVITED, 'viewer');
         $ctx = $this->service->requireNoteManage(self::NOTE, self::INVITED);
 
         $this->assertTrue($ctx['isAuthor']);
@@ -346,67 +308,54 @@ final class AccessServiceTest extends TestCase
         );
     }
 
-    // --- requireNoteAccessManage: доступ/видимость — owner канваса или автор ---
+    // --- requireNoteVisibilityManage: видимость — owner канваса или автор ---
 
-    public function testCanvasOwnerCanManageNoteAccess(): void
+    public function testCanvasOwnerCanManageNoteVisibility(): void
     {
-        $ctx = $this->service->requireNoteAccessManage(self::NOTE, self::OWNER);
+        $ctx = $this->service->requireNoteVisibilityManage(self::NOTE, self::OWNER);
 
         $this->assertSame('owner', $ctx['role']);
     }
 
-    public function testNoteAuthorCanManageNoteAccess(): void
+    public function testNoteAuthorCanManageNoteVisibility(): void
     {
-        $ctx = $this->service->requireNoteAccessManage(self::NOTE, self::INVITED);
+        $this->canvases->grant(self::CANVAS, self::INVITED, 'viewer');
+        $ctx = $this->service->requireNoteVisibilityManage(self::NOTE, self::INVITED);
 
         $this->assertTrue($ctx['isAuthor']);
     }
 
-    public function testCanvasEditorCannotManageNoteAccess(): void
+    public function testCanvasEditorCannotManageNoteVisibility(): void
     {
-        // Editor канваса видит и редактирует заметку, но не управляет доступом (R16).
+        // Editor канваса видит и редактирует заметку, но видимостью не
+        // управляет (R16).
         $this->canvases->grant(self::CANVAS, self::STRANGER, 'editor');
 
-        $this->expectExceptionApi(403, fn (): mixed => $this->service->requireNoteAccessManage(self::NOTE, self::STRANGER));
+        $this->expectExceptionApi(403, fn (): mixed => $this->service->requireNoteVisibilityManage(self::NOTE, self::STRANGER));
     }
 
-    public function testNoteEditorCannotManageNoteAccess(): void
-    {
-        $this->notes->grant(self::NOTE, self::STRANGER, 'editor');
-
-        $this->expectExceptionApi(403, fn (): mixed => $this->service->requireNoteAccessManage(self::NOTE, self::STRANGER));
-    }
-
-    public function testStrangerNoteAccessManageIs404(): void
+    public function testStrangerNoteVisibilityManageIs404(): void
     {
         // Не видит заметку → 404, а не 403 (политика R11).
-        $this->expectExceptionApi(404, fn (): mixed => $this->service->requireNoteAccessManage(self::NOTE, self::STRANGER));
+        $this->expectExceptionApi(404, fn (): mixed => $this->service->requireNoteVisibilityManage(self::NOTE, self::STRANGER));
     }
 
     // --- describeNoteRole: свёртка в одну роль для NoteDetail.myRole ---
 
     public function testDescribeNoteRolePrefersCanvasRole(): void
     {
-        $this->assertSame('owner', $this->service->describeNoteRole($this->roleCtx('owner', false, true, false, null)));
-        $this->assertSame('editor', $this->service->describeNoteRole($this->roleCtx('editor', true, true, false, null)));
+        $this->assertSame('owner', $this->service->describeNoteRole($this->roleCtx('owner', false, true, false)));
+        $this->assertSame('editor', $this->service->describeNoteRole($this->roleCtx('editor', true, true, false)));
     }
 
     public function testDescribeNoteRoleFallsBackToAuthor(): void
     {
-        $this->assertSame('author', $this->service->describeNoteRole($this->roleCtx('viewer', true, true, true, null)));
-        $this->assertSame('author', $this->service->describeNoteRole($this->roleCtx('none', true, true, true, null)));
+        $this->assertSame('author', $this->service->describeNoteRole($this->roleCtx('viewer', true, true, true)));
     }
 
-    public function testDescribeNoteRoleFallsBackToNoteInvite(): void
+    public function testDescribeNoteRoleFallsBackToViewer(): void
     {
-        $this->assertSame('editor', $this->service->describeNoteRole($this->roleCtx('none', true, true, false, 'editor')));
-        $this->assertSame('viewer', $this->service->describeNoteRole($this->roleCtx('none', false, true, false, 'viewer')));
-    }
-
-    public function testDescribeNoteRoleFallsBackToViewerOrNone(): void
-    {
-        $this->assertSame('viewer', $this->service->describeNoteRole($this->roleCtx('viewer', false, true, false, null)));
-        $this->assertSame('none', $this->service->describeNoteRole($this->roleCtx('none', false, false, false, null)));
+        $this->assertSame('viewer', $this->service->describeNoteRole($this->roleCtx('viewer', false, true, false)));
     }
 
     // --- assertVerified ---
@@ -462,21 +411,19 @@ final class AccessServiceTest extends TestCase
     }
 
     /**
-     * @return array{role: string, effectiveEdit: bool, effectiveView: bool, isAuthor: bool, noteRole: string|null}
+     * @return array{role: string, effectiveEdit: bool, effectiveView: bool, isAuthor: bool}
      */
     private function roleCtx(
         string $role,
         bool $effectiveEdit,
         bool $effectiveView,
         bool $isAuthor,
-        ?string $noteRole,
     ): array {
         return [
             'role' => $role,
             'effectiveEdit' => $effectiveEdit,
             'effectiveView' => $effectiveView,
             'isAuthor' => $isAuthor,
-            'noteRole' => $noteRole,
         ];
     }
 

@@ -13,9 +13,6 @@ final class FakeNoteRepository implements NoteRepositoryInterface
     /** @var array<string, array<string,mixed>> */
     private array $notes = [];
 
-    /** @var array<string, string> "noteId:user_id" => role */
-    private array $access = [];
-
     /** @var array<string, list<string>> noteId => tagIds */
     private array $noteTags = [];
 
@@ -25,11 +22,6 @@ final class FakeNoteRepository implements NoteRepositoryInterface
     public function add(array $note): void
     {
         $this->notes[(string) $note['id']] = $note;
-    }
-
-    public function grant(string $noteId, string $userId, string $role): void
-    {
-        $this->access[$noteId . ':' . $userId] = $role;
     }
 
     public function findById(string $id): ?array
@@ -93,25 +85,6 @@ final class FakeNoteRepository implements NoteRepositoryInterface
         unset($this->notes[$id], $this->noteTags[$id]);
     }
 
-    public function findNoteAccess(string $noteId, string $userId): ?string
-    {
-        return $this->access[$noteId . ':' . $userId] ?? null;
-    }
-
-    public function hasNoteAccessOnCanvas(string $canvasId, string $userId): bool
-    {
-        foreach ($this->notes as $note) {
-            if ($note['canvas_id'] === $canvasId
-                && ($note['deleted_at'] ?? null) === null
-                && $this->findNoteAccess((string) $note['id'], $userId) !== null
-            ) {
-                return true;
-            }
-        }
-
-        return false;
-    }
-
     public function findGraphNotes(string $canvasId, ?string $userId): array
     {
         $rows = [];
@@ -167,10 +140,9 @@ final class FakeNoteRepository implements NoteRepositoryInterface
     }
 
     /**
-     * docs/data-model.md §notes: private — только автор, владелец канваса
-     * (владелец в фейке не моделируется — канваса здесь нет) и обладатели
-     * note_access; аноним — только public. Строки без ключа visibility
-     * (существующие юнит-фикстуры) считаются public.
+     * docs/data-model.md §notes: private — только автор (владелец в фейке
+     * не моделируется — канваса здесь нет); аноним — только public.
+     * Строки без ключа visibility (существующие юнит-фикстуры) считаются public.
      */
     private function canSee(array $note, ?string $userId): bool
     {
@@ -181,8 +153,7 @@ final class FakeNoteRepository implements NoteRepositoryInterface
             return false;
         }
 
-        return ($note['author_id'] ?? null) === $userId
-            || $this->findNoteAccess((string) $note['id'], $userId) !== null;
+        return ($note['author_id'] ?? null) === $userId;
     }
 
     public function findVisibleIdsInCanvas(string $canvasId, array $ids): array

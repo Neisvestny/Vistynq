@@ -126,7 +126,7 @@ components:
         - type: object
           properties:
             bodyMd: { type: string, description: "markdown-исходник с [[wikilinks]]" }
-            myRole: { type: string, enum: [owner, editor, viewer], description: "owner — автор заметки или владелец канваса" }
+            myRole: { type: string, enum: [owner, editor, viewer, author], description: "Роль по доступу к канвасу; author — автор заметки" }
             attachments:
               type: array
               items: { $ref: '#/components/schemas/Attachment' }
@@ -172,7 +172,7 @@ components:
           properties:
             level: { type: string, enum: [private, public] }
             publicSlug: { type: [string, "null"], description: "Виден только владельцу" }
-            myRole: { type: string, enum: [owner, editor, viewer, none], description: "none — доступ только к отдельным заметкам" }
+            myRole: { type: string, enum: [owner, editor, viewer], description: "Роль пользователя на канвас" }
         createdAt: { type: string, format: date-time }
         updatedAt: { type: string, format: date-time }
         noteCount:
@@ -225,9 +225,7 @@ components:
       type: object
       properties:
         id: { type: string, format: uuid }
-        resourceType: { type: string, enum: [canvas, note] }
         canvasId: { type: string, format: uuid }
-        noteId: { type: [string, "null"], format: uuid }
         title: { type: string }
         role: { type: string, enum: [viewer, editor] }
         invitedByName: { type: [string, "null"] }
@@ -235,9 +233,7 @@ components:
     AcceptInvitationResult:
       type: object
       properties:
-        resourceType: { type: string, enum: [canvas, note] }
         canvasId: { type: string, format: uuid }
-        noteId: { type: [string, "null"], format: uuid }
     RoleRequest:
       type: object
       required: [role]
@@ -438,7 +434,7 @@ paths:
       summary: Список канвасов пользователя
       operationId: getCanvases
       tags: [canvases]
-      description: "Свои канвасы и те, к которым (или к заметкам которых) выдан доступ."
+      description: "Свои канвасы и те, к которым выдан доступ."
       parameters: [{ $ref: '#/components/parameters/Page' }, { $ref: '#/components/parameters/PerPage' }]
       responses:
         '200':
@@ -877,25 +873,13 @@ paths:
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
-  /notes/{id}/access:
-    parameters: [{ $ref: '#/components/parameters/NoteId' }]
-    get:
-      summary: Участники и ожидающие инвайты заметки
-      operationId: getNotes_id_access
-      tags: [access]
-      description: "Owner/author (и владелец канваса)."
-      responses:
-        '200': { description: Успешный ответ, content: { application/json: { schema: { type: array, items: { $ref: '#/components/schemas/AccessEntry' } } } } }
-        '401': { $ref: '#/components/responses/Unauthorized' }
-        '403': { $ref: '#/components/responses/Forbidden' }
-        '404': { $ref: '#/components/responses/NotFound' }
   /notes/{id}/visibility:
     parameters: [{ $ref: '#/components/parameters/NoteId' }]
     put:
       summary: Видимость заметки
       operationId: putNotes_id_visibility
       tags: [access]
-      description: "Owner/author (и владелец канваса). public — видна всем, у кого есть доступ к канвасу; private — только автор, владелец канваса и выданные на заметку."
+      description: "Владелец канваса или автор заметки. public — видна всем, у кого есть доступ к канвасу; private — только автор и владелец канваса."
       requestBody:
         required: true
         content: { application/json: { schema: { type: object, required: [visibility], properties: { visibility: { type: string, enum: [public, private] } } } } }
@@ -905,58 +889,6 @@ paths:
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
         '422': { $ref: '#/components/responses/ValidationError' }
-  /notes/{id}/access/invite:
-    parameters: [{ $ref: '#/components/parameters/NoteId' }]
-    post:
-      summary: Пригласить к заметке по email
-      operationId: postNotes_id_access_invite
-      tags: [access]
-      description: "Owner/author (и владелец канваса). Только для зарегистрированного email: pending-инвайт, доступ после принятия. Неизвестный адрес — 422."
-      requestBody:
-        required: true
-        content: { application/json: { schema: { $ref: '#/components/schemas/InviteRequest' } } }
-      responses:
-        '201': { description: Создано, content: { application/json: { schema: { $ref: '#/components/schemas/InviteResult' } } } }
-        '401': { $ref: '#/components/responses/Unauthorized' }
-        '403': { $ref: '#/components/responses/Forbidden' }
-        '404': { $ref: '#/components/responses/NotFound' }
-        '409': { $ref: '#/components/responses/Conflict' }
-        '422': { $ref: '#/components/responses/ValidationError' }
-  /notes/{id}/access/{userId}:
-    parameters: [{ $ref: '#/components/parameters/NoteId' }, { $ref: '#/components/parameters/UserId' }]
-    patch:
-      summary: Изменить роль участника заметки
-      operationId: patchNotes_id_access_userId
-      tags: [access]
-      requestBody:
-        required: true
-        content: { application/json: { schema: { $ref: '#/components/schemas/RoleRequest' } } }
-      responses:
-        '204': { description: Роль обновлена }
-        '401': { $ref: '#/components/responses/Unauthorized' }
-        '403': { $ref: '#/components/responses/Forbidden' }
-        '404': { $ref: '#/components/responses/NotFound' }
-        '422': { $ref: '#/components/responses/ValidationError' }
-    delete:
-      summary: Отозвать доступ к заметке
-      operationId: deleteNotes_id_access_userId
-      tags: [access]
-      responses:
-        '204': { description: Доступ отозван }
-        '401': { $ref: '#/components/responses/Unauthorized' }
-        '403': { $ref: '#/components/responses/Forbidden' }
-        '404': { $ref: '#/components/responses/NotFound' }
-  /notes/{id}/invitations/{invitationId}:
-    parameters: [{ $ref: '#/components/parameters/NoteId' }, { $ref: '#/components/parameters/InvitationId' }]
-    delete:
-      summary: Отозвать ожидающий инвайт на заметку
-      operationId: deleteNotes_id_invitations_invitationId
-      tags: [access]
-      responses:
-        '204': { description: Инвайт отозван }
-        '401': { $ref: '#/components/responses/Unauthorized' }
-        '403': { $ref: '#/components/responses/Forbidden' }
-        '404': { $ref: '#/components/responses/NotFound' }
 
   /invitations:
     get:
@@ -973,7 +905,7 @@ paths:
       summary: Принять приглашение
       operationId: postInvitations_id_accept
       tags: [access]
-      description: Выдаёт доступ к канвасу или заметке и переводит инвайт в accepted.
+      description: Выдаёт доступ к канвасу и переводит инвайт в accepted.
       responses:
         '200': { description: Доступ выдан, content: { application/json: { schema: { $ref: '#/components/schemas/AcceptInvitationResult' } } } }
         '401': { $ref: '#/components/responses/Unauthorized' }

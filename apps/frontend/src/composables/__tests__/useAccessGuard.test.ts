@@ -45,20 +45,19 @@ describe('useAccessGuard', () => {
   it('returns safe defaults without canvas/user', () => {
     const g = useAccessGuard()
     expect(g.userId.value).toBeNull()
-    expect(g.canvasRole.value).toBe('none')
+    expect(g.canvasRole.value).toBeNull()
     expect(g.hasCanvasAccess.value).toBe(false)
     expect(g.canReadCanvas.value).toBe(false)
     expect(g.canEditCanvas.value).toBe(false)
     expect(g.canManageCanvasAccess.value).toBe(false)
     expect(g.canReadOnly.value).toBe(false)
     expect(g.canEditNote(null)).toBe(false)
-    expect(g.canManageNoteAccess(null)).toBe(false)
+    expect(g.canManageNoteVisibility(null)).toBe(false)
     expect(g.canMoveResizeNode(null)).toBe(false)
     expect(g.canEditCurrentNote.value).toBe(false)
   })
 
   it.each([
-    ['none', { has: false, read: false, edit: false, manage: false, readOnly: false }],
     ['viewer', { has: true, read: true, edit: false, manage: false, readOnly: true }],
     ['editor', { has: true, read: true, edit: true, manage: false, readOnly: false }],
     ['owner', { has: true, read: true, edit: true, manage: true, readOnly: false }],
@@ -89,8 +88,8 @@ describe('useAccessGuard', () => {
       const g = useAccessGuard()
       expect(g.canEditNote({ myRole: 'owner' })).toBe(true)
       expect(g.canEditNote({ myRole: 'editor' })).toBe(true)
+      expect(g.canEditNote({ myRole: 'author' })).toBe(true)
       expect(g.canEditNote({ myRole: 'viewer' })).toBe(false)
-      expect(g.canEditNote({ myRole: 'none' })).toBe(false)
     })
 
     it('falls back to author and canvas role when myRole absent', () => {
@@ -117,34 +116,34 @@ describe('useAccessGuard', () => {
     })
   })
 
-  describe('canManageNoteAccess', () => {
+  describe('canManageNoteVisibility', () => {
     it('allows owner-note, author, canvas owner and owner-by-id', () => {
       setUser('u-2')
       setCanvas('viewer', 'owner-1')
       const g = useAccessGuard()
-      expect(g.canManageNoteAccess({ myRole: 'owner' })).toBe(true)
-      expect(g.canManageNoteAccess({ authorId: 'u-2' })).toBe(true)
-      expect(g.canManageNoteAccess({ authorId: 'other' })).toBe(false)
+      expect(g.canManageNoteVisibility({ myRole: 'owner' })).toBe(true)
+      expect(g.canManageNoteVisibility({ authorId: 'u-2' })).toBe(true)
+      expect(g.canManageNoteVisibility({ authorId: 'other' })).toBe(false)
 
       setCanvas('owner', 'owner-1')
-      expect(useAccessGuard().canManageNoteAccess({ authorId: 'other' })).toBe(true)
+      expect(useAccessGuard().canManageNoteVisibility({ authorId: 'other' })).toBe(true)
 
       setUser('owner-1')
       setCanvas('editor', 'owner-1')
-      expect(useAccessGuard().canManageNoteAccess({ authorId: 'other' })).toBe(true)
+      expect(useAccessGuard().canManageNoteVisibility({ authorId: 'other' })).toBe(true)
     })
 
     it('denies editor canvas without ownership/author', () => {
       setUser('u-2')
       setCanvas('editor', 'owner-1')
       const g = useAccessGuard()
-      expect(g.canManageNoteAccess({ authorId: 'other', myRole: 'editor' })).toBe(false)
+      expect(g.canManageNoteVisibility({ authorId: 'other', myRole: 'editor' })).toBe(false)
     })
 
     it('returns false for missing target', () => {
       const g = useAccessGuard()
-      expect(g.canManageNoteAccess(null)).toBe(false)
-      expect(g.canManageNoteAccess(undefined)).toBe(false)
+      expect(g.canManageNoteVisibility(null)).toBe(false)
+      expect(g.canManageNoteVisibility(undefined)).toBe(false)
     })
   })
 

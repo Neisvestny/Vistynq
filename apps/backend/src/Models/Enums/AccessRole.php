@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace Vistynq\Models\Enums;
 
 /**
- * Role of a user on a canvas or a note (canvas_access / note_access).
+ * Role of a user on a canvas (canvas_access / owner).
  */
 enum AccessRole: string
 {

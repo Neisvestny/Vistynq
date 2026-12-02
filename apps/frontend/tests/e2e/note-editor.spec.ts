@@ -3,8 +3,8 @@ import type { APIRequestContext, BrowserContext, Locator, Page } from '@playwrig
 
 /**
  * R28 — панель редактора заметки: открытие двойным кликом по ноде,
- * манифест + markdown-тело, сохранение на API,Side-переключатель,
- * заглушка «Доступ» (R32) и guard на закрытие с несохранённым черновиком.
+ * манифест + markdown-тело, сохранение на API, Side-переключатель
+ * и guard на закрытие с несохранённым черновиком.
  *
  * Сессия браузера — API-логин через context.request (общий cookie-jar с
  * страницей), данные создаются через API, чтобы тест не зависел от UI-шагов
@@ -244,21 +244,6 @@ test.describe('note editor (R28)', () => {
     await expectEditorLayout(page, 'left')
   })
 
-  test('кнопка «Доступ» открывает диалог управления доступом', async ({
-    page,
-    context,
-    request,
-  }) => {
-    await loginViaApi(context)
-    const ids = await ensureNote(request)
-
-    await page.goto(`/canvas/${ids.canvasId}`)
-    const sheet = await openEditor(page)
-
-    await sheet.getByRole('button', { name: 'Доступ…' }).click()
-    await expect(page.getByRole('dialog', { name: 'Доступ к заметке' })).toBeVisible()
-  })
-
   test('закрытие с несохранёнными изменениями спрашивает подтверждение', async ({
     page,
     context,
@@ -275,7 +260,11 @@ test.describe('note editor (R28)', () => {
 
     // По умолчанию Playwright закрывает диалоги — явно подтверждаем закрытие.
     page.once('dialog', (dialog) => void dialog.accept())
-    await sheet.getByRole('button', { name: 'Закрыть', exact: true }).click()
+    // «Закрыть» есть и в футере, и у крестика шторки — кликаем по футерному.
+    await sheet
+      .locator('.note-editor__footer')
+      .getByRole('button', { name: 'Закрыть', exact: true })
+      .click()
     await expect(page.locator('.ui-sheet__content')).toBeHidden()
   })
 })
