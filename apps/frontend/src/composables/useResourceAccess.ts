@@ -36,11 +36,6 @@ export function useResourceAccess(adapter: () => ResourceAccessAdapter) {
     inviteErrors.value = {}
     try {
       const result = await adapter().invite(payload)
-      notify({
-        title: tGlobal('access.inviteSent'),
-        description: tGlobal('access.inviteSentDescription'),
-        status: 'success',
-      })
       await load()
       return result
     } catch (error) {
@@ -71,7 +66,6 @@ export function useResourceAccess(adapter: () => ResourceAccessAdapter) {
     if (!entry.userId || entry.pending || entry.role === role) return false
     try {
       await adapter().updateRole(entry.userId, { role })
-      notify({ title: tGlobal('access.roleUpdated'), status: 'success' })
       await load()
       return true
     } catch (error) {
@@ -89,7 +83,6 @@ export function useResourceAccess(adapter: () => ResourceAccessAdapter) {
       if (entry.pending) {
         if (!entry.invitationId) return false
         await adapter().revokeInvitation(entry.invitationId)
-        notify({ title: tGlobal('access.inviteRevoked'), status: 'success' })
       } else {
         if (!entry.userId) return false
         await adapter().revokeAccess(entry.userId)

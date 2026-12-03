@@ -439,12 +439,8 @@
     "roleEditor": "Editor",
     "roleViewer": "Viewer",
     "grantError": "Failed to grant access",
-    "roleUpdated": "Role updated",
-    "inviteRevoked": "Invitation revoked",
     "accessRevoked": "Access revoked",
     "revokeError": "Failed to revoke access",
-    "inviteSent": "Invitation sent",
-    "inviteSentDescription": "The user will see the invitation on the dashboard and can accept it",
     "loadError": "Failed to load access entries",
     "roleUpdateError": "Failed to update role",
     "canvasTitle": "Canvas access",
@@ -473,7 +469,11 @@
     "revoke": "Revoke",
     "emailLabel": "Email",
     "revokeConfirm": "Revoke access for {email}?",
-    "revokeInviteConfirm": "Revoke the invitation for {email}?"
+    "revokeInviteConfirm": "Revoke the invitation for {email}?",
+    "inviteSent": "Invitation sent",
+    "emailInvalid": "Enter a valid email",
+    "inviteAlreadySent": "An invitation to this email has already been sent",
+    "alreadyHasAccess": "This user already has access"
   },
   "shared": {
     "canvasTitle": "Public canvas",

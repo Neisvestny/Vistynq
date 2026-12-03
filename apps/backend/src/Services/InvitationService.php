@@ -51,10 +51,10 @@ final class InvitationService
 
         $target = $this->requireAccount($email);
         if ($target->id === (string) $canvas['owner_id']) {
-            throw ApiException::validation(['email' => ['владелец уже имеет полный доступ']]);
+            throw ApiException::validation(['email' => ['Владелец уже имеет полный доступ']]);
         }
         if ($this->canvases->findCanvasAccess($canvasId, $target->id) !== null) {
-            throw ApiException::conflict('Доступ уже выдан', ['email' => ['доступ уже существует']]);
+            throw ApiException::conflict('Доступ уже выдан', ['email' => ['Доступ уже существует']]);
         }
 
         $this->invitations->upsertPendingForCanvas($canvasId, $email, $role, $inviterId);
@@ -137,7 +137,7 @@ final class InvitationService
     {
         $target = $this->users->findByEmail($email);
         if ($target === null) {
-            throw ApiException::validation(['email' => ['пользователь с таким email не найден']]);
+            throw ApiException::validation(['email' => ['Пользователь с таким email не найден']]);
         }
 
         return $target;
@@ -147,7 +147,7 @@ final class InvitationService
     {
         $inviter = $this->users->findById($inviterId);
         if ($inviter !== null && strcasecmp($inviter->email, $email) === 0) {
-            throw ApiException::validation(['email' => ['нельзя пригласить самого себя']]);
+            throw ApiException::validation(['email' => ['Нельзя пригласить самого себя']]);
         }
     }
 
@@ -182,7 +182,7 @@ final class InvitationService
     private static function assertRole(string $role): void
     {
         if (!in_array($role, self::ROLES, true)) {
-            throw ApiException::validation(['role' => ['допустимо viewer или editor']]);
+            throw ApiException::validation(['role' => ['Допустимо viewer или editor']]);
         }
     }
 }

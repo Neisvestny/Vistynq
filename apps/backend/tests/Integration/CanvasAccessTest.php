@@ -102,7 +102,7 @@ final class CanvasAccessTest extends IntegrationTestCase
 
         $error = $this->assertApiStatus(422, fn (): Response => $this->invite($email, 'viewer'));
         $this->assertSame(
-            ['email' => ['пользователь с таким email не найден']],
+            ['email' => ['Пользователь с таким email не найден']],
             $error->errorDetails(),
         );
         $this->assertFalse($this->hasEntry($this->listAccess(), $email), 'инвайт для неизвестного адреса не создаётся');

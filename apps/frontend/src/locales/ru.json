@@ -439,12 +439,8 @@
     "roleEditor": "Редактор",
     "roleViewer": "Просмотр",
     "grantError": "Не удалось выдать доступ",
-    "roleUpdated": "Роль обновлена",
-    "inviteRevoked": "Приглашение отозвано",
     "accessRevoked": "Доступ отозван",
     "revokeError": "Не удалось отозвать доступ",
-    "inviteSent": "Приглашение отправлено",
-    "inviteSentDescription": "Пользователь увидит приглашение в дашборде и сможет принять его",
     "loadError": "Не удалось загрузить доступы",
     "roleUpdateError": "Не удалось изменить роль",
     "canvasTitle": "Доступ к канвасу",
@@ -473,7 +469,11 @@
     "revoke": "Отозвать",
     "emailLabel": "Email",
     "revokeConfirm": "Отозвать доступ у {email}?",
-    "revokeInviteConfirm": "Отозвать приглашение для {email}?"
+    "revokeInviteConfirm": "Отозвать приглашение для {email}?",
+    "inviteSent": "Приглашение отправлено",
+    "emailInvalid": "Введите корректный email",
+    "inviteAlreadySent": "Приглашение на этот email уже отправлено",
+    "alreadyHasAccess": "Пользователь уже имеет доступ"
   },
   "shared": {
     "canvasTitle": "Публичный канвас",

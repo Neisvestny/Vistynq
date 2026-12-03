@@ -1,9 +1,12 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
+import { Trash2 } from 'lucide-vue-next'
 import UiBadge from '@/components/ui/UiBadge.vue'
 import UiButton from '@/components/ui/UiButton.vue'
+import UiDropdownMenu, { type MenuItem } from '@/components/ui/UiDropdownMenu.vue'
 import UiInput from '@/components/ui/UiInput.vue'
+import { isValidEmail } from '@/api/errors'
 import type { AccessEntry, InviteRequest } from '@/api/types'
 
 const props = withDefaults(
@@ -32,19 +35,43 @@ const emit = defineEmits<{
 const { t } = useI18n()
 const email = ref('')
 const role = ref<'viewer' | 'editor'>('viewer')
-const confirmingRevoke = ref<string | null>(null)
+/* Клиентские ошибки поля email (формат, дубликат). Серверные приходят
+   пропом inviteErrors — показываем то, что есть, локальная важнее. */
+const localEmailError = ref<string | null>(null)
+/* Зелёный лейбл «Приглашение отправлено» под кнопкой после успеха. */
+const inviteSent = ref(false)
+
+/* Правка в поле снимает клиентскую ошибку: не висит после исправления.
+   Лейбл успеха гаснет при начале нового ввода, но не при очистке формы
+   после самой отправки (там email ставится в '' — значение пустое). */
+watch(email, (value) => {
+  localEmailError.value = null
+  if (value.trim()) inviteSent.value = false
+})
 
 function revokeKey(entry: AccessEntry): string {
   return entry.invitationId ?? entry.userId ?? entry.email
 }
 
-function requestRevoke(entry: AccessEntry): void {
-  confirmingRevoke.value = revokeKey(entry)
+/* Меню-мусорка карточки: вопрос подтверждения в шапке (label) +
+   «Отозвать» (danger) и «Отмена». Меню рендерится в портале —
+   верстка карточки от него не зависит. */
+function revokeMenuItems(entry: AccessEntry): MenuItem[] {
+  return [
+    {
+      label: t('access.revoke'),
+      danger: true,
+      onSelect: () => emit('revoke', entry),
+    },
+    { label: t('common.cancel') },
+  ]
 }
 
-function confirmRevoke(entry: AccessEntry): void {
-  emit('revoke', entry)
-  confirmingRevoke.value = null
+/* Вопрос подтверждения в шапке меню. */
+function revokeMenuLabel(entry: AccessEntry): string {
+  return entry.pending
+    ? t('access.revokeInviteConfirm', { email: entry.email })
+    : t('access.revokeConfirm', { email: entry.email })
 }
 
 const sortedEntries = computed(() => {
@@ -54,15 +81,40 @@ const sortedEntries = computed(() => {
   })
 })
 
+/* Ошибка под полем email: локальная (валидация до запроса) имеет
+   приоритет над серверной из inviteErrors. */
+const emailError = computed(() => localEmailError.value ?? props.inviteErrors.email ?? null)
+
 function onInvite(): void {
   const value = email.value.trim()
   if (!value) return
+
+  /* Пузырь браузера отключён (novalidate) — валидируем сами, тем же
+     regex, что в auth-формах, и показываем сообщение под инпутом. */
+  if (!isValidEmail(value)) {
+    localEmailError.value = t('access.emailInvalid')
+    return
+  }
+
+  /* Дубликаты проверяем по уже загруженному списку: pending-инвайт или
+     выданный доступ — ошибка без ухода запроса (бэкенд при этом не
+     меняется, upsert роли для повторного инвайта остаётся). */
+  const normalized = value.toLowerCase()
+  const duplicate = props.entries.find((entry) => entry.email.trim().toLowerCase() === normalized)
+  if (duplicate) {
+    localEmailError.value = duplicate.pending
+      ? t('access.inviteAlreadySent')
+      : t('access.alreadyHasAccess')
+    return
+  }
+
   emit('invite', { email: value, role: role.value })
 }
 
 function onInviteSuccess(): void {
   email.value = ''
   role.value = 'viewer'
+  inviteSent.value = true
 }
 
 defineExpose({ onInviteSuccess })
@@ -73,7 +125,7 @@ defineExpose({ onInviteSuccess })
     <div class="access-panel__section">
       <h3 class="access-panel__title">{{ t('access.usersTitle') }}</h3>
 
-      <form class="access-panel__invite" @submit.prevent="onInvite">
+      <form class="access-panel__invite" novalidate @submit.prevent="onInvite">
         <div class="access-panel__invite-row">
           <div class="access-panel__invite-email">
             <UiInput
@@ -86,21 +138,26 @@ defineExpose({ onInviteSuccess })
             >
               {{ t('common.email') }}
             </UiInput>
-            <p v-if="inviteErrors.email" class="access-panel__error">{{ inviteErrors.email }}</p>
+            <p v-if="emailError" class="access-panel__error" role="alert">{{ emailError }}</p>
           </div>
 
           <label class="access-panel__role">
             <span class="access-panel__label">{{ t('access.roleLabel') }}</span>
             <select v-model="role" class="access-panel__select" :disabled="inviting">
-              <option value="viewer">{{ t('common.viewer') }}</option>
-              <option value="editor">{{ t('common.editor') }}</option>
+              <option value="viewer">{{ t('access.roleViewer') }}</option>
+              <option value="editor">{{ t('access.roleEditor') }}</option>
             </select>
             <p v-if="inviteErrors.role" class="access-panel__error">{{ inviteErrors.role }}</p>
           </label>
 
-          <UiButton type="submit" size="sm" :disabled="inviting || !email.trim()">
-            {{ inviting ? t('access.inviting') : t('access.grant') }}
-          </UiButton>
+          <div class="access-panel__invite-submit">
+            <UiButton type="submit" size="sm" :disabled="inviting || !email.trim()">
+              {{ inviting ? t('access.inviting') : t('access.grant') }}
+            </UiButton>
+            <p v-if="inviteSent" class="access-panel__success" role="status">
+              {{ t('access.inviteSent') }}
+            </p>
+          </div>
         </div>
       </form>
     </div>
@@ -121,17 +178,13 @@ defineExpose({ onInviteSuccess })
 
       <ul v-else class="access-panel__list">
         <li v-for="entry in sortedEntries" :key="revokeKey(entry)" class="access-panel__item">
-          <div class="access-panel__item-main">
-            <div class="access-panel__item-email">{{ entry.email }}</div>
-            <div class="access-panel__item-meta">
-              <UiBadge v-if="entry.pending" tone="neutral">{{
-                t('access.pendingAcceptance')
-              }}</UiBadge>
-              <span v-else class="access-panel__muted">{{ entry.role }}</span>
-            </div>
-          </div>
+          <div class="access-panel__item-email">{{ entry.email }}</div>
 
           <div class="access-panel__item-actions">
+            <UiBadge v-if="entry.pending" tone="neutral">{{
+              t('access.pendingAcceptance')
+            }}</UiBadge>
+
             <label v-if="!entry.pending && entry.userId" class="access-panel__inline-role">
               <span class="sr-only">{{ t('access.roleFor', { email: entry.email }) }}</span>
               <select
@@ -145,38 +198,28 @@ defineExpose({ onInviteSuccess })
                   )
                 "
               >
-                <option value="viewer">viewer</option>
-                <option value="editor">editor</option>
+                <option value="viewer">{{ t('access.roleViewer') }}</option>
+                <option value="editor">{{ t('access.roleEditor') }}</option>
               </select>
             </label>
 
-            <div class="access-panel__revoke">
-              <template v-if="confirmingRevoke === revokeKey(entry)">
-                <p class="access-panel__confirm" role="alert">
-                  {{ entry.pending ? t('access.revokeInviteConfirm') : t('access.revokeConfirm') }}
-                </p>
-                <UiButton variant="danger" size="sm" type="button" @click="confirmRevoke(entry)">
-                  {{ t('access.revoke') }}
-                </UiButton>
-                <UiButton variant="ghost" size="sm" type="button" @click="confirmingRevoke = null">
-                  {{ t('common.cancel') }}
+            <UiDropdownMenu :items="revokeMenuItems(entry)" :label="revokeMenuLabel(entry)">
+              <template #trigger>
+                <UiButton
+                  variant="ghost"
+                  size="sm"
+                  icon
+                  type="button"
+                  :aria-label="
+                    entry.pending
+                      ? t('access.revokeInvite', { email: entry.email })
+                      : t('access.revokeAccess', { email: entry.email })
+                  "
+                >
+                  <Trash2 :size="16" aria-hidden="true" />
                 </UiButton>
               </template>
-              <UiButton
-                v-else
-                variant="ghost"
-                size="sm"
-                type="button"
-                :aria-label="
-                  entry.pending
-                    ? t('access.revokeInvite', { email: entry.email })
-                    : t('access.revokeAccess', { email: entry.email })
-                "
-                @click="requestRevoke(entry)"
-              >
-                {{ t('access.revoke') }}
-              </UiButton>
-            </div>
+            </UiDropdownMenu>
           </div>
         </li>
       </ul>
@@ -201,7 +244,7 @@ defineExpose({ onInviteSuccess })
 }
 .access-panel__invite-row {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 140px auto;
+  grid-template-columns: 1fr;
   gap: 0.75rem;
   align-items: end;
 }
@@ -209,6 +252,16 @@ defineExpose({ onInviteSuccess })
 .access-panel__role {
   display: grid;
   gap: 0.25rem;
+}
+.access-panel__invite-submit {
+  display: grid;
+  gap: 0.25rem;
+  justify-items: start;
+}
+.access-panel__success {
+  margin: 0;
+  color: var(--color-success);
+  font-size: 0.8rem;
 }
 .access-panel__label {
   font-size: 0.85rem;
@@ -251,20 +304,23 @@ defineExpose({ onInviteSuccess })
   padding: 0;
   display: grid;
   gap: 0.5rem;
+  /* Большой список участников прокручивается внутри диалога, чтобы
+     форма выдачи оставалась на виду. */
+  max-height: 320px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
 }
 .access-panel__item {
   display: flex;
-  align-items: center;
+  /* Карточка участника: два ряда фиксированной высоты — строка email
+     и ряд контролов (селект/бейдж + мусорка). */
+  flex-direction: column;
   justify-content: space-between;
   gap: 0.75rem;
+  height: 96px;
   padding: 0.75rem;
   border: 1px solid var(--color-border);
   border-radius: 8px;
-}
-.access-panel__item-main {
-  min-width: 0;
-  display: grid;
-  gap: 0.2rem;
 }
 .access-panel__item-email {
   overflow: hidden;
@@ -272,42 +328,13 @@ defineExpose({ onInviteSuccess })
   white-space: nowrap;
   font-size: 0.9rem;
 }
-.access-panel__item-meta {
-  display: flex;
-  gap: 0.5rem;
-  align-items: center;
-}
 .access-panel__item-actions {
   display: flex;
   gap: 0.5rem;
   align-items: center;
+  justify-content: space-between;
 }
 .access-panel__inline-role {
   width: 110px;
-}
-.access-panel__revoke {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: var(--space-2);
-}
-.access-panel__confirm {
-  flex-basis: 100%;
-  margin: 0;
-  color: var(--color-danger);
-  font-size: var(--font-size-sm);
-  line-height: var(--line-height-base);
-}
-@media (max-width: 720px) {
-  .access-panel__invite-row {
-    grid-template-columns: 1fr;
-  }
-  .access-panel__item {
-    flex-direction: column;
-    align-items: stretch;
-  }
-  .access-panel__item-actions {
-    justify-content: space-between;
-  }
 }
 </style>

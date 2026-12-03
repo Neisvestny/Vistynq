@@ -2,6 +2,7 @@
 import {
   DropdownMenuContent,
   DropdownMenuItem,
+  DropdownMenuLabel,
   DropdownMenuPortal,
   DropdownMenuRoot,
   DropdownMenuTrigger,
@@ -15,8 +16,10 @@ export interface MenuItem {
   danger?: boolean
 }
 
-defineProps<{
+const props = defineProps<{
   items: MenuItem[]
+  /** Невыделенный заголовок сверху меню (вопрос подтверждения и т.п.). */
+  label?: string
 }>()
 </script>
 
@@ -28,6 +31,9 @@ defineProps<{
 
     <DropdownMenuPortal>
       <DropdownMenuContent class="ui-menu__content">
+        <DropdownMenuLabel v-if="props.label" class="ui-menu__label">
+          {{ props.label }}
+        </DropdownMenuLabel>
         <DropdownMenuItem
           v-for="item in items"
           :key="item.label"
