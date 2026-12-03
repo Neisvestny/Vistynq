@@ -757,11 +757,12 @@
 .canvas-view__subheader .canvas-view__canvas-name {
   display: flex;
   align-items: center;
-  flex: 1 1 auto;
+  /* Плашка обтекает текст (hug), а не растягивается на остаток строки;
+     потолок 300px — дальше заголовок режется многоточием. */
+  flex: 0 1 auto;
   min-width: 0;
   max-width: 300px;
   gap: var(--space-3);
-  min-width: 0;
   height: var(--control-height-sm);
   padding-inline: var(--space-3);
   padding-block: var(--space-4);
@@ -810,7 +811,8 @@
   font-weight: 500;
   line-height: var(--line-height-base);
   min-width: 0;
-  /* Название ужимается до потолка плашки (300px), сама плашка не сжимается. */
+  /* Заголовок шире плашки не бывает: режется по её потолку (300px) и по
+     ширине самой плашки, если она ужалась до текста. */
   max-width: 100%;
   overflow: hidden;
   text-overflow: ellipsis;
