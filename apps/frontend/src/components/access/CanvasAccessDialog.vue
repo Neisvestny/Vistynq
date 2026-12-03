@@ -71,11 +71,6 @@ async function setLevel(next: AccessLevel): Promise<void> {
     level.value = result.level
     publicSlug.value = result.publicSlug
     emit('access-level-changed', result)
-    notify({
-      title:
-        result.level === 'public' ? t('access.publicLinkEnabled') : t('access.publicLinkDisabled'),
-      status: 'success',
-    })
   } catch (error) {
     notify({
       title: t('access.canvasAccessFailed'),
