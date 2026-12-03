@@ -42,6 +42,12 @@ export const router = createRouter({
           component: () => import('@/views/auth/VerifyEmailPage.vue'),
         },
         {
+          path: 'resend-verification',
+          name: 'resend-verification',
+          component: () => import('@/views/auth/ResendVerificationPage.vue'),
+          meta: { requiresGuest: true },
+        },
+        {
           path: 'forgot-password',
           name: 'forgot-password',
           component: () => import('@/views/auth/ForgotPasswordPage.vue'),
@@ -68,7 +74,8 @@ export const router = createRouter({
           path: 'canvas/:id',
           name: 'canvas',
           component: () => import('@/views/CanvasViewPage.vue'),
-          meta: { requiresAuth: true },
+          // Канвас рендерит собственную объединённую шапку (см. CanvasViewPage).
+          meta: { requiresAuth: true, hideAppHeader: true },
         },
         {
           path: 'profile',

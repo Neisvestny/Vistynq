@@ -179,6 +179,20 @@
   background: #912015;
 }
 
+/* Плотная кнопка на поверхности: белый фон + тень (например, над холстом). */
+.ui-btn--surface {
+  border-color: var(--color-control-border);
+  background: var(--color-surface);
+  color: var(--color-text);
+  box-shadow: var(--shadow-sm);
+}
+
+.ui-btn--surface:hover {
+  border-color: var(--color-accent);
+  background: var(--color-accent-soft);
+  color: var(--color-accent-strong);
+}
+
 /* Размеры */
 .ui-btn--sm {
   height: var(--control-height-sm);
@@ -190,6 +204,12 @@
   height: var(--control-height-lg);
   padding-inline: var(--space-6);
   font-size: var(--font-size-base);
+}
+
+/* Кнопка-иконка: квадрат по высоте размера, без горизонтального паддинга. */
+.ui-btn--icon {
+  padding-inline: 0;
+  aspect-ratio: 1;
 }
 
 /* Карточка */
@@ -207,6 +227,7 @@
   gap: 0.35rem;
   height: var(--control-height-sm);
   padding-inline: 0.6rem;
+  padding-block: 21px;
   border: 1px solid var(--color-border);
   border-radius: var(--radius-full);
   background: var(--color-surface-alt);

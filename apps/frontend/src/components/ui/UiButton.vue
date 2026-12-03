@@ -3,13 +3,15 @@ import { RouterLink } from 'vue-router'
 
 const props = withDefaults(
   defineProps<{
-    variant?: 'primary' | 'ghost' | 'danger'
+    variant?: 'primary' | 'ghost' | 'danger' | 'surface'
     size?: 'sm' | 'md' | 'lg'
     type?: 'button' | 'submit' | 'reset'
     disabled?: boolean
     href?: string
     /** Vnutrenniy marshrut (vue-router) vmesto href. */
     to?: string
+    /** Kvadratnaya knopka-ikonka bez teksta (nuzhen aria-label). */
+    icon?: boolean
   }>(),
   {
     variant: 'primary',
@@ -18,6 +20,7 @@ const props = withDefaults(
     disabled: false,
     href: undefined,
     to: undefined,
+    icon: false,
   }
 )
 
@@ -25,6 +28,7 @@ const classes = () => [
   'ui-btn',
   `ui-btn--${props.variant}`,
   { [`ui-btn--${props.size}`]: props.size !== 'md' },
+  { 'ui-btn--icon': props.icon },
 ]
 
 /** RouterLink/<a> have no disabled attribute — block activation explicitly. */

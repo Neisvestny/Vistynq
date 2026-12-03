@@ -19,13 +19,11 @@ const displayName = ref('')
 const password = ref('')
 const loading = ref(false)
 const errors = ref<Record<string, string>>({})
-const formError = ref('')
 
 async function onSubmit() {
   if (loading.value) return
 
   errors.value = {}
-  formError.value = ''
   if (!isValidEmail(email.value)) {
     errors.value.email = t('auth.emailInvalid')
   }
@@ -48,7 +46,8 @@ async function onSubmit() {
       query: { sent: '1', email: email.value.trim() },
     })
   } catch (error) {
-    formError.value = applyApiError(error, errors.value)
+    // 409 «email занят» → tol'ko podsvetka polya email, bez tosta «Проверьте форму».
+    applyApiError(error, errors.value, { notifyValidation: false })
     void focusFirstInvalidField()
   } finally {
     loading.value = false
@@ -60,13 +59,6 @@ async function onSubmit() {
   <form class="auth-form" novalidate @submit.prevent="onSubmit">
     <h1 class="auth-form__title">{{ t('auth.registerTitle') }}</h1>
     <p class="auth-form__subtitle">{{ t('auth.registerSubtitle') }}</p>
-
-    <div v-if="formError" class="auth-form__error-banner" role="alert">
-      <span>{{ formError }}</span>
-      <button type="button" class="auth-form__link-button" @click="onSubmit">
-        {{ t('common.retry') }}
-      </button>
-    </div>
 
     <UiInput
       id="register-name"
@@ -109,6 +101,12 @@ async function onSubmit() {
     </UiButton>
 
     <div class="auth-form__footer">
+      <RouterLink
+        class="auth-form__link-button"
+        :to="{ name: 'resend-verification', query: email.trim() ? { email: email.trim() } : {} }"
+      >
+        {{ t('auth.resendPrompt') }}
+      </RouterLink>
       <span>
         {{ t('auth.haveAccountPrompt') }}
         <RouterLink to="/login">{{ t('auth.signIn') }}</RouterLink>

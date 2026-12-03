@@ -117,7 +117,8 @@ async function onSubmit() {
       </UiButton>
     </template>
 
-    <div class="auth-form__footer">
+    <!-- Posle uspechnogo sbrosa ssylka na vkhod uzhe est' naverhu (UiButton), footer ne nuzhen. -->
+    <div v-if="!success" class="auth-form__footer">
       <span>
         {{ t('auth.resetRemembered') }}
         <RouterLink to="/login">{{ t('auth.signIn') }}</RouterLink>

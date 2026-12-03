@@ -114,7 +114,6 @@
   font-size: var(--font-size-lg);
   line-height: var(--line-height-relaxed);
   color: var(--color-text-muted);
-  text-wrap: pretty;
 }
 
 .hero__actions {
@@ -284,6 +283,20 @@
 
 /* Планшет (768–1023px) */
 @media (max-width: 1023px) {
+  .hero__copy {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+  }
+
+  .hero h1 {
+    text-align: center;
+  }
+
+  .lead {
+    text-align: center;
+  }
+
   .hero__inner {
     grid-template-columns: 1fr;
   }
@@ -291,6 +304,10 @@
   .hero__art {
     max-width: 32rem;
     margin-inline: auto;
+  }
+
+  .hero__actions {
+    justify-content: center;
   }
 
   .features,
@@ -422,6 +439,13 @@
 
   .site-header__guest {
     display: inline-flex;
+  }
+}
+
+@media (max-width: 310px) {
+  .language-switcher,
+  .language-switcher--compact {
+    display: none;
   }
 }
 

@@ -142,7 +142,9 @@ onMounted(async () => {
         {{ resendLoading ? t('common.sending') : t('auth.resendVerification') }}
       </UiButton>
 
-      <UiButton variant="ghost" :disabled="leaving" @click="goToLogin">
+      <!-- Posle registratsii (state='sent') vykhod ko vkhodu ne nuzhen — user eshche
+           ne podtverdil pochtu; v sostoyaniyakh error/no-token knopka ostayetsya. -->
+      <UiButton v-if="state !== 'sent'" variant="ghost" :disabled="leaving" @click="goToLogin">
         {{ t('auth.goToLogin') }}
       </UiButton>
     </template>
