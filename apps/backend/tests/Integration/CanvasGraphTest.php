@@ -102,6 +102,7 @@ final class CanvasGraphTest extends IntegrationTestCase
         $this->assertSame(3, (int) $nodeA['importance']);
         $this->assertTrue($nodeA['isRelevant']);
         $this->assertSame(220, (int) $nodeA['width']);
+        $this->assertNull($nodeA['height'], 'высота по умолчанию — null (авто по контенту)');
         $this->assertNull($nodeA['deletedAt']);
         $this->assertSame($this->ownerId, $nodeA['authorId']);
         // утечка имён чужих тегов через note_tags JOIN tags недопустима
@@ -110,6 +111,20 @@ final class CanvasGraphTest extends IntegrationTestCase
         $this->assertCount(1, $data['tags']);
         $this->assertSame($this->tagId, $data['tags'][0]['id']);
         $this->assertSame('мой-тег', $data['tags'][0]['name']);
+    }
+
+    /** Фиксированная высота (0007_note_height.sql) обязана выйти в /graph. */
+    public function testGraphNodeExposesFixedHeight(): void
+    {
+        $this->service(NoteService::class)->updatePosition(
+            $this->canvasId,
+            $this->noteA,
+            $this->ownerId,
+            ['height' => 180]
+        );
+
+        $node = $this->node($this->graphAs($this->ownerId), $this->noteA);
+        $this->assertSame(180, $node['height']);
     }
 
     public function testDirectEdgeRequiresBothEndsVisible(): void

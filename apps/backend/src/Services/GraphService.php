@@ -54,6 +54,8 @@ final class GraphService
                 'x' => (float) $row['x'],
                 'y' => (float) $row['y'],
                 'width' => (int) $row['width'],
+                // NULL = высота по содержимому (0007_note_height.sql).
+                'height' => isset($row['height']) && $row['height'] !== null ? (int) $row['height'] : null,
                 'deletedAt' => null,
                 'tags' => [],
                 'authorId' => (string) $row['author_id'],

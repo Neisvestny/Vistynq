@@ -75,6 +75,8 @@ export interface GraphNode {
   x: number
   y: number
   width: number
+  /** Explicit height in px; null/absent = auto height by content. */
+  height?: number | null
   deletedAt: string | null
   /** Note tag names (for display on node). */
   tags: string[]
@@ -120,6 +122,8 @@ export interface Note {
   x: number
   y: number
   width: number
+  /** Explicit height in px; null = auto height by content. */
+  height?: number | null
   createdAt: string
   updatedAt: string
   deletedAt?: string | null

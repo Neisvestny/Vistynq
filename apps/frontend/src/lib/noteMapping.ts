@@ -31,6 +31,7 @@ export function noteToGraphNode(
     | 'x'
     | 'y'
     | 'width'
+    | 'height'
     | 'deletedAt'
     | 'authorId'
     | 'tagIds'
@@ -47,6 +48,7 @@ export function noteToGraphNode(
     x: note.x,
     y: note.y,
     width: note.width || 220,
+    height: note.height ?? null,
     deletedAt: note.deletedAt ?? null,
     tags: tagIdsToNames(note.tagIds, tags),
     authorId: note.authorId || fallbackAuthorId,
@@ -69,6 +71,8 @@ export function noteDetailToGraphNode(
     x: Number.isFinite(detail.x) ? detail.x : (existing?.x ?? 0),
     y: Number.isFinite(detail.y) ? detail.y : (existing?.y ?? 0),
     width: detail.width > 0 ? detail.width : (existing?.width ?? 220),
+    // Server "auto height" (null) keeps a fresh local resize until reload.
+    height: detail.height != null && detail.height > 0 ? detail.height : (existing?.height ?? null),
     authorId: detail.authorId || existing?.authorId || '',
     tags: detail.tagIds ? base.tags : (existing?.tags ?? []),
   }

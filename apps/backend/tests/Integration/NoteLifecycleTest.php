@@ -353,13 +353,18 @@ final class NoteLifecycleTest extends IntegrationTestCase
 
     public function testUpdatePositionValidatesAndPersists(): void
     {
+        $this->assertNull($this->noteRow($this->noteId)['height'], 'высота по умолчанию — null (авто по контенту)');
+
         $this->assertApiStatus(422, fn (): Response => $this->patchPosition(['x' => 'abc']));
         $this->assertApiStatus(422, fn (): Response => $this->patchPosition(['y' => []]));
         $this->assertApiStatus(422, fn (): Response => $this->patchPosition(['width' => 50]));
         $this->assertApiStatus(422, fn (): Response => $this->patchPosition(['width' => 900]));
         $this->assertApiStatus(422, fn (): Response => $this->patchPosition(['width' => 300.5]));
+        $this->assertApiStatus(422, fn (): Response => $this->patchPosition(['height' => 39]));
+        $this->assertApiStatus(422, fn (): Response => $this->patchPosition(['height' => 900]));
+        $this->assertApiStatus(422, fn (): Response => $this->patchPosition(['height' => 120.5]));
 
-        $response = $this->patchPosition(['x' => 42.5, 'y' => 10, 'width' => 400], $this->editorId);
+        $response = $this->patchPosition(['x' => 42.5, 'y' => 10, 'width' => 400, 'height' => 160], $this->editorId);
         $this->assertSame(204, $response->status());
         $this->assertSame('', $response->body(), '204 обязан приходить без тела');
 
@@ -367,6 +372,11 @@ final class NoteLifecycleTest extends IntegrationTestCase
         $this->assertSame(42.5, (float) $row['x']);
         $this->assertSame(10.0, (float) $row['y']);
         $this->assertSame(400, (int) $row['width']);
+        $this->assertSame(160, (int) $row['height']);
+
+        // height: null валидатор пропускает как отсутствующее поле — значение не трогаем.
+        $this->patchPosition(['height' => null], $this->editorId);
+        $this->assertSame(160, (int) $this->noteRow($this->noteId)['height'], 'null не сбрасывает высоту');
     }
 
     public function testUpdatePositionEnforcesCanvasRights(): void

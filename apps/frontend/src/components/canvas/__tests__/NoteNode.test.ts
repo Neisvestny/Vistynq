@@ -1,0 +1,176 @@
+// @vitest-environment jsdom
+import { describe, expect, it } from 'vitest'
+import { flushPromises, mount } from '@vue/test-utils'
+import { NodeResizeControl } from '@vue-flow/node-resizer'
+import { createTestI18n } from '@/test/i18n'
+import NoteNode, { type NoteNodeData } from '../NoteNode.vue'
+
+function makeData(partial: Partial<NoteNodeData> = {}): NoteNodeData {
+  return {
+    title: 'Заметка',
+    importance: 3,
+    tags: [],
+    tagColors: {},
+    ...partial,
+  }
+}
+
+function mountNode(partial: Partial<NoteNodeData> = {}, props: Record<string, unknown> = {}) {
+  return mount(NoteNode, {
+    props: { id: 'n1', data: makeData(partial), ...props },
+    global: { plugins: [createTestI18n()] },
+  })
+}
+
+describe('NoteNode resize handles (как рамка выделения в Пейнте)', () => {
+  it('без прав на ресайз хэндлы не показываются никогда', async () => {
+    const wrapper = mountNode({ canMove: false }, { selected: true })
+    await wrapper.trigger('mouseenter')
+
+    expect(wrapper.findAll('.vue-flow__resize-control')).toHaveLength(0)
+  })
+
+  it('наведение само по себе не показывает хэндлы — только клик/ресайз', async () => {
+    const wrapper = mountNode({ canMove: true })
+    await wrapper.trigger('mouseenter')
+
+    expect(wrapper.findAll('.vue-flow__resize-control')).toHaveLength(0)
+    expect(wrapper.classes()).not.toContain('note-node--resize-frame')
+  })
+
+  it('по выделению кликом — 8 хэндлов (4 угла + середины сторон) и рамка', () => {
+    const wrapper = mountNode({ canMove: true }, { selected: true })
+
+    const handles = wrapper.findAll('.vue-flow__resize-control')
+    expect(handles).toHaveLength(8)
+    expect(handles.every((h) => h.classes().includes('handle'))).toBe(true)
+    expect(wrapper.classes()).toContain('note-node--resize-frame')
+  })
+
+  it('после снятия выделения хэндлы и рамка исчезают', async () => {
+    const wrapper = mountNode({ canMove: true }, { selected: true })
+    expect(wrapper.findAll('.vue-flow__resize-control')).toHaveLength(8)
+
+    await wrapper.setProps({ selected: false })
+    expect(wrapper.findAll('.vue-flow__resize-control')).toHaveLength(0)
+    expect(wrapper.classes()).not.toContain('note-node--resize-frame')
+  })
+
+  it('каждый хэндл получает node-id ноды: без него d3-drag не стартует', () => {
+    const wrapper = mountNode({ canMove: true }, { selected: true })
+
+    const controls = wrapper.findAllComponents(NodeResizeControl)
+    expect(controls).toHaveLength(8)
+    expect(controls.every((c) => c.props('nodeId') === 'n1')).toBe(true)
+  })
+
+  it('во время жеста ресайза хэндлы остаются видимыми, даже без выделения', async () => {
+    const wrapper = mountNode({ canMove: true }, { resizing: true })
+    await wrapper.trigger('mouseenter')
+    await wrapper.trigger('mouseleave')
+
+    expect(wrapper.findAll('.vue-flow__resize-control')).toHaveLength(8)
+  })
+
+  it('resize-end клампит ширину 120..800 и высоту 40..800', async () => {
+    const wrapper = mountNode({ canMove: true }, { selected: true })
+    const control = wrapper.findComponent(NodeResizeControl)
+    expect(control.exists()).toBe(true)
+
+    await control.vm.$emit('resize-end', {
+      params: { width: 5000, height: 3, x: 10, y: 20 },
+    })
+
+    expect(wrapper.emitted('resize-end')?.[0]?.[0]).toEqual({
+      id: 'n1',
+      width: 800,
+      height: 40,
+      x: 10,
+      y: 20,
+    })
+  })
+})
+
+describe('NoteNode теги: точки по верхнему краю и карточка', () => {
+  it('вместо чипов — точка на каждый тег, цвет берётся из tagColors', () => {
+    const wrapper = mountNode({
+      tags: ['alpha', 'beta'],
+      tagColors: { alpha: '#ff0000' },
+    })
+
+    const dots = wrapper.findAll('.note-node__dot')
+    expect(dots).toHaveLength(2)
+    // jsdom нормализует hex → rgb
+    expect(dots[0].attributes('style')).toContain('rgb(255, 0, 0)')
+    // цвета нет — акцент по умолчанию
+    expect(dots[1].attributes('style')).toContain('var(--color-accent)')
+    // старые чипы не рендерятся
+    expect(wrapper.find('.note-node__tags').exists()).toBe(false)
+  })
+
+  it('карточка тегов появляется при выделении', async () => {
+    const wrapper = mountNode({ tags: ['alpha', 'beta'] })
+    expect(wrapper.find('.note-node__tag-card').exists()).toBe(false)
+
+    await wrapper.setProps({ selected: true })
+    const card = wrapper.find('.note-node__tag-card')
+    expect(card.exists()).toBe(true)
+    // Лэйбл «ТЕГИ» убран — только список (aria-label на <ul>).
+    expect(card.find('.note-node__tag-card-title').exists()).toBe(false)
+    expect(card.find('ul').attributes('aria-label')).toBeTruthy()
+    expect(card.text()).toContain('alpha')
+    expect(card.text()).toContain('beta')
+    // при наличии места карточка справа (без переворота)
+    expect(card.classes()).not.toContain('note-node__tag-card--left')
+    expect(wrapper.classes()).toContain('note-node--tag-card-open')
+  })
+
+  it('если справа от заметки нет места — карточка открывается слева', async () => {
+    const wrapper = mountNode({ tags: ['alpha'] })
+    // Заметка у правого края экрана (innerWidth в jsdom = 1024).
+    ;(wrapper.element as HTMLElement).getBoundingClientRect = () =>
+      ({
+        right: 1100,
+        left: 880,
+        width: 220,
+        x: 880,
+        top: 0,
+        bottom: 0,
+        y: 0,
+        toJSON: () => ({}),
+      }) as DOMRect
+
+    await wrapper.setProps({ selected: true })
+    await flushPromises()
+
+    expect(wrapper.find('.note-node__tag-card').classes()).toContain('note-node__tag-card--left')
+  })
+
+  it('в read-only (canMove=false) карточка открывается по наведению', async () => {
+    const wrapper = mountNode({ tags: ['alpha'], canMove: false })
+    expect(wrapper.find('.note-node__tag-card').exists()).toBe(false)
+
+    await wrapper.trigger('mouseenter')
+    expect(wrapper.find('.note-node__tag-card').text()).toContain('alpha')
+
+    await wrapper.trigger('mouseleave')
+    expect(wrapper.find('.note-node__tag-card').exists()).toBe(false)
+  })
+
+  it('у редактируемой заметки hover не открывает карточку — только выделение', async () => {
+    const wrapper = mountNode({ tags: ['alpha'], canMove: true })
+
+    await wrapper.trigger('mouseenter')
+    expect(wrapper.find('.note-node__tag-card').exists()).toBe(false)
+
+    await wrapper.setProps({ selected: true })
+    expect(wrapper.find('.note-node__tag-card').exists()).toBe(true)
+  })
+
+  it('без тегов ни точек, ни карточки', () => {
+    const wrapper = mountNode({ tags: [] }, { selected: true })
+
+    expect(wrapper.find('.note-node__dots').exists()).toBe(false)
+    expect(wrapper.find('.note-node__tag-card').exists()).toBe(false)
+  })
+})

@@ -115,6 +115,8 @@ export function useGraph(options: UseGraphOptions = {}) {
         type: 'note',
         position: { x: node.x, y: node.y },
         width: node.width || 220,
+        // Explicit height from a resize; undefined = auto height by content.
+        height: node.height ?? undefined,
         draggable: canMove,
         selectable: selectable.value,
         class: noteClass(dimmed, isLinkSource, isLinkTarget),
@@ -129,6 +131,7 @@ export function useGraph(options: UseGraphOptions = {}) {
           archived: node.isRelevant === false,
           dimmed,
           canMove,
+          fixedHeight: node.height != null,
         },
       }
     })

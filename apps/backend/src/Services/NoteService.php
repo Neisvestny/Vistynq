@@ -281,7 +281,9 @@ final class NoteService
     }
 
     /**
-     * PATCH /canvases/{id}/nodes/{noteId}: {x?, y?, width?} (≥editor канваса).
+     * PATCH /canvases/{id}/nodes/{noteId}: {x?, y?, width?, height?} (≥editor канваса).
+     * height: целое 40..800, отсутствует/null — высота остаётся прежней
+     * (сброс в "авто" через API не предусмотрен, docs/api.md).
      *
      * @param array<string, mixed> $data
      */
@@ -294,6 +296,7 @@ final class NoteService
             'x' => 'numeric',
             'y' => 'numeric',
             'width' => 'int|min:120|max:800',
+            'height' => 'int|min:40|max:800',
         ]);
 
         $note = $this->notes->findById($noteId);
@@ -313,6 +316,10 @@ final class NoteService
         $width = self::intField($data, 'width');
         if ($width !== null) {
             $update['width'] = $width;
+        }
+        $height = self::intField($data, 'height');
+        if ($height !== null) {
+            $update['height'] = $height;
         }
 
         if ($update !== []) {

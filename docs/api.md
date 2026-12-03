@@ -76,7 +76,7 @@
 | GET | `/canvases/{id}/graph` | ≥viewer | загрузка канваса целиком (см. ниже) |
 | PATCH | `/canvases/{id}` | **owner** | `{title?}`; пустое тело — no-op |
 | DELETE | `/canvases/{id}` | owner | hard delete с каскадом (заметки, ссылки, теги, доступы, инвайты, tombstone, вложения) → 204 |
-| PATCH | `/canvases/{id}/nodes/{noteId}` | ≥editor канваса или автор заметки | `{x?, y?, width?}` (120..800) → 204; дебаунс на клиенте |
+| PATCH | `/canvases/{id}/nodes/{noteId}` | ≥editor канваса или автор заметки | `{x?, y?, width?, height?}` (width 120..800, height 40..800) → 204; дебаунс на клиенте; `height` отсутствует/`null` — высота не меняется |
 | GET | `/canvases/{id}/search?q=&page=&perPage=` | ≥viewer | совпадения по заголовкам и тегам доступных заметок: `{items:[{id,title,importance,matchedTag}]}` |
 | GET | `/canvases/{id}/archive?section=&page=&perPage=` | ≥editor канваса | `section=notRelevant\|deleted` → `{items:[Note],...}`; `deleted` — только soft-deleted (стёртые навсегда сюда не попадают) |
 
@@ -89,7 +89,7 @@
               "createdAt": "2026-11-02T10:00:00+00:00", "updatedAt": "2026-11-02T10:00:00+00:00" },
   "nodes": [
     { "id": "note-uuid", "title": "GPT vs LLama", "importance": 4, "isRelevant": true, "visibility": "public",
-      "x": 120, "y": 80, "width": 220, "deletedAt": null, "tagIds": ["tag-uuid"], "authorId": "..." }
+      "x": 120, "y": 80, "width": 220, "height": null, "deletedAt": null, "tagIds": ["tag-uuid"], "authorId": "..." }
   ],
   "edges": [
     { "id": "dl-uuid", "type": "direct",   "from": "a", "to": "b", "state": "ok", "label": null },

@@ -201,6 +201,7 @@ defineExpose({
           :id="nodeProps.id"
           :data="nodeProps.data as NoteNodeData"
           :selected="nodeProps.selected"
+          :resizing="Boolean((nodeProps as { resizing?: boolean }).resizing)"
           :draggable="Boolean((nodeProps as { draggable?: boolean }).draggable)"
           @resize-end="onNodeResizeEnd"
           @open="emit('node-open', $event)"

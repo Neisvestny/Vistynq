@@ -10,10 +10,11 @@ interface SavedGeometry {
   x: number
   y: number
   width: number
+  height: number | null
 }
 
 function sameGeometry(a: SavedGeometry, b: SavedGeometry): boolean {
-  return a.x === b.x && a.y === b.y && a.width === b.width
+  return a.x === b.x && a.y === b.y && a.width === b.width && a.height === b.height
 }
 
 function tryOnScopeDispose(fn: () => void): void {
@@ -40,7 +41,7 @@ export function useNodePositionSync(canvasId: Ref<string | null>) {
   function readCurrent(id: string): SavedGeometry | null {
     const node = notesStore.getNodeById(id)
     if (!node) return null
-    return { x: node.x, y: node.y, width: node.width }
+    return { x: node.x, y: node.y, width: node.width, height: node.height ?? null }
   }
 
   /** Zafiksirovat servernoe/aktualnoe sostoyanie nod (posle zagruzki grafa). */
@@ -53,7 +54,12 @@ export function useNodePositionSync(canvasId: Ref<string | null>) {
     snapshotBeforeGesture.clear()
     dirty.clear()
     for (const node of notesStore.nodes) {
-      lastSaved.set(node.id, { x: node.x, y: node.y, width: node.width })
+      lastSaved.set(node.id, {
+        x: node.x,
+        y: node.y,
+        width: node.width,
+        height: node.height ?? null,
+      })
     }
   }
 
@@ -138,6 +144,8 @@ export function useNodePositionSync(canvasId: Ref<string | null>) {
           x: payload.x,
           y: payload.y,
           width: payload.width,
+          // null = auto height: the server keeps whatever it has (no reset).
+          ...(payload.height !== null ? { height: payload.height } : {}),
         })
         if (requestEpoch !== epoch) return
         lastSaved.set(id, payload)

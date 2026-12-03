@@ -38,7 +38,7 @@ final class GraphServiceTest extends TestCase
         $this->service = new GraphService($this->notes, $this->tags, $this->directLinks, $this->indirectLinks);
 
         foreach (['note-1', 'note-2'] as $id) {
-            $this->notes->add([
+            $row = [
                 'id' => $id,
                 'canvas_id' => self::CANVAS,
                 'author_id' => 'user-1',
@@ -49,7 +49,12 @@ final class GraphServiceTest extends TestCase
                 'y' => 20.0,
                 'width' => 240,
                 'deleted_at' => null,
-            ]);
+            ];
+            // Строка без колонки height (старые фейки/запросы): сервис обязан вернуть null.
+            if ($id === 'note-1') {
+                $row['height'] = 160;
+            }
+            $this->notes->add($row);
         }
         $this->notes->add([
             'id' => 'note-foreign',
@@ -77,6 +82,8 @@ final class GraphServiceTest extends TestCase
         $this->assertTrue($node['isRelevant']);
         $this->assertSame(10.5, $node['x']);
         $this->assertSame(240, $node['width']);
+        $this->assertSame(160, $node['height'], 'фиксированная высота ноды из 0007');
+        $this->assertNull($graph['nodes'][1]['height'], 'без height в строке — null (авто)');
         $this->assertNull($node['deletedAt']);
         $this->assertSame([], $node['tags']);
     }

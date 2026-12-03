@@ -26,6 +26,8 @@ final class Note
         public readonly float $x,
         public readonly float $y,
         public readonly int $width,
+        /** NULL = высота по содержимому (0007_note_height.sql). */
+        public readonly ?int $height,
         public readonly string $createdAt,
         public readonly string $updatedAt,
         public readonly ?string $deletedAt,
@@ -53,6 +55,7 @@ final class Note
             x: (float) $row['x'],
             y: (float) $row['y'],
             width: (int) $row['width'],
+            height: isset($row['height']) && $row['height'] !== null ? (int) $row['height'] : null,
             createdAt: self::date((string) $row['created_at']),
             updatedAt: self::date((string) $row['updated_at']),
             deletedAt: $row['deleted_at'] !== null ? self::date((string) $row['deleted_at']) : null,
@@ -66,7 +69,7 @@ final class Note
      *     id: string, canvasId: string, authorId: string, title: string,
      *     importance: int, isRelevant: bool, visibility: string,
      *     tagIds: list<string>,
-     *     x: float, y: float, width: int,
+     *     x: float, y: float, width: int, height: int|null,
      *     createdAt: string, updatedAt: string, deletedAt: string|null
      * }
      */
@@ -84,6 +87,7 @@ final class Note
             'x' => $this->x,
             'y' => $this->y,
             'width' => $this->width,
+            'height' => $this->height,
             'createdAt' => $this->createdAt,
             'updatedAt' => $this->updatedAt,
             'deletedAt' => $this->deletedAt,

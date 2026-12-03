@@ -50,6 +50,7 @@ const flowNodes = computed<Node<NoteNodeData>[]>(() =>
     type: 'note',
     position: { x: node.x, y: node.y },
     width: node.width || 220,
+    height: node.height ?? undefined,
     draggable: false,
     selectable: false,
     data: {
@@ -62,6 +63,7 @@ const flowNodes = computed<Node<NoteNodeData>[]>(() =>
       isRelevant: node.isRelevant,
       dimmed: false,
       canMove: false,
+      fixedHeight: node.height != null,
     },
   }))
 )

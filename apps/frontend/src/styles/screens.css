@@ -937,6 +937,7 @@
 
 /* Нода заметки */
 .note-node {
+  position: relative;
   width: 100%;
   padding: 0.55rem 0.7rem;
   border: 2px solid var(--color-border-strong);
@@ -956,6 +957,47 @@
   opacity: 0.62;
 }
 
+/* Ресайз: 8 хэндлов и рамка как выделение в Пейнте (показываются при
+   наведении/выделении/ресайзе — NoteNode.resizeVisible). */
+.note-node--resize-frame {
+  outline: 1px dashed var(--color-accent);
+  outline-offset: 3px;
+}
+
+/* Высота задана ресайзом: контент скроллится внутри бокса, а не растит ноду. */
+.note-node--fixed-height {
+  height: 100%;
+}
+
+.note-node--fixed-height .note-node__content {
+  height: 100%;
+  overflow-y: auto;
+}
+
+.note-node .vue-flow__resize-control.handle {
+  width: 11px;
+  height: 11px;
+  border: 2px solid #fff;
+  border-radius: 3px;
+  background-color: var(--color-accent);
+  box-shadow: 0 1px 3px rgb(0 0 0 / 35%);
+}
+
+/* Зона захвата больше видимого квадрата. */
+.note-node .vue-flow__resize-control.handle::before {
+  content: '';
+  position: absolute;
+  inset: -6px;
+}
+
+/* Под палец хэндлы крупнее. */
+@media (max-width: 767px) {
+  .note-node .vue-flow__resize-control.handle {
+    width: 18px;
+    height: 18px;
+  }
+}
+
 .note-node__badges {
   display: flex;
   align-items: center;
@@ -968,8 +1010,7 @@
   color: var(--color-text-muted);
 }
 
-.note-node__archive-badge,
-.note-node__tag {
+.note-node__archive-badge {
   padding: 0.05rem 0.45rem;
   border: 1px solid var(--color-border);
   border-radius: var(--radius-full);
@@ -990,21 +1031,87 @@
   word-break: break-word;
 }
 
-.note-node__tags {
+/* Точки тегов по верхней грани заметки (docs/ui-ux.md §2): полные названия —
+   в карточке, которая видна, пока заметка выделена. */
+.note-node__dots {
+  position: absolute;
+  top: -4px;
+  left: 10px;
   display: flex;
-  gap: 0.3rem;
-  flex-wrap: wrap;
-  margin-top: 0.4rem;
+  gap: 3px;
 }
 
-.note-node__tag {
-  padding: 0.05rem 0.45rem;
-  border: 1px solid var(--color-border-strong);
+.note-node__dot {
+  width: 7px;
+  height: 7px;
+  border: 1px solid var(--color-surface);
   border-radius: var(--radius-full);
-  background: var(--color-surface-alt);
-  color: var(--color-text-muted);
-  font-size: 0.7rem;
-  line-height: 1.6;
+  box-shadow: 0 1px 2px rgb(0 0 0 / 30%);
+}
+
+/* Заметка с открытой карточкой тегов — поверх соседних нод (у нод своя
+   stacking context из transform, поэтому поднимаем обёртку). */
+.vue-flow__node:has(> .note-node--tag-card-open) {
+  z-index: 20;
+}
+
+/* Карточка тегов открывается сбоку (справа) от заметки. */
+.note-node__tag-card {
+  position: absolute;
+  top: 50%;
+  left: calc(100% + 6px);
+  z-index: 10;
+  min-width: 76px;
+  max-width: 160px;
+  padding: 0.25rem 0.4rem;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-sm);
+  background: var(--color-surface);
+  box-shadow: var(--shadow-md);
+  transform: translateY(-50%);
+  /* Клик мимо (по пустому канвасу) снимает выделение — карточка не мешает. */
+  pointer-events: none;
+}
+
+.note-node__tag-card-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.1rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.note-node__tag-card-item {
+  display: flex;
+  align-items: center;
+  gap: 0.3rem;
+  font-size: 0.58rem;
+  line-height: 1.3;
+  /* Чуть мягче основного текста. */
+  color: color-mix(in srgb, var(--color-text) 85%, transparent);
+  word-break: break-word;
+}
+
+/* Точки внутри карточки мельче, чем на грани заметки. */
+.note-node__tag-card .note-node__dot {
+  width: 5px;
+  height: 5px;
+  flex: none;
+}
+
+/* У правого края экрана карточка переворачивается и открывается слева. */
+.note-node__tag-card--left {
+  right: calc(100% + 6px);
+  left: auto;
+}
+
+/* Под палец точки крупнее. */
+@media (max-width: 767px) {
+  .note-node__dot {
+    width: 9px;
+    height: 9px;
+  }
 }
 
 /* Рёбра: прямые — сплошные, косвенные — пунктир (задаётся inline-стилем) */

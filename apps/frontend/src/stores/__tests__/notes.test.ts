@@ -118,20 +118,24 @@ describe('notes store', () => {
     expect(store.getNodeById('b')?.tags).toEqual([])
   })
 
-  it('updateNodeGeometry updates coords/width, ignores missing and no-op', () => {
+  it('updateNodeGeometry updates coords/width/height, ignores missing and no-op', () => {
     const store = useNotesStore()
     store.setNodes([node('a'), node('b')])
     store.updateNodeGeometry('a', { x: 10, y: 20 })
-    store.updateNodeGeometry('b', { width: 300 })
+    store.updateNodeGeometry('b', { width: 300, height: 160 })
     store.updateNodeGeometry('missing', { x: 1 })
     expect(store.getNodeById('a')).toMatchObject({ x: 10, y: 20, width: 220 })
-    expect(store.getNodeById('b')).toMatchObject({ x: 0, y: 0, width: 300 })
+    expect(store.getNodeById('b')).toMatchObject({ x: 0, y: 0, width: 300, height: 160 })
 
     const beforeA = store.getNodeById('a')
     const beforeB = store.getNodeById('b')
     store.updateNodeGeometry('a', { x: 10, y: 20, width: 220 })
     expect(store.getNodeById('a')).toBe(beforeA)
     expect(store.getNodeById('b')).toBe(beforeB)
+
+    // явный null — возврат к авто-высоте
+    store.updateNodeGeometry('b', { height: null })
+    expect(store.getNodeById('b')?.height).toBeNull()
   })
 
   it('filters by importance and relevance', () => {

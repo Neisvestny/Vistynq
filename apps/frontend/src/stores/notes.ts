@@ -11,6 +11,8 @@ export interface NodeGeometryPatch {
   x?: number
   y?: number
   width?: number
+  /** Explicit height, or null to return to auto height by content. */
+  height?: number | null
 }
 
 export interface NodePatch {
@@ -114,7 +116,7 @@ export const useNotesStore = defineStore('notes', () => {
     if (changed) nodes.value = copy
   }
 
-  /** Lokalnoe (optimistichnoe) obnovlenie pozitsii/shiriny nody (R26). */
+  /** Lokalnoe (optimistichnoe) obnovlenie pozitsii/shiriny/vysoty nody (R26). */
   function updateNodeGeometry(id: string, patch: NodeGeometryPatch): void {
     const index = nodes.value.findIndex((node) => node.id === id)
     if (index === -1) return
@@ -127,10 +129,18 @@ export const useNotesStore = defineStore('notes', () => {
       ...(patch.x !== undefined ? { x: patch.x } : {}),
       ...(patch.y !== undefined ? { y: patch.y } : {}),
       ...(patch.width !== undefined ? { width: patch.width } : {}),
+      ...(patch.height !== undefined ? { height: patch.height } : {}),
     }
 
     // Izbegaem lishney reaktivnoy zapisi, esli znacheniya ne izmenilis.
-    if (next.x === current.x && next.y === current.y && next.width === current.width) return
+    if (
+      next.x === current.x &&
+      next.y === current.y &&
+      next.width === current.width &&
+      next.height === current.height
+    ) {
+      return
+    }
 
     const copy = nodes.value.slice()
     copy[index] = next

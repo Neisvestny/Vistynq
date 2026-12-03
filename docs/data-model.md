@@ -86,7 +86,8 @@ CHECK: `(access_level = 'public') = (public_slug IS NOT NULL)`. Индекс `(o
 | is_relevant | boolean NOT NULL DEFAULT true | false = «неактуально», в архиве |
 | visibility | text NOT NULL DEFAULT 'public' CHECK IN ('public','private') | |
 | x, y | double precision NOT NULL DEFAULT 0 | позиция ноды |
-| width | int NOT NULL DEFAULT 220 CHECK BETWEEN 120 AND 800 | ширина ноды; высота — у Vue Flow |
+| width | int NOT NULL DEFAULT 220 CHECK BETWEEN 120 AND 800 | ширина ноды |
+| height | int NULL CHECK (IS NULL OR BETWEEN 40 AND 800) | фиксированная высота; `NULL` — авто по содержимому (0007) |
 | created_at / updated_at | timestamptz | |
 | deleted_at | timestamptz NULL | soft delete |
 

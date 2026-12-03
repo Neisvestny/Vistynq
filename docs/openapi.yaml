@@ -117,6 +117,7 @@ components:
         x: { type: number }
         y: { type: number }
         width: { type: integer }
+        height: { type: [integer, "null"], minimum: 40, maximum: 800, description: "Фиксированная высота ноды; null — авто по содержимому" }
         createdAt: { type: string, format: date-time }
         updatedAt: { type: string, format: date-time }
         deletedAt: { type: [string, "null"], format: date-time }
@@ -149,6 +150,7 @@ components:
         x: { type: number }
         y: { type: number }
         width: { type: integer }
+        height: { type: [integer, "null"], minimum: 40, maximum: 800, description: "Фиксированная высота ноды; null — авто по содержимому" }
         deletedAt: { type: [string, "null"], format: date-time, description: "Всегда null: soft-deleted заметки в nodes не попадают" }
         tagIds: { type: array, items: { type: string, format: uuid } }
         authorId: { type: string, format: uuid }
@@ -506,7 +508,7 @@ paths:
       tags: [canvases]
       description: "≥editor канваса или owner заметки. Вызывается клиентом с дебаунсом ~500 мс после drag/resize."
       requestBody:
-        content: { application/json: { schema: { type: object, properties: { x: { type: number }, y: { type: number }, width: { type: integer, minimum: 120, maximum: 800 } } } } }
+        content: { application/json: { schema: { type: object, properties: { x: { type: number }, y: { type: number }, width: { type: integer, minimum: 120, maximum: 800 }, height: { type: [integer, "null"], minimum: 40, maximum: 800, description: "Фиксированная высота ноды; отсутствующее поле или null — высота не меняется (сброс в авто через API не предусмотрен)" } } } } }
       responses:
         '204': { description: Сохранено }
         '401': { $ref: '#/components/responses/Unauthorized' }

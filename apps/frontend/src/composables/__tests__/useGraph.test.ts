@@ -25,6 +25,7 @@ function node(partial: Partial<GraphNode> & { id: string }): GraphNode {
     x: partial.x ?? 0,
     y: partial.y ?? 0,
     width: partial.width ?? 220,
+    height: partial.height ?? null,
     deletedAt: partial.deletedAt ?? null,
     tags: partial.tags ?? [],
     authorId: partial.authorId ?? 'u-1',
@@ -87,6 +88,25 @@ describe('useGraph', () => {
     expect(removed?.class).toContain('canvas-edge--dangling')
     expect(removed?.data).toMatchObject({ dangling: true, state: 'removed', edgeType: 'indirect' })
     expect(g.brokenEdgesCount.value).toBe(1)
+  })
+
+  it('peredaet vysotu nody: fixirovannaya — height + fixedHeight, avto — bez height', () => {
+    const c = useCanvasStore()
+    const n = useNotesStore()
+    c.canvas = canvas()
+    c.tags = []
+    c.edges = []
+    n.setNodes([node({ id: 'n1', height: 160 }), node({ id: 'n2' })])
+
+    const g = useGraph()
+
+    const fixed = g.flowNodes.value.find((x) => x.id === 'n1')
+    expect(fixed?.height).toBe(160)
+    expect(fixed?.data).toMatchObject({ fixedHeight: true })
+
+    const auto = g.flowNodes.value.find((x) => x.id === 'n2')
+    expect(auto?.height).toBeUndefined()
+    expect(auto?.data).toMatchObject({ fixedHeight: false })
   })
 
   it('sozdayot ghost node dlya removed edge na soft-deleted target (R30)', () => {

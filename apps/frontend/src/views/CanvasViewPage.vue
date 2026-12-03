@@ -196,8 +196,11 @@ function onNodesChange(changes: NodeChange[]) {
       }
     }
     if (change.type === 'dimensions' && change.dimensions && change.resizing) {
-      // Intermediate resize: update width locally, persist on resize-end.
-      notesStore.updateNodeGeometry(change.id, { width: change.dimensions.width })
+      // Intermediate resize: update width/height locally, persist on resize-end.
+      notesStore.updateNodeGeometry(change.id, {
+        width: change.dimensions.width,
+        height: change.dimensions.height,
+      })
     }
   }
 }
@@ -223,9 +226,10 @@ function onNodeResizeEnd(payload: {
   x?: number
   y?: number
 }) {
-  const patch: { x?: number; y?: number; width: number } = { width: payload.width }
+  const patch: { x?: number; y?: number; width: number; height?: number } = { width: payload.width }
   if (typeof payload.x === 'number') patch.x = payload.x
   if (typeof payload.y === 'number') patch.y = payload.y
+  if (typeof payload.height === 'number') patch.height = payload.height
   positionSync.applyAndFlush(payload.id, patch)
 }
 

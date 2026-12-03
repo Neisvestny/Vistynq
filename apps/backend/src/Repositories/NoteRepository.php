@@ -49,7 +49,7 @@ final class NoteRepository implements NoteRepositoryInterface
      */
     public function update(string $id, array $fields): void
     {
-        $allowed = ['title', 'importance', 'is_relevant', 'x', 'y', 'width'];
+        $allowed = ['title', 'importance', 'is_relevant', 'x', 'y', 'width', 'height'];
         $sets = [];
         $params = ['id' => $id];
         foreach ($allowed as $key) {
@@ -116,7 +116,7 @@ final class NoteRepository implements NoteRepositoryInterface
     public function findGraphNotes(string $canvasId, ?string $userId): array
     {
         $select = 'SELECT n.id, n.title, n.importance, n.is_relevant, n.visibility,'
-            . ' n.x, n.y, n.width, n.deleted_at, n.author_id'
+            . ' n.x, n.y, n.width, n.height, n.deleted_at, n.author_id'
             . ' FROM notes n WHERE n.canvas_id = :canvasId AND n.deleted_at IS NULL';
 
         [$visible, $visParams] = $this->visibilityCondition($userId);

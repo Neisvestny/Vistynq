@@ -33,6 +33,8 @@ export interface PatchNodePositionPayload {
   x?: number
   y?: number
   width?: number
+  /** Explicit height; omitted for notes with auto height. */
+  height?: number
 }
 
 export const canvasApi = {
