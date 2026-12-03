@@ -1,9 +1,11 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { Tags } from 'lucide-vue-next'
 import { useI18n } from 'vue-i18n'
 import { tagsApi } from '@/api/tags'
 import { notify } from '@/api/notify'
 import UiButton from '@/components/ui/UiButton.vue'
+import UiTooltip from '@/components/ui/UiTooltip.vue'
 import { useAccessGuard } from '@/composables/useAccessGuard'
 import { useCanvasStore } from '@/stores/canvas'
 import { useNotesStore } from '@/stores/notes'
@@ -199,15 +201,19 @@ onBeforeUnmount(() => {
 <template>
   <div ref="rootEl" class="canvas-popover">
     <span ref="triggerEl" class="canvas-popover__trigger">
-      <UiButton
-        variant="ghost"
-        size="sm"
-        :aria-expanded="isOpen"
-        aria-haspopup="dialog"
-        @click="toggleOpen"
-      >
-        {{ t('tags.title') }}
-      </UiButton>
+      <UiTooltip :label="t('tags.title')">
+        <UiButton
+          variant="surface"
+          size="sm"
+          icon
+          :aria-label="t('tags.title')"
+          :aria-expanded="isOpen"
+          aria-haspopup="dialog"
+          @click="toggleOpen"
+        >
+          <Tags :size="16" />
+        </UiButton>
+      </UiTooltip>
     </span>
 
     <div

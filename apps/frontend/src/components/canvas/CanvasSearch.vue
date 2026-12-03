@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
+import { Search } from 'lucide-vue-next'
 import { useI18n } from 'vue-i18n'
 import { canvasApi } from '@/api/canvas'
 import type { SearchHit } from '@/api/types'
@@ -142,7 +143,7 @@ onBeforeUnmount(() => {
 <template>
   <div ref="rootEl" class="canvas-search">
     <div class="canvas-search__field">
-      <span class="canvas-search__icon" aria-hidden="true">⌕</span>
+      <span class="canvas-search__icon" aria-hidden="true"><Search :size="16" /></span>
       <input
         ref="inputEl"
         v-model="query"

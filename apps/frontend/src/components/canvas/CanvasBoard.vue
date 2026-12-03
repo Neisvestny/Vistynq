@@ -313,6 +313,29 @@ defineExpose({
   background: var(--color-accent-soft);
 }
 
+/* Кнопки зума и центрирования крупнее под палец на телефонах (40px). */
+@media (max-width: 767px) {
+  .canvas-board :deep(.vue-flow__controls-button) {
+    width: 40px;
+    height: 40px;
+  }
+
+  .canvas-board :deep(.vue-flow__controls-button svg) {
+    width: 18px;
+    height: 18px;
+  }
+}
+
+/* На очень узких экранах (≤302px) правый ряд кнопок действий доезжает
+   до контролов зума в левом нижнем углу — поднимаем контролы на 56px.
+   У панели margin: 15px, поэтому фактический отступ от края экрана
+   становится 71px, с зазором 15px над кнопками действий. */
+@media (max-width: 302px) {
+  .canvas-board :deep(.vue-flow__controls) {
+    bottom: 56px;
+  }
+}
+
 .canvas-board :deep(.note-flow-node--dimmed) {
   opacity: 0.28;
   transition: opacity var(--transition-fast, 0.15s ease);

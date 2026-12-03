@@ -6,6 +6,7 @@
  */
 import { computed, defineAsyncComponent, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
+import { Archive, Shield } from 'lucide-vue-next'
 import type { NodeChange, XYPosition } from '@vue-flow/core'
 import { accessApi } from '@/api/access'
 import { canvasApi } from '@/api/canvas'
@@ -16,6 +17,7 @@ import { tagsApi } from '@/api/tags'
 import { notify } from '@/api/notify'
 import type { GraphEdge, GraphNode, Note, NoteDetail, Tag } from '@/api/types'
 import ArchivePanel from '@/components/canvas/ArchivePanel.vue'
+import AppBrand from '@/components/AppBrand.vue'
 import CanvasAccessDialog from '@/components/access/CanvasAccessDialog.vue'
 import CanvasBoard from '@/components/canvas/CanvasBoard.vue'
 import CanvasSearch from '@/components/canvas/CanvasSearch.vue'
@@ -25,11 +27,13 @@ import LinkLayer from '@/components/canvas/LinkLayer.vue'
 import TagMenu from '@/components/canvas/TagMenu.vue'
 import UiBadge from '@/components/ui/UiBadge.vue'
 import UiButton from '@/components/ui/UiButton.vue'
-import UiInput from '@/components/ui/UiInput.vue'
+import UiTooltip from '@/components/ui/UiTooltip.vue'
+import UserAvatarMenu from '@/components/UserAvatarMenu.vue'
 import { useAccessGuard } from '@/composables/useAccessGuard'
 import { useContextMenu } from '@/composables/useContextMenu'
 import { useGraph } from '@/composables/useGraph'
 import { useNodePositionSync } from '@/composables/useNodePositionSync'
+import { useUserMenuItems } from '@/composables/useUserMenuItems'
 import type { SavePlan } from '@/composables/useNoteDraft'
 import type { ArchiveChange } from '@/lib/archive'
 import { noteDetailToGraphNode, noteToGraphNode } from '@/lib/noteMapping'
@@ -51,7 +55,17 @@ const router = useRouter()
 
 const store = useCanvasStore()
 const notesStore = useNotesStore()
-const { canEditCanvas, canManageCanvasAccess, userId } = useAccessGuard()
+const { canEditCanvas, canManageCanvasAccess, canReadOnly, isOwner, isEditor, userId } =
+  useAccessGuard()
+
+/** Флаг доступа ко второму хэдеру: роль владельца/редактора или «Только чтение». */
+const accessBadge = computed<{ tone: 'owner' | 'editor' | 'viewer'; label: string } | null>(() => {
+  if (isOwner.value) return { tone: 'owner', label: t('canvas.roleOwner') }
+  if (isEditor.value) return { tone: 'editor', label: t('canvas.roleEditor') }
+  if (canReadOnly.value) return { tone: 'viewer', label: t('canvas.readOnly') }
+  return null
+})
+const userMenuItems = useUserMenuItems()
 
 const highlightedTag = ref<string | null>(null)
 const tagMenuOpen = ref(false)
@@ -76,13 +90,7 @@ const selectedEdgeId = ref<string | null>(null)
 const selectedNodeId = ref<string | null>(null)
 const hoveredNodeId = ref<string | null>(null)
 
-/** Owner-only inline canvas rename. */
-const renamingTitle = ref(false)
-const titleDraft = ref('')
-const titleSaving = ref(false)
-const titleError = ref('')
-
-const { flowNodes, flowEdges, visibleNodes, brokenEdgesCount } = useGraph({
+const { flowNodes, flowEdges, visibleNodes } = useGraph({
   editableLayout: true,
   selectable: true,
   highlightedTag,
@@ -94,6 +102,36 @@ const { flowNodes, flowEdges, visibleNodes, brokenEdgesCount } = useGraph({
 
 const boardRef = ref<InstanceType<typeof CanvasBoard> | null>(null)
 const canvasSearchRef = ref<InstanceType<typeof CanvasSearch> | null>(null)
+
+/** Мобильный режим (≤767px): используется для видимости строки поиска. */
+const isNarrow = ref(false)
+const narrowMediaQuery =
+  typeof window !== 'undefined' ? window.matchMedia('(max-width: 767px)') : null
+const syncNarrow = () => {
+  isNarrow.value = narrowMediaQuery?.matches ?? false
+  updateSearchVisibility()
+}
+
+/** Строка поиска: на мобильном прячем, если ей остаётся меньше 100px. */
+const headerRowRef = ref<HTMLElement | null>(null)
+const searchHidden = ref(false)
+let headerResizeObserver: ResizeObserver | null = null
+
+const updateSearchVisibility = () => {
+  const row = headerRowRef.value
+  if (!row) return
+  if (!isNarrow.value) {
+    searchHidden.value = false
+    return
+  }
+  // Левая и правая части не сжимаются — их ширина стабильна, значит
+  // доступная ширину поиска считаем из ширины строки без угадывания.
+  const start = row.querySelector<HTMLElement>('.canvas-view__header-start')
+  const end = row.querySelector<HTMLElement>('.canvas-view__header-end')
+  const gap = Number.parseFloat(getComputedStyle(row).gap) || 0
+  const available = row.clientWidth - (start?.offsetWidth ?? 0) - (end?.offsetWidth ?? 0) - gap * 2
+  searchHidden.value = available < 100
+}
 const contextMenu = useContextMenu<MenuContext>()
 const contextMenuRef = ref<InstanceType<typeof ContextMenu> | null>(null)
 
@@ -116,62 +154,6 @@ const canLayoutInteract = computed(() => {
   if (!uid) return false
   return notesStore.nodes.some((node) => node.authorId === uid)
 })
-
-const roleLabel = computed(() => {
-  switch (store.canvas?.access.myRole) {
-    case 'owner':
-      return t('common.owner')
-    case 'editor':
-      return t('common.editor')
-    case 'viewer':
-      return t('common.viewer')
-    default:
-      return ''
-  }
-})
-
-const canRenameCanvas = computed(() => {
-  const canvas = store.canvas
-  return Boolean(canvas && canvas.ownerId === userId.value)
-})
-
-function startRename() {
-  if (!canRenameCanvas.value) return
-  titleDraft.value = graph.value?.title ?? ''
-  titleError.value = ''
-  renamingTitle.value = true
-}
-
-async function commitRename() {
-  if (titleSaving.value) return
-  const canvas = store.canvas
-  const title = titleDraft.value.trim()
-  if (!canvas || !title) {
-    renamingTitle.value = false
-    return
-  }
-  if (title === canvas.title) {
-    renamingTitle.value = false
-    return
-  }
-
-  titleSaving.value = true
-  try {
-    await canvasApi.update(canvas.id, { title })
-    await refreshGraphSilently(false)
-    renamingTitle.value = false
-  } catch (apiError) {
-    titleError.value = apiError instanceof ApiError ? apiError.message : t('canvas.renameFailed')
-    notify({ title: t('canvas.renameFailed'), description: titleError.value, status: 'error' })
-  } finally {
-    titleSaving.value = false
-  }
-}
-
-function cancelRename() {
-  renamingTitle.value = false
-  titleError.value = ''
-}
 
 function clampImportance(v: number): number {
   return Math.min(5, Math.max(1, Math.round(v || 3)))
@@ -1065,6 +1047,11 @@ function onGlobalKeydown(event: KeyboardEvent) {
 onMounted(() => {
   void loadGraph()
   window.addEventListener('keydown', onGlobalKeydown)
+  syncNarrow()
+  narrowMediaQuery?.addEventListener('change', syncNarrow)
+  headerResizeObserver = new ResizeObserver(() => updateSearchVisibility())
+  if (headerRowRef.value) headerResizeObserver.observe(headerRowRef.value)
+  updateSearchVisibility()
 })
 
 // Navigating between canvases on the same route reloads the graph
@@ -1087,84 +1074,81 @@ watch(
 
 onBeforeUnmount(() => {
   window.removeEventListener('keydown', onGlobalKeydown)
+  narrowMediaQuery?.removeEventListener('change', syncNarrow)
+  headerResizeObserver?.disconnect()
+  headerResizeObserver = null
   void positionSync.flushAll()
 })
 </script>
 
 <template>
   <div class="canvas-view">
-    <!-- Canvas header -->
-    <header v-if="graph && !error" class="canvas-view__header">
-      <div class="canvas-view__heading">
-        <UiInput
-          v-if="renamingTitle"
-          id="canvas-title-rename"
-          v-model="titleDraft"
-          class="canvas-view__rename"
-          :disabled="titleSaving"
-          :aria-label="t('canvas.renameTitle')"
-          @keydown.enter.prevent="commitRename"
-          @keydown.esc.prevent="cancelRename"
-          @focusout="commitRename"
-        />
-        <h1 v-else class="canvas-view__title">
-          {{ graph.title }}
-          <button
-            v-if="canRenameCanvas"
-            type="button"
-            class="canvas-view__rename-trigger"
-            :aria-label="t('canvas.renameTitle')"
-            @click="startRename"
-          >
-            ✎
-          </button>
-        </h1>
-        <UiBadge v-if="roleLabel">{{ roleLabel }}</UiBadge>
-        <UiBadge v-if="graph.access.publicSlug" tone="accent">{{ t('common.public') }}</UiBadge>
-      </div>
+    <!-- Unified canvas header: brand | search | actions -->
+    <!-- Оверлей шапки: первая строка + второй хэдер под ней -->
+    <div class="canvas-view__topbar">
+      <header ref="headerRowRef" class="canvas-view__header">
+        <div class="canvas-view__header-start">
+          <div class="canvas-view__brand">
+            <AppBrand />
+          </div>
+        </div>
 
-      <div class="canvas-view__toolbar">
-        <CanvasSearch
-          v-if="store.canvas"
-          ref="canvasSearchRef"
-          :canvas-id="store.canvas.id"
-          @select="onSearchSelect"
-        />
-        <TagMenu
-          v-model:open="tagMenuOpen"
-          v-model:highlighted-tag="highlightedTag"
-          @changed="onTagsChanged"
-        />
-        <ImportanceFilter v-model:open="importanceMenuOpen" />
-        <UiButton
-          v-if="canEditCanvas"
-          variant="ghost"
-          size="sm"
-          :disabled="loading"
-          @click="openArchive"
-        >
-          {{ t('canvas.archive') }}
-        </UiButton>
-        <UiButton
-          v-if="canManageCanvasAccess"
-          variant="ghost"
-          size="sm"
-          :disabled="loading"
-          @click="canvasAccessOpen = true"
-        >
-          {{ t('canvas.access') }}
-        </UiButton>
-      </div>
+        <div v-show="!searchHidden" class="canvas-view__header-center">
+          <CanvasSearch
+            v-if="graph"
+            ref="canvasSearchRef"
+            :canvas-id="graph.id"
+            @select="onSearchSelect"
+          />
+        </div>
 
-      <div class="canvas-view__meta">
-        <span v-if="brokenEdgesCount > 0" class="canvas-view__broken">
-          {{ t('canvas.brokenEdges', { count: brokenEdgesCount }) }}
-        </span>
-        <span class="canvas-view__count">{{
-          t('canvas.notesCount', { count: visibleNodes.length })
-        }}</span>
+        <div class="canvas-view__header-end">
+          <div class="canvas-view__actions">
+            <TagMenu
+              v-if="graph"
+              v-model:open="tagMenuOpen"
+              v-model:highlighted-tag="highlightedTag"
+              @changed="onTagsChanged"
+            />
+            <ImportanceFilter v-if="graph" v-model:open="importanceMenuOpen" />
+            <UiTooltip v-if="canEditCanvas" :label="t('canvas.archive')">
+              <UiButton
+                variant="surface"
+                size="sm"
+                icon
+                :aria-label="t('canvas.archive')"
+                :disabled="loading"
+                @click="openArchive"
+              >
+                <Archive :size="16" />
+              </UiButton>
+            </UiTooltip>
+            <UiTooltip v-if="canManageCanvasAccess" :label="t('canvas.access')">
+              <UiButton
+                variant="surface"
+                size="sm"
+                icon
+                :aria-label="t('canvas.access')"
+                :disabled="loading"
+                @click="canvasAccessOpen = true"
+              >
+                <Shield :size="16" />
+              </UiButton>
+            </UiTooltip>
+          </div>
+          <UserAvatarMenu :items="userMenuItems" />
+        </div>
+      </header>
+
+      <!-- Второй хэдер: слева название канваса, справа флаг доступа.
+           Одинаково на десктопе и на мобильном (≤767px). -->
+      <div v-if="graph || accessBadge" class="canvas-view__subheader">
+        <div v-if="graph" class="canvas-view__canvas-name">
+          <h1 class="canvas-view__title">{{ graph.title }}</h1>
+        </div>
+        <UiBadge v-if="accessBadge" :tone="accessBadge.tone">{{ accessBadge.label }}</UiBadge>
       </div>
-    </header>
+    </div>
 
     <!-- Loading -->
     <div v-if="loading" class="canvas-view__board canvas-view__board--loading" aria-busy="true">

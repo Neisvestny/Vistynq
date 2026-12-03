@@ -1,7 +1,9 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { Flag } from 'lucide-vue-next'
 import { useI18n } from 'vue-i18n'
 import UiButton from '@/components/ui/UiButton.vue'
+import UiTooltip from '@/components/ui/UiTooltip.vue'
 import { useNotesStore } from '@/stores/notes'
 
 const props = withDefaults(
@@ -95,15 +97,19 @@ onBeforeUnmount(() => {
 <template>
   <div ref="rootEl" class="canvas-popover">
     <span ref="triggerEl" class="canvas-popover__trigger">
-      <UiButton
-        variant="ghost"
-        size="sm"
-        :aria-expanded="isOpen"
-        aria-haspopup="dialog"
-        @click="toggleOpen"
-      >
-        {{ t('importance.title') }}
-      </UiButton>
+      <UiTooltip :label="t('importance.title')">
+        <UiButton
+          variant="surface"
+          size="sm"
+          icon
+          :aria-label="t('importance.title')"
+          :aria-expanded="isOpen"
+          aria-haspopup="dialog"
+          @click="toggleOpen"
+        >
+          <Flag :size="16" />
+        </UiButton>
+      </UiTooltip>
     </span>
 
     <div

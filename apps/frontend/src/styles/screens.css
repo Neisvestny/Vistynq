@@ -65,6 +65,19 @@
   font-size: var(--font-size-sm);
 }
 
+/* Krasnyy tekst-podskazka pod knopkoy (login) — bez fona i ramki. */
+.auth-form__error-label {
+  color: var(--color-danger);
+  font-size: var(--font-size-sm);
+  line-height: var(--line-height-base);
+}
+
+.auth-form__error-label a {
+  color: var(--color-danger);
+  font-weight: 600;
+  text-decoration: underline;
+}
+
 .auth-form__footer {
   display: flex;
   flex-direction: column;
@@ -90,7 +103,6 @@
 .auth-form__resend {
   display: flex;
   flex-direction: column;
-  gap: var(--space-2);
 }
 
 .auth-form__resend-panel {
@@ -117,25 +129,6 @@
 .auth-form__success {
   color: var(--color-success);
   font-size: var(--font-size-sm);
-}
-
-.auth-form__link-button {
-  align-self: flex-start;
-  display: inline-grid;
-  place-items: center;
-  min-height: var(--control-height-md);
-  padding: 0;
-  border: none;
-  background: none;
-  color: var(--color-accent-strong);
-  font: inherit;
-  font-size: var(--font-size-sm);
-  cursor: pointer;
-  text-align: left;
-}
-
-.auth-form__link-button:hover {
-  text-decoration: underline;
 }
 
 /* --- Шапка приложения --- */
@@ -166,6 +159,12 @@
    сами контейнеры (.container), чтобы контент совпадал с брендом в шапке. */
 .app-page__main {
   padding-block: var(--space-5);
+}
+
+/* Канвас: холст занимает почти весь экран, отступы (12px со всех сторон)
+   задаёт сам .canvas-view. */
+.app-page__main--flush {
+  padding-block: 0;
 }
 
 /* --- Заглушки экранов (R04: до появления API/R11/R25) --- */
@@ -669,46 +668,246 @@
 /* --- CanvasView (R14: read-only рендер графа) --- */
 
 .canvas-view {
+  position: relative;
   display: flex;
   flex-direction: column;
   gap: var(--space-3);
-  /* Ровно под остаток вьюпорта: шапка (64+1px) + паддинги main (2×space-5).
-     Раньше здесь был двойной вычет шапки (header-height + 7rem) и внизу
-     оставалось ~63px пустоты. */
-  height: calc(100vh - var(--header-height) - 1px - 3rem);
+  /* Холст на весь экран: марджин 12px (space-3) со всех сторон,
+     main на канвасе без padding (.app-page__main--flush). */
+  margin: var(--space-3);
+  height: calc(100vh - 2 * var(--space-3));
   min-height: 420px;
 }
 
+/* Оверлей шапки канваса: без фона и рамки, лежит поверх холста.
+   Итоговые отступы от краёв экрана строго 24px (space-5):
+   марджин холста 12px + смещение оверлея 12px.
+   Внутри: первая строка (.canvas-view__header) + второй хэдер
+   (.canvas-view__subheader) под ней. */
+.canvas-view__topbar {
+  position: absolute;
+  top: var(--space-3);
+  left: 0;
+  right: 0;
+  z-index: var(--z-sticky);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding-inline: var(--space-3);
+  /* Оверлей не перехватывает клики: холст живёт под ним. Клик проходит
+     в канвас, если он не попал на реальный элемент шапки. */
+  pointer-events: none;
+}
+
 .canvas-view__header {
+  position: relative;
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: var(--space-3);
-  flex-wrap: wrap;
+  /* Гэпы между левой и правой частями (поиск — абсолютный, по центру). */
+  gap: var(--space-5);
 }
 
-.canvas-view__heading {
+.canvas-view__header-center > *,
+.canvas-view__header-start *,
+.canvas-view__header-end *,
+.canvas-view__subheader * {
+  pointer-events: auto;
+}
+
+/* Второй хэдер: слева плашка с названием канваса, справа плашка
+   с флагом доступа (Владелец / Редактор / Только чтение) —
+   одинаково на десктопе и на мобильном (≤767px). */
+.canvas-view__subheader {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+
+.canvas-view__header-start {
   display: flex;
   align-items: center;
+  gap: var(--space-3);
+  /* Левая часть не сжимается в принципе: «таблетка» с логотипом
+     фиксирована (название живёт во втором хэдере). */
+  flex: 0 0 auto;
+  min-width: 0;
+}
+
+.canvas-view__header-start .brand {
+  flex-shrink: 0;
+}
+
+.canvas-view__brand {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  flex-shrink: 0;
+  min-width: 0;
+  height: var(--control-height-sm);
+  padding-inline: var(--space-3);
+  padding-block: 21px;
+  border-radius: var(--radius-full);
+  background: var(--color-surface);
+  box-shadow: var(--shadow-sm);
+}
+
+.canvas-view__subheader .canvas-view__canvas-name {
+  display: flex;
+  align-items: center;
+  flex: 1 1 auto;
+  min-width: 0;
+  max-width: 300px;
+  gap: var(--space-3);
+  min-width: 0;
+  height: var(--control-height-sm);
+  padding-inline: var(--space-3);
+  padding-block: var(--space-4);
+  border-radius: var(--radius-full);
+  background: var(--color-surface);
+  box-shadow: var(--shadow-sm);
+  overflow: hidden;
+}
+
+/* Средняя колонка: поиск. Первым отдаёт место боковым частям —
+   растягивается на остаток и сжимается до 200px; на мобильном ниже
+   100px строка поиска вовсе скрывается (см. updateSearchVisibility). */
+.canvas-view__header-center {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
   gap: var(--space-2);
-  flex-wrap: wrap;
+  flex: 1 1 auto;
+  min-width: 200px;
+}
+
+.canvas-view__header-end {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--space-3);
+  /* Правая часть не сжимается в принципе: кнопки и аватар фиксированы. */
+  flex: 0 0 auto;
+  /* Аватар выше логотипа по z-слою, если части пересекаются. */
+  position: relative;
+  z-index: 1;
+  white-space: nowrap;
+}
+
+/* Кнопки действий (теги, важность, архив, доступ): на десктопе —
+   в правой части шапки, на мобильном переезжают вниз экрана. */
+.canvas-view__actions {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  flex-shrink: 0;
 }
 
 .canvas-view__title {
-  font-size: 1.3rem;
-  font-weight: 600;
+  font-size: 1rem;
+  font-weight: 500;
+  line-height: var(--line-height-base);
+  min-width: 0;
+  /* Название ужимается до потолка плашки (300px), сама плашка не сжимается. */
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
-.canvas-view__meta {
-  display: flex;
-  align-items: center;
-  gap: var(--space-3);
-  color: var(--color-text-muted);
-  font-size: 0.85rem;
+/* Плашка флага доступа повторяет по размерам плашку названия:
+   те же высота, отступы и кегль — верстка второго хэдера не рушится. */
+.canvas-view__subheader .ui-badge {
+  height: var(--control-height-sm);
+  padding-inline: var(--space-3);
+  padding-block: var(--space-4);
+  font-size: 1rem;
+  line-height: var(--line-height-base);
+  flex-shrink: 0;
 }
 
-.canvas-view__broken {
-  color: var(--importance-4);
+/* --- Адаптив шапки канваса --- */
+
+/* ≤767px: доска на весь экран (марджин 0), отступы интерфейса от
+   краёв — 12px (space-3). Кнопки действий (теги, важность, архив,
+   доступ) переезжают вниз экрана справа. */
+@media (max-width: 767px) {
+  .canvas-view {
+    margin: 0;
+    height: 100vh;
+    height: 100dvh;
+  }
+
+  .canvas-view__actions {
+    position: fixed;
+    right: var(--space-3);
+    bottom: var(--space-3);
+    z-index: var(--z-sticky);
+    gap: var(--space-3);
+  }
+
+  .canvas-view__actions .ui-btn {
+    height: 2.75rem;
+    width: 2.75rem;
+  }
+
+  .canvas-view__actions svg {
+    width: 20px;
+    height: 20px;
+  }
+
+  .canvas-search__input {
+    height: 2.75rem;
+  }
+
+  /* Поиск на телефоне сжимается до 100px, ниже — скрывается целиком. */
+  .canvas-view__header-center {
+    min-width: 100px;
+  }
+
+  /* Второй хэдер: название слева, флаг доступа справа. */
+  .canvas-view__subheader {
+    justify-content: space-between;
+    flex-wrap: nowrap;
+    gap: var(--space-3);
+  }
+
+  /* Плашка названия и флага доступа на телефоне крупнее: 40px
+     (control-height-md), отступы по бокам 16px, кегль 18px.
+     Обе плашки получают одинаковые размеры — верстка не рушится. */
+  .canvas-view__subheader .canvas-view__canvas-name,
+  .canvas-view__subheader .ui-badge {
+    height: 2.5rem; /* 40px вместо 32px */
+    padding-inline: var(--space-4); /* 16px вместо 12px */
+    font-size: var(--font-size-lg); /* 18px вместо 16px */
+  }
+
+  /* У .canvas-view__title свой кегль 1rem в базе — без этого правила
+     фон стал бы 40px, а текст остался бы 16px. */
+  .canvas-view__subheader .canvas-view__title {
+    font-size: var(--font-size-lg);
+  }
+
+  /* Поповеры нижней панели открываются вверх и прижаты к правому краю
+     (перебивают scoped-стили компонентов по специфичности). */
+  .canvas-view__header-end .canvas-view__actions .canvas-popover__panel {
+    top: auto;
+    bottom: calc(100% + 6px);
+    left: auto;
+    right: 0;
+    min-width: min(320px, calc(100vw - 2 * var(--space-3)));
+    max-width: calc(100vw - 2 * var(--space-3));
+  }
+
+  /* Выпадающий список поиска — по центру экрана, не сжимается со строкой. */
+  .canvas-search__dropdown {
+    right: auto;
+    left: 50%;
+    width: min(26rem, calc(100vw - 2 * var(--space-3)));
+    transform: translateX(-50%);
+  }
 }
 
 .canvas-view__board {
@@ -865,15 +1064,7 @@
   gap: var(--space-3);
 }
 
-/* R27: панель инструментов канваса и вспомогательные элементы */
-.canvas-view__toolbar {
-  display: flex;
-  align-items: center;
-  gap: 0.5rem;
-  flex-wrap: wrap;
-  flex: 1 1 420px;
-  justify-content: flex-end;
-}
+/* R27: панель инструментов канваса — кнопки живут в .canvas-view__header-end */
 
 .canvas-view__file-input {
   display: none;
@@ -1186,10 +1377,6 @@
 
 /* --- Канвас: недостающие состояния --- */
 
-.canvas-view__count {
-  margin-left: auto;
-}
-
 .canvas-view__empty--filtered {
   border-color: var(--color-border-strong);
 }
@@ -1233,6 +1420,9 @@
 
 .canvas-search {
   position: relative;
+  width: min(100%, 26rem);
+  /* По центру колонки, если колонка шире поиска. */
+  margin-inline: auto;
 }
 
 .canvas-search__field {
@@ -1244,13 +1434,36 @@
 .canvas-search__icon {
   position: absolute;
   left: var(--space-3);
+  top: 50%;
+  transform: translateY(-50%);
+  display: flex;
   color: var(--color-text-muted);
   pointer-events: none;
 }
 
+/* Поисковая строка в единой шапке канваса. */
 .canvas-search__input {
   width: 100%;
-  padding-left: 2.35rem;
+  height: var(--control-height-md);
+  padding-inline: 2.4rem var(--space-3);
+  border: 1px solid var(--color-control-border);
+  border-radius: var(--radius-full);
+  background: var(--color-surface);
+  color: var(--color-text);
+  font-size: var(--control-font-size);
+  transition: border-color var(--transition-fast);
+}
+
+.canvas-search__input::placeholder {
+  color: var(--color-text-muted);
+}
+
+.canvas-search__input:hover {
+  border-color: var(--color-accent);
+}
+
+.canvas-search__input:focus-visible {
+  border-color: var(--color-accent);
 }
 
 .canvas-search__dropdown {
