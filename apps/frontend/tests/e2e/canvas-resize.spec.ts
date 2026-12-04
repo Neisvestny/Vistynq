@@ -9,6 +9,8 @@ import type { BrowserContext, Page } from '@playwright/test'
  * Второй сценарий: автоимя «Заметка N» при создании, кегль заголовка,
  * заполняющий бокс (min 12px + line-clamp), лимиты размера 60..400 (0008,
  * 0009) и режим ресайза (текст скрыт, бокс полупрозрачен).
+ * Третий сценарий: на узкой заметке невлезающие точки тегов заменяются
+ * счётчиком «+N» (fitDots в NoteNode, docs/ui-ux.md §2).
  *
  * Раньше ресайз молча не работал: NodeResizeControl не получал node-id и
  * d3-drag не стартовал — спека ловит такой регресс напрямую в браузере.
@@ -442,5 +444,76 @@ test.describe('canvas: note resize handles', () => {
       .locator('.note-node__content')
       .evaluate((el) => el.scrollHeight - el.clientHeight)
     expect(overflowPx, 'контент не вылезает за бокс — скролла нет').toBeLessThanOrEqual(0)
+  })
+
+  test('много тегов на узкой заметке: невлезающие точки заменяются «+N»', async ({
+    page,
+    context,
+  }) => {
+    test.setTimeout(120_000)
+
+    uniqueEmail = newEmail()
+    await bootstrap(context)
+    const canvasId = await createCanvas(context)
+    const noteId = await createNote(context, canvasId)
+
+    // Пять тегов, все висят на заметке.
+    const token = await loginToken(context)
+    const tagIds: string[] = []
+    for (let i = 1; i <= 5; i++) {
+      const tagRes = await context.request.post(`${API_BASE}/canvases/${canvasId}/tags`, {
+        headers: { Authorization: `Bearer ${token}` },
+        data: { name: `e2e-tag-${i}` },
+      })
+      expect([201, 409], `POST /canvases/…/tags ${i} → ${tagRes.status()}`).toContain(
+        tagRes.status()
+      )
+      tagIds.push(((await tagRes.json()).id as string) ?? '')
+      expect(tagIds[i - 1]).not.toBe('')
+    }
+    const patchTags = await context.request.patch(`${API_BASE}/notes/${noteId}`, {
+      headers: { Authorization: `Bearer ${token}` },
+      data: { tagIds },
+    })
+    expect(patchTags.status(), 'PATCH /notes/… (5 tagIds)').toBe(200)
+
+    // Заметка на минимуме (60px): ряд из пять точек с счётчиком не влезает.
+    const patchNode = await context.request.patch(
+      `${API_BASE}/canvases/${canvasId}/nodes/${noteId}`,
+      {
+        headers: { Authorization: `Bearer ${token}` },
+        data: { x: 80, y: 60, width: 60, height: 60 },
+      }
+    )
+    expect(patchNode.status(), 'PATCH узкой ширины ноды').toBe(204)
+
+    await page.goto(`${UI_BASE}/canvas/${canvasId}`)
+    const node = page.locator('.vue-flow__node-note').filter({ hasText: NOTE_TITLE })
+    await expect(node).toBeVisible()
+
+    const dots = node.locator('.note-node__dots .note-node__dot')
+    await expect(dots, 'все точки в DOM — fitDots прячет их v-show').toHaveCount(5)
+
+    const more = node.locator('.note-node__dots-more')
+    await expect(more, 'невлезающие точки заменены счётчиком').toBeVisible()
+
+    const visibleDots = await dots.evaluateAll(
+      (els) => els.filter((el) => (el as HTMLElement).style.display !== 'none').length
+    )
+    const hidden = Number((await more.textContent())?.replace('+', ''))
+    expect(visibleDots, 'хотя бы часть точек помещается').toBeGreaterThan(0)
+    expect(visibleDots + hidden, 'счётчик = число скрытых точек').toBe(5)
+
+    // Локализованный title (plural vue-i18n) начинается с числа скрытых.
+    const title = await more.getAttribute('title')
+    expect(title).toMatch(new RegExp(`^${hidden}\\s`))
+
+    // Ряд точек не вылезает за правый паддинг ноды (симметрия --note-pad-x).
+    const nodeBox = (await node.boundingBox())!
+    const rowBox = (await node.locator('.note-node__dots').boundingBox())!
+    expect(rowBox.x + rowBox.width, 'правый край ряда внутри ноды').toBeLessThanOrEqual(
+      nodeBox.x + nodeBox.width + 1
+    )
+    expect(rowBox.x, 'левый край ряда внутри ноды').toBeGreaterThanOrEqual(nodeBox.x - 1)
   })
 })

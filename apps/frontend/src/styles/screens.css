@@ -935,13 +935,16 @@
   animation: dashboard-skeleton 1.2s ease-in-out infinite;
 }
 
-/* Нода заметки */
+/* Нода заметки.
+   --note-pad-x — симметричный горизонтальный отступ: padding ноды и инсет
+   ряда точек тегов (docs/ui-ux.md §2). */
 .note-node {
+  --note-pad-x: 0.7rem;
   position: relative;
   display: flex;
   flex-direction: column;
   width: 100%;
-  padding: 0.55rem 0.7rem;
+  padding: 0.55rem var(--note-pad-x);
   border: 2px solid var(--color-border-strong);
   border-radius: var(--radius-sm);
   background: var(--color-surface);
@@ -1073,21 +1076,36 @@
 }
 
 /* Точки тегов по верхней грани заметки (docs/ui-ux.md §2): полные названия —
-   в карточке, которая видна, пока заметка выделена. */
+   в карточке, которая видна, пока заметка выделена. Ряд зажат инсетами
+   --note-pad-x (симметрично padding'у ноды): что не помещается — NoteNode
+   fitDots() прячет и показывает счётчик «+N». */
 .note-node__dots {
   position: absolute;
   top: -4px;
-  left: 10px;
+  right: var(--note-pad-x);
+  left: var(--note-pad-x);
   display: flex;
+  align-items: center;
   gap: 3px;
 }
 
 .note-node__dot {
+  flex: none;
   width: 7px;
   height: 7px;
   border: 1px solid var(--color-surface);
   border-radius: var(--radius-full);
   box-shadow: 0 1px 2px rgb(0 0 0 / 30%);
+}
+
+/* Счётчик невлезивших точек: те же 7px высотой, что и точка. */
+.note-node__dots-more {
+  flex: none;
+  height: 7px;
+  font-size: 0.6rem;
+  line-height: 7px;
+  color: var(--color-text-muted);
+  white-space: nowrap;
 }
 
 /* Заметка с открытой карточкой тегов — поверх соседних нод (у нод своя

@@ -18,7 +18,7 @@ export interface NoteNodeData {
 </script>
 
 <script setup lang="ts">
-import { computed, nextTick, onMounted, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { NodeResizeControl, type ControlPosition } from '@vue-flow/node-resizer'
 import { Lock } from 'lucide-vue-next'
@@ -209,15 +209,97 @@ function fitTitle(): void {
   }
 }
 
+/** Ряд точек тегов (верхняя грань) — для замеров fitDots. */
+const dotsEl = ref<HTMLElement | null>(null)
+/** Сколько точек показывать в ряд; Infinity — всё (замеров ещё нет). */
+const visibleDotCount = ref(Number.POSITIVE_INFINITY)
+
+/**
+ * Подгонка ряда точек под ширину ноды (docs/ui-ux.md §2): сколько точек
+ * помещается вместе со счётчиком «+N» невлезивших. Замеры: clientWidth
+ * ряда, offsetWidth точки/счётчика, gap по offsetLeft. Ширина счётчика
+ * зависит от числа скрытых точек (число разрядов) — итерируемся до
+ * стабилизации, не больше 4 раз (монотонная сходимость: k только убывает,
+ * ширина счётчика при этом не убывает). Без измеримого layout (jsdom,
+ * первый кадр) показываем все точки.
+ */
+let fitRun = 0
+async function fitDots(): Promise<void> {
+  const run = ++fitRun
+  const box = dotsEl.value
+  const total = props.data.tags.length
+  if (!box || total === 0) return
+
+  // Честные замеры: показать все точки, затем ужать до влезающих.
+  visibleDotCount.value = total
+  await nextTick()
+  if (run !== fitRun) return
+
+  const avail = box.clientWidth
+  if (avail <= 0) return
+  const dots = box.querySelectorAll<HTMLElement>('.note-node__dot')
+  const first = dots[0]
+  const dotW = first?.offsetWidth ?? 0
+  if (!first || dotW <= 0) return
+  const second = dots[1]
+  const gap = second ? second.offsetLeft - first.offsetLeft - dotW : 0
+  const pitch = dotW + gap
+  if (total * pitch - gap <= avail) return // всё влезает — счётчика нет
+
+  let k = Math.floor((avail + gap) / pitch)
+  for (let i = 0; i < 4; i++) {
+    k = Math.max(0, Math.min(k, total - 1))
+    visibleDotCount.value = k
+    await nextTick()
+    if (run !== fitRun) return
+    const counterW = box.querySelector<HTMLElement>('.note-node__dots-more')?.offsetWidth ?? 0
+    if (counterW <= 0) break // счётчик не измерим — оставляем k без него
+    const next = Math.floor((avail - counterW + gap) / pitch)
+    if (next >= k) break // стабилизация
+    k = next
+  }
+  visibleDotCount.value = Math.max(0, Math.min(k, total - 1))
+}
+
+/** Изменились ширина ноды/точки (ресайз, шрифт, мобильный кегль) — пересчитать. */
+let dotsObserver: ResizeObserver | null = null
+let dotsMedia: MediaQueryList | null = null
+const onDotsMediaChange = (): void => {
+  void fitDots()
+}
+
 onMounted(() => {
   refitTitle()
-  // Веб-шрифт подгрузился позже — кегль мог измениться (в jsdom fonts нет).
+  void fitDots()
+  // Веб-шрифт подгрузился позже — кегль и ширина точек могли измениться (в jsdom fonts нет).
   const fonts = (document as { fonts?: FontFaceSet }).fonts
-  fonts?.ready.then(() => fitTitle())
+  fonts?.ready.then(() => {
+    fitTitle()
+    void fitDots()
+  })
+  if (typeof ResizeObserver !== 'undefined') {
+    dotsObserver = new ResizeObserver(() => void fitDots())
+    if (rootEl.value) dotsObserver.observe(rootEl.value)
+  }
+  // Под палец точки крупнее на мобильном — ширина ряда другая (в jsdom matchMedia нет).
+  if (typeof window.matchMedia === 'function') {
+    dotsMedia = window.matchMedia('(max-width: 767px)')
+    dotsMedia.addEventListener('change', onDotsMediaChange)
+  }
 })
+
+onBeforeUnmount(() => {
+  dotsObserver?.disconnect()
+  dotsMedia?.removeEventListener('change', onDotsMediaChange)
+})
+
 watch(() => props.data.title, refitTitle)
 watch(() => props.data.fixedHeight, refitTitle)
 watch(hasBadges, refitTitle)
+watch(
+  () => props.data.tags,
+  () => void fitDots()
+)
 watch(
   () => props.resizing,
   (wasResizing) => {
@@ -312,15 +394,23 @@ function onResizeEnd(event: { params: { width: number; height: number; x: number
       </span>
     </div>
 
-    <!-- Точки тегов по верхней грани; полные названия — в карточке при выделении. -->
-    <div v-if="data.tags.length" class="note-node__dots">
+    <!-- Точки тегов по верхней грани; полные названия — в карточке при выделении.
+         Невлезающие точки прячет fitDots и заменяет счётчиком «+N». -->
+    <div v-if="data.tags.length" ref="dotsEl" class="note-node__dots">
       <span
-        v-for="tag in data.tags"
+        v-for="(tag, index) in data.tags"
+        v-show="index < visibleDotCount"
         :key="tag"
         class="note-node__dot"
         :style="tagDotStyle(tag)"
         :title="tag"
       ></span>
+      <span
+        v-if="data.tags.length > visibleDotCount"
+        class="note-node__dots-more"
+        :title="t('note.tagsMore', { count: data.tags.length - visibleDotCount })"
+        >+{{ data.tags.length - visibleDotCount }}</span
+      >
     </div>
 
     <!-- Карточка тегов: справа от заметки, по выделению, в read-only — по hover (pointer-events выключены, чтобы не мешать кликам). Во время ресайза скрыта вместе с текстом. -->

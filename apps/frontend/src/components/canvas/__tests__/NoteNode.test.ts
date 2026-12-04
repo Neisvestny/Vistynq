@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount } from '@vue/test-utils'
 import { NodeResizeControl } from '@vue-flow/node-resizer'
 import { createTestI18n } from '@/test/i18n'
@@ -273,5 +273,106 @@ describe('NoteNode динамический кегль заголовка', () =
     expect(mountNode({ visibility: 'private' }).classes()).toContain('note-node--has-badges')
     expect(mountNode({ archived: true }).classes()).toContain('note-node--has-badges')
     expect(mountNode().classes()).not.toContain('note-node--has-badges')
+  })
+})
+
+describe('NoteNode точки тегов: ряд и счётчик «+N»', () => {
+  afterEach(() => vi.restoreAllMocks())
+
+  /**
+   * Мокаем замеры ряда (jsdom не считает layout): ряд шириной rowWidth,
+   * точка dotWidth + gap, счётчик counterWidth (вне зависимости от числа).
+   */
+  function stubDotsLayout(opts: {
+    rowWidth: number
+    dotWidth: number
+    gap: number
+    counterWidth: number
+  }) {
+    vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockImplementation(function (
+      this: HTMLElement
+    ) {
+      return this.classList.contains('note-node__dots') ? opts.rowWidth : 0
+    })
+    vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockImplementation(function (
+      this: HTMLElement
+    ) {
+      if (this.classList.contains('note-node__dot')) return opts.dotWidth
+      if (this.classList.contains('note-node__dots-more')) return opts.counterWidth
+      return 0
+    })
+    vi.spyOn(HTMLElement.prototype, 'offsetLeft', 'get').mockImplementation(function (
+      this: HTMLElement
+    ) {
+      if (this.classList.contains('note-node__dot')) {
+        const siblings = Array.from(this.parentElement?.children ?? [])
+        return siblings.indexOf(this) * (opts.dotWidth + opts.gap)
+      }
+      return 0
+    })
+  }
+
+  const SIX_TAGS = ['t1', 't2', 't3', 't4', 't5', 't6']
+
+  /** v-show прячет через inline display: none (isVisible в jsdom ненадёжен). */
+  function shown(d: { attributes: (name: string) => string | undefined }): boolean {
+    return !d.attributes('style')?.includes('display: none')
+  }
+
+  it('все точки влезают — ни одного скрытия и никакого счётчика', async () => {
+    stubDotsLayout({ rowWidth: 100, dotWidth: 7, gap: 3, counterWidth: 15 })
+    const wrapper = mountNode({ tags: SIX_TAGS })
+    await flushPromises()
+
+    const dots = wrapper.findAll('.note-node__dots .note-node__dot')
+    expect(dots).toHaveLength(6)
+    expect(dots.every(shown)).toBe(true)
+    expect(wrapper.find('.note-node__dots-more').exists()).toBe(false)
+  })
+
+  it('не влезает — хвост точек скрыт, вместо него «+N» (с местом под счётчик)', async () => {
+    // avail=50, pitch=10: без счётчика влезло бы 5, но счётчик (15px)
+    // откусывает ряд до 3 точек → скрыто 3.
+    stubDotsLayout({ rowWidth: 50, dotWidth: 7, gap: 3, counterWidth: 15 })
+    const wrapper = mountNode({ tags: SIX_TAGS })
+    await flushPromises()
+
+    const dots = wrapper.findAll('.note-node__dots .note-node__dot')
+    expect(dots.filter(shown)).toHaveLength(3)
+    const more = wrapper.find('.note-node__dots-more')
+    expect(more.exists()).toBe(true)
+    expect(more.text()).toBe('+3')
+    // локализованный title через plural vue-i18n
+    expect(more.attributes('title')).toBe('3 тега')
+  })
+
+  it('не влезает даже одна точка — только «+N»', async () => {
+    stubDotsLayout({ rowWidth: 12, dotWidth: 7, gap: 3, counterWidth: 15 })
+    const wrapper = mountNode({ tags: SIX_TAGS })
+    await flushPromises()
+
+    const dots = wrapper.findAll('.note-node__dots .note-node__dot')
+    expect(dots.filter(shown)).toHaveLength(0)
+    expect(wrapper.find('.note-node__dots-more').text()).toBe('+6')
+  })
+
+  it('счётчик пересчитывается при смене тегов заметки', async () => {
+    stubDotsLayout({ rowWidth: 50, dotWidth: 7, gap: 3, counterWidth: 15 })
+    const wrapper = mountNode({ tags: SIX_TAGS })
+    await flushPromises()
+    expect(wrapper.find('.note-node__dots-more').text()).toBe('+3')
+
+    await wrapper.setProps({ data: makeData({ tags: [...SIX_TAGS, 't7'] }) })
+    await flushPromises()
+    expect(wrapper.find('.note-node__dots-more').text()).toBe('+4')
+  })
+
+  it('без измеримого layout (jsdom) — все точки видимы, счётчика нет', async () => {
+    const wrapper = mountNode({ tags: SIX_TAGS })
+    await flushPromises()
+
+    const dots = wrapper.findAll('.note-node__dots .note-node__dot')
+    expect(dots.every(shown)).toBe(true)
+    expect(wrapper.find('.note-node__dots-more').exists()).toBe(false)
   })
 })

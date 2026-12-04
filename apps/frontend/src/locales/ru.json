@@ -380,6 +380,7 @@
     "importanceLabel": "Важность",
     "importanceLevel": "Важность {level}",
     "tagsLabel": "Теги",
+    "tagsMore": "{count} тег | {count} тега | {count} тегов",
     "removeTag": "Убрать тег {name}",
     "noTags": "Теги не заданы",
     "findOrAddTag": "Найти или добавить тег…",

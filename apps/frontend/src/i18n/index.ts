@@ -42,12 +42,36 @@ export function persistLocale(locale: AppLocale): void {
 const initialLocale = detectLocale()
 applyDocumentLocale(initialLocale)
 
+/**
+ * Правила множественного числа (ключи с «A | B | C» в локалях).
+ * Дефолт vue-i18n не знает ru-форм и выбирал бы «1 заметок»;
+ * правила используются и в тестовом i18n (src/test/i18n.ts).
+ */
+export function ruPluralRule(choice: number, choicesLength: number): number {
+  if (choice === 0) return Math.min(2, choicesLength - 1)
+  const mod10 = choice % 10
+  const mod100 = choice % 100
+  if (mod10 === 1 && mod100 !== 11) return 0
+  if (mod10 >= 2 && mod10 <= 4 && (mod100 < 12 || mod100 > 14)) return 1
+  return Math.min(2, choicesLength - 1)
+}
+
+export function enPluralRule(choice: number): number {
+  return choice === 1 ? 0 : 1
+}
+
+export const PLURALIZATION_RULES = {
+  ru: ruPluralRule,
+  en: enPluralRule,
+} as const
+
 export const i18n = createI18n({
   legacy: false,
   globalInjection: true,
   locale: initialLocale,
   fallbackLocale: 'ru',
   messages: { ru, en },
+  pluralRules: PLURALIZATION_RULES,
   missingWarn: import.meta.env.DEV,
   fallbackWarn: import.meta.env.DEV,
 })

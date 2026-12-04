@@ -380,6 +380,7 @@
     "importanceLabel": "Importance",
     "importanceLevel": "Importance {level}",
     "tagsLabel": "Tags",
+    "tagsMore": "{count} tag | {count} tags",
     "removeTag": "Remove tag {name}",
     "noTags": "No tags set",
     "findOrAddTag": "Find or add tag…",
