@@ -72,7 +72,7 @@ describe('NoteNode resize handles (как рамка выделения в Пе�
     expect(wrapper.findAll('.vue-flow__resize-control')).toHaveLength(8)
   })
 
-  it('resize-end клампит ширину 40..400 и высоту 40..400', async () => {
+  it('resize-end клампит ширину 60..400 и высоту 60..400', async () => {
     const wrapper = mountNode({ canMove: true }, { selected: true })
     const control = wrapper.findComponent(NodeResizeControl)
     expect(control.exists()).toBe(true)
@@ -84,10 +84,32 @@ describe('NoteNode resize handles (как рамка выделения в Пе�
     expect(wrapper.emitted('resize-end')?.[0]?.[0]).toEqual({
       id: 'n1',
       width: 400,
-      height: 40,
+      height: 60,
       x: 10,
       y: 20,
     })
+  })
+
+  it('во время жеста ресайза бокс переходит в режим note-node--resizing', async () => {
+    const wrapper = mountNode({ canMove: true }, { selected: true })
+    expect(wrapper.classes()).not.toContain('note-node--resizing')
+
+    await wrapper.setProps({ resizing: true })
+    expect(wrapper.classes()).toContain('note-node--resizing')
+
+    await wrapper.setProps({ resizing: false })
+    expect(wrapper.classes()).not.toContain('note-node--resizing')
+  })
+
+  it('карточка тегов во время ресайза скрыта вместе с текстом', async () => {
+    const wrapper = mountNode({ canMove: true, tags: ['alpha'] }, { selected: true })
+    expect(wrapper.find('.note-node__tag-card').exists()).toBe(true)
+
+    await wrapper.setProps({ resizing: true })
+    expect(wrapper.find('.note-node__tag-card').exists()).toBe(false)
+
+    await wrapper.setProps({ resizing: false })
+    expect(wrapper.find('.note-node__tag-card').exists()).toBe(true)
   })
 })
 
@@ -220,6 +242,19 @@ describe('NoteNode динамический кегль заголовка', () =
     expect(title.style.webkitLineClamp).toBe('1')
     // line-clamp требует display: -webkit-box из CSS
     expect(title.style.display).toBe('')
+  })
+
+  it('субпиксельный перерост не считается «влезающим» — иначе в боксе был бы скролл', async () => {
+    const wrapper = mountNode()
+    // Замер всегда на 0.5px выше бокса: раньше допуск 1px пускал его в «влезает».
+    const title = stubLayout(wrapper, 100, () => 100.5)
+
+    await wrapper.setProps({ data: makeData({ fixedHeight: true }) })
+    await flushPromises()
+
+    expect(title.style.fontSize).toBe('12px')
+    expect(title.style.display).toBe('')
+    expect(title.style.webkitLineClamp).toBe('6')
   })
 
   it('авто-высота: кегль базовый — размер заметки меняет только пользователь', async () => {

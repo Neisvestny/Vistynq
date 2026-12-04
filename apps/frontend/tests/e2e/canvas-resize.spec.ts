@@ -7,7 +7,8 @@ import type { BrowserContext, Page } from '@playwright/test'
  * resize в обе измерения и персист высоты через PATCH (0007_note_height.sql);
  * теги — точки по верхней грани + карточка со списком по выделению.
  * Второй сценарий: автоимя «Заметка N» при создании, кегль заголовка,
- * заполняющий бокс (min 12px + line-clamp), лимиты размера 40..400 (0008).
+ * заполняющий бокс (min 12px + line-clamp), лимиты размера 60..400 (0008,
+ * 0009) и режим ресайза (текст скрыт, бокс полупрозрачен).
  *
  * Раньше ресайз молча не работал: NodeResizeControl не получал node-id и
  * d3-drag не стартовал — спека ловит такой регресс напрямую в браузере.
@@ -250,7 +251,7 @@ test.describe('canvas: note resize handles', () => {
     ).toBeLessThan(5)
   })
 
-  test('автоимя «Заметка N», кегль заполняет бокс, размеры 40..400', async ({ page, context }) => {
+  test('автоимя «Заметка N», кегль заполняет бокс, размеры 60..400', async ({ page, context }) => {
     test.setTimeout(120_000)
 
     uniqueEmail = newEmail()
@@ -355,7 +356,7 @@ test.describe('canvas: note resize handles', () => {
     const grown = growPatchRes.request().postDataJSON() as { width: number; height: number }
     expect(grown.width, 'ширина упёрлась в максимум 400').toBeLessThanOrEqual(400)
     expect(Math.abs(grown.width - 400), 'width = ровно 400 на упоре').toBeLessThan(3)
-    expect(grown.height, 'высота в пределах 40..400').toBeLessThanOrEqual(400)
+    expect(grown.height, 'высота в пределах 60..400').toBeLessThanOrEqual(400)
 
     // Фикс-высота + большой бокс: кегль вырос выше базовых 0.9rem (≈14.4px) —
     // заголовок заполняет бокс. fit срабатывает на конце жеста ресайза.
@@ -370,7 +371,16 @@ test.describe('canvas: note resize handles', () => {
       'влезающий текст без обрезки'
     ).toBe('unset')
 
-    // --- Сжимаем до минимума 40×40: кегль падает на 12px + line-clamp + … ---
+    // После подгонки текст не вылезает за бокс — прокрутка не появляется.
+    expect(
+      await first
+        .locator('.note-node__content')
+        .evaluate((el) => el.scrollHeight - el.clientHeight),
+      'контент после fit не вылезает за бокс'
+    ).toBeLessThanOrEqual(0)
+
+    // --- Сжимаем до минимума 60×60: кегль упирается в минимум, лишние
+    // строки обрезаются line-clamp; прокрутки внутри бокса не появляется. ---
     const shrinkPatch = page.waitForResponse(
       (r) => r.request().method() === 'PATCH' && r.url().includes('/nodes/')
     )
@@ -381,19 +391,56 @@ test.describe('canvas: note resize handles', () => {
     await page.mouse.move(shrinkX, shrinkY)
     await page.mouse.down()
     await page.mouse.move(nodeBox.x + 4, nodeBox.y + 4, { steps: 14 })
+
+    // Режим ресайза: текст и бейджи скрыты, бокс полупрозрачный.
+    const ghost = first.locator('.note-node')
+    await expect(ghost, 'во время жеста — класс note-node--resizing').toHaveClass(
+      /note-node--resizing/
+    )
+    await expect
+      .poll(
+        () =>
+          first
+            .locator('.note-node__content')
+            .evaluate((el) => window.getComputedStyle(el).opacity),
+        { timeout: 5000 }
+      )
+      .toBe('0')
+
     await page.mouse.up()
+    await expect(ghost, 'после жеста режим снят').not.toHaveClass(/note-node--resizing/)
 
     const shrinkPatchRes = await shrinkPatch
     const shrunk = shrinkPatchRes.request().postDataJSON() as { width: number; height: number }
-    expect(shrunk.width, 'минимум по ширине — 40').toBe(40)
-    expect(shrunk.height, 'минимум по высоте — 40').toBe(40)
+    expect(shrunk.width, 'минимум по ширине — 60').toBe(60)
+    expect(shrunk.height, 'минимум по высоте — 60').toBe(60)
 
+    // Кегль доведён до бокса: не ниже минимума, текст либо влез целиком,
+    // либо обрезан line-clamp — и в том, и в другом случае контент не вылезает
+    // за край контейнера, т.е. в заметке не появляется прокрутка.
     await expect
-      .poll(() => title.evaluate((el) => (el as HTMLElement).style.fontSize), { timeout: 5000 })
-      .toBe('12px')
-    expect(
-      await title.evaluate((el) => (el as HTMLElement).style.webkitLineClamp),
-      'на минимуме текст не уменьшается, а обрезается по строкам'
-    ).toBe('1')
+      .poll(
+        () => title.evaluate((el) => Number.parseFloat((el as HTMLElement).style.fontSize || '0')),
+        { timeout: 5000 }
+      )
+      .toBeGreaterThanOrEqual(12)
+
+    const fitState = await title.evaluate((el) => ({
+      display: (el as HTMLElement).style.display,
+      clamp: (el as HTMLElement).style.webkitLineClamp,
+    }))
+    if (fitState.display === 'block') {
+      expect(fitState.clamp, 'влезающий текст без обрезки').toBe('unset')
+    } else {
+      expect(
+        Number(fitState.clamp),
+        'невлезающий текст обрезается line-clamp с многоточием'
+      ).toBeGreaterThan(0)
+    }
+
+    const overflowPx = await first
+      .locator('.note-node__content')
+      .evaluate((el) => el.scrollHeight - el.clientHeight)
+    expect(overflowPx, 'контент не вылезает за бокс — скролла нет').toBeLessThanOrEqual(0)
   })
 })

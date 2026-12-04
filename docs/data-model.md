@@ -86,8 +86,8 @@ CHECK: `(access_level = 'public') = (public_slug IS NOT NULL)`. Индекс `(o
 | is_relevant | boolean NOT NULL DEFAULT true | false = «неактуально», в архиве |
 | visibility | text NOT NULL DEFAULT 'public' CHECK IN ('public','private') | |
 | x, y | double precision NOT NULL DEFAULT 0 | позиция ноды |
-| width | int NOT NULL DEFAULT 220 CHECK BETWEEN 40 AND 400 | ширина ноды (0008) |
-| height | int NULL CHECK (IS NULL OR BETWEEN 40 AND 400) | фиксированная высота; `NULL` — авто по содержимому (0007, диапазон 0008) |
+| width | int NOT NULL DEFAULT 220 CHECK BETWEEN 60 AND 400 | ширина ноды (0008, 0009) |
+| height | int NULL CHECK (IS NULL OR BETWEEN 60 AND 400) | фиксированная высота; `NULL` — авто по содержимому (0007, диапазон 0008–0009) |
 | created_at / updated_at | timestamptz | |
 | deleted_at | timestamptz NULL | soft delete |
 

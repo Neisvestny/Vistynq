@@ -6,11 +6,13 @@
  * если и на min не влезает, текст не уменьшается дальше, а обрезается
  * многоточием на столько строк, сколько влезет (см. clampLineCount).
  *
+ * Порог строгий (measure ≤ availH без допусков): в боксе с overflow:hidden
+ * любой перерост — это либо полоса прокрутки, либо срезанный край строки.
+ * Округление до целых px делает только более консервативным выбор кегля.
+ *
  * Функции чистые (замер высоты передаётся колбэком) — тестируются без DOM.
  */
 
-/** Допуск замера: браузер отдаёт высоту в целых px. */
-const TOLERANCE_PX = 1
 /** Точность бинарного поиска по кеглю. */
 const PRECISION_PX = 0.25
 /**
@@ -35,7 +37,7 @@ export interface FitFontOptions {
  * Если уже min не влезает — возвращает min (вызывающий включает обрезку).
  */
 export function findFitFontSize({ availH, min, base, measure }: FitFontOptions): number {
-  const fits = (size: number): boolean => measure(size) <= availH + TOLERANCE_PX
+  const fits = (size: number): boolean => measure(size) <= availH
 
   if (!fits(min)) return min
 
@@ -66,7 +68,9 @@ export function findFitFontSize({ availH, min, base, measure }: FitFontOptions):
  * Сколько строк высоты availH влезет при кегле size (line-height = lh).
  * Для line-clamp: минимум 1 строка (с многоточием), даже если строка
  * сама не помещается целиком — текст обрезается, а не исчезает.
+ * Строгий floor без допуска: N строк обязаны быть не выше бокса, иначе
+ * у обрезанного текста появляется скролл (overflow контента).
  */
 export function clampLineCount(availH: number, fontSize: number, lh: number): number {
-  return Math.max(1, Math.floor((availH + TOLERANCE_PX) / (fontSize * lh)))
+  return Math.max(1, Math.floor(availH / (fontSize * lh)))
 }

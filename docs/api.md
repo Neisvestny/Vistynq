@@ -76,7 +76,7 @@
 | GET | `/canvases/{id}/graph` | ≥viewer | загрузка канваса целиком (см. ниже) |
 | PATCH | `/canvases/{id}` | **owner** | `{title?}`; пустое тело — no-op |
 | DELETE | `/canvases/{id}` | owner | hard delete с каскадом (заметки, ссылки, теги, доступы, инвайты, tombstone, вложения) → 204 |
-| PATCH | `/canvases/{id}/nodes/{noteId}` | ≥editor канваса или автор заметки | `{x?, y?, width?, height?}` (width 40..400, height 40..400) → 204; дебаунс на клиенте; `height` отсутствует/`null` — высота не меняется |
+| PATCH | `/canvases/{id}/nodes/{noteId}` | ≥editor канваса или автор заметки | `{x?, y?, width?, height?}` (width 60..400, height 60..400) → 204; дебаунс на клиенте; `height` отсутствует/`null` — высота не меняется |
 | GET | `/canvases/{id}/search?q=&page=&perPage=` | ≥viewer | совпадения по заголовкам и тегам доступных заметок: `{items:[{id,title,importance,matchedTag}]}` |
 | GET | `/canvases/{id}/archive?section=&page=&perPage=` | ≥editor канваса | `section=notRelevant\|deleted` → `{items:[Note],...}`; `deleted` — только soft-deleted (стёртые навсегда сюда не попадают) |
 

@@ -42,6 +42,10 @@ import { clampLineCount, findFitFontSize } from '@/lib/fitText'
  * cap, see fitText.ts); at MIN_FONT_PX the text stops shrinking and is
  * ellipsized on as many lines as fit. Auto-height notes keep the base font —
  * only the user changes note size (docs/ui-ux.md §2).
+ *
+ * Resize gesture (node.resizing → .note-node--resizing): the note content
+ * disappears and the box turns slightly transparent, so the user sees the
+ * frame/handles instead of reflowing text (docs/ui-ux.md §2).
  */
 defineOptions({ inheritAttrs: false })
 
@@ -75,17 +79,15 @@ const importance = computed(() => Math.min(5, Math.max(1, props.data.importance)
 const canResize = computed(() => props.draggable || props.data.canMove === true)
 
 /** Geometry limits: width matches notes_width_check, height - notes_height_check (R26). */
-const MIN_WIDTH = 40
+const MIN_WIDTH = 60
 const MAX_WIDTH = 400
-const MIN_HEIGHT = 40
+const MIN_HEIGHT = 60
 const MAX_HEIGHT = 400
 
 /** Кегль заголовка: база из .note-node__title (0.9rem), минимум 0.75rem. */
 const BASE_FONT_PX = 14.4
 const MIN_FONT_PX = 12
 const TITLE_LINE_HEIGHT = 1.35
-/** Допуск замера высоты — браузер отдаёт layout в целых px. */
-const FIT_TOLERANCE_PX = 1
 
 const RESIZE_HANDLES: ControlPosition[] = [
   'top-left',
@@ -177,6 +179,11 @@ function fitTitle(): void {
     return
   }
 
+  // Замеряем с нейтральным line-clamp: CSS-обрезка ужимает offsetHeight, и
+  // поиск решил бы, что текст влезает, хотя его реально режет браузер.
+  title.style.display = 'block'
+  title.style.webkitLineClamp = 'unset'
+
   const fontSize = findFitFontSize({
     availH,
     min: MIN_FONT_PX,
@@ -188,8 +195,10 @@ function fitTitle(): void {
   })
   title.style.fontSize = `${fontSize}px`
 
-  if (title.offsetHeight <= availH + FIT_TOLERANCE_PX) {
+  if (title.offsetHeight <= availH) {
     // Влезает: обычный block — центрирование по text-align работает предсказуемо.
+    // Порог строгий (без допуска): перерост даже на полпикселя в
+    // overflow-контенте дал бы полосу прокрутки.
     title.style.display = 'block'
     title.style.webkitLineClamp = 'unset'
   } else {
@@ -257,6 +266,7 @@ function onResizeEnd(event: { params: { width: number; height: number; x: number
       'note-node--resize-frame': resizeVisible,
       'note-node--fixed-height': data.fixedHeight === true,
       'note-node--has-badges': hasBadges,
+      'note-node--resizing': resizing,
       'note-node--tag-card-open': tagCardVisible,
     }"
     :style="{ borderColor: `var(--importance-${importance})` }"
@@ -315,9 +325,9 @@ function onResizeEnd(event: { params: { width: number; height: number; x: number
       ></span>
     </div>
 
-    <!-- Карточка тегов: справа от заметки, по выделению, в read-only — по hover (pointer-events выключены, чтобы не мешать кликам). -->
+    <!-- Карточка тегов: справа от заметки, по выделению, в read-only — по hover (pointer-events выключены, чтобы не мешать кликам). Во время ресайза скрыта вместе с текстом. -->
     <div
-      v-if="tagCardVisible"
+      v-if="tagCardVisible && !resizing"
       ref="cardEl"
       class="note-node__tag-card"
       :class="{ 'note-node__tag-card--left': cardOnLeft }"

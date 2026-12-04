@@ -966,6 +966,17 @@
   outline-offset: 3px;
 }
 
+/* Ресайз-жест: текст и бейджи внутри бокса исчезают, а фон становится чуть
+   прозрачным — видны габариты и хэндлы, а не переплывающее содержимое
+   (класс ставит NoteNode, пока node.resizing; docs/ui-ux.md §2). */
+.note-node--resizing {
+  background: color-mix(in srgb, var(--color-surface) 60%, transparent);
+}
+
+.note-node--resizing .note-node__content {
+  opacity: 0;
+}
+
 /* Контент: заголовок центрируется по обеим осям (docs/ui-ux.md §2). */
 .note-node__content {
   display: flex;
@@ -974,16 +985,19 @@
   min-height: 0;
   align-items: center;
   justify-content: center;
+  transition: opacity var(--transition-fast);
 }
 
-/* Высота задана ресайзом: контент скроллится внутри бокса, а не растит ноду. */
+/* Высота задана ресайзом: контент не растит ноду и не скроллится — заголовок
+   подгоняется/обрезается по строкам (fitTitle), overflow:hidden гарантирует,
+   что полоса прокрутки не появится даже до/вне момента подгонки. */
 .note-node--fixed-height {
   height: 100%;
 }
 
 .note-node--fixed-height .note-node__content {
   height: 100%;
-  overflow-y: auto;
+  overflow: hidden;
 }
 
 /* Угловые бейджи (замок/архив) — правый верхний угол, вне потока заголовка.
