@@ -61,7 +61,6 @@ const flowNodes = computed<Node<NoteNodeData>[]>(() =>
       visibility: node.visibility,
       authorId: node.authorId,
       isRelevant: node.isRelevant,
-      dimmed: false,
       canMove: false,
       fixedHeight: node.height != null,
     },

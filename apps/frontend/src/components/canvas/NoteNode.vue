@@ -11,7 +11,6 @@ export interface NoteNodeData {
   authorId?: string
   isRelevant?: boolean
   archived?: boolean
-  dimmed?: boolean
   canMove?: boolean
   /** Node keeps an explicit height (set by resize) instead of auto height. */
   fixedHeight?: boolean
@@ -28,7 +27,7 @@ import { clampLineCount, findFitFontSize } from '@/lib/fitText'
 /**
  * Canvas note node (docs/ui-ux.md §2 "Nodes"):
  * ~220px rectangle, title, importance border, tag chips.
- * Drag/resize by permissions - R26; tag highlight/dim - R27.
+ * Drag/resize by permissions - R26.
  *
  * Resize handles: 8 squares (corners + edge midpoints) like the selection
  * frame in a paint editor. Shown only after the note is selected by click
@@ -260,7 +259,6 @@ function onResizeEnd(event: { params: { width: number; height: number; x: number
     class="note-node"
     :class="{
       'note-node--selected': selected,
-      'note-node--dimmed': data.dimmed,
       'note-node--movable': canResize,
       'note-node--archived': data.archived === true,
       'note-node--resize-frame': resizeVisible,

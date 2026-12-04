@@ -274,10 +274,6 @@ defineExpose({
   stroke-width: 2.5;
 }
 
-.canvas-board :deep(.canvas-edge--dimmed .vue-flow__edge-path) {
-  opacity: 0.15;
-}
-
 .canvas-board :deep(.canvas-edge--highlighted .vue-flow__edge-path) {
   stroke: var(--color-accent);
   stroke-width: 2.5;
@@ -335,11 +331,6 @@ defineExpose({
   .canvas-board :deep(.vue-flow__controls) {
     bottom: 56px;
   }
-}
-
-.canvas-board :deep(.note-flow-node--dimmed) {
-  opacity: 0.28;
-  transition: opacity var(--transition-fast, 0.15s ease);
 }
 
 .canvas-board :deep(.note-flow-node--link-source .note-node) {

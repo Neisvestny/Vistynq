@@ -13,14 +13,12 @@ import { useNotesStore } from '@/stores/notes'
 const props = withDefaults(
   defineProps<{
     open?: boolean
-    highlightedTag?: string | null
   }>(),
-  { open: false, highlightedTag: null }
+  { open: false }
 )
 
 const emit = defineEmits<{
   'update:open': [value: boolean]
-  'update:highlightedTag': [value: string | null]
   close: []
   changed: []
 }>()
@@ -43,17 +41,12 @@ const tags = computed(() => canvasStore.tags)
 function setOpen(value: boolean) {
   emit('update:open', value)
   if (!value) {
-    emit('update:highlightedTag', null)
     emit('close')
   }
 }
 
 function toggleOpen() {
   setOpen(!isOpen.value)
-}
-
-function setHighlight(name: string | null) {
-  emit('update:highlightedTag', name)
 }
 
 function countNotesWithTag(name: string): number {
@@ -148,7 +141,6 @@ async function deleteTag(id: string, name: string) {
     await tagsApi.remove(id)
     canvasStore.tags = canvasStore.tags.filter((tag) => tag.id !== id)
     notesStore.removeTagFromNodes(name)
-    if (props.highlightedTag === name) setHighlight(null)
     notify({ title: t('tags.deleted'), status: 'success' })
     void refreshGraph()
   } catch (error) {
@@ -225,7 +217,6 @@ onBeforeUnmount(() => {
     >
       <div class="tag-menu__header">
         <span class="tag-menu__title">{{ t('tags.title') }}</span>
-        <span class="tag-menu__hint">{{ t('tags.hint') }}</span>
       </div>
 
       <p v-if="!tags.length" class="tag-menu__empty">{{ t('tags.empty') }}</p>
@@ -235,10 +226,6 @@ onBeforeUnmount(() => {
           v-for="tag in tags"
           :key="tag.id"
           class="tag-menu__item"
-          @mouseenter="setHighlight(tag.name)"
-          @mouseleave="setHighlight(null)"
-          @focusin="setHighlight(tag.name)"
-          @focusout="setHighlight(null)"
         >
           <span class="tag-menu__chip">
             <span
@@ -327,11 +314,6 @@ onBeforeUnmount(() => {
 .tag-menu__title {
   font-weight: 600;
   font-size: 0.9rem;
-}
-
-.tag-menu__hint {
-  font-size: 0.75rem;
-  color: var(--color-text-muted);
 }
 
 .tag-menu__empty {

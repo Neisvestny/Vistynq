@@ -63,7 +63,7 @@
 | R24 | P2 | Frontend-структура: composables (useDebounce/useContextMenu/useDropFiles/useGraph), типизированные api-модули по openapi | Меньше дублирования | `apps/frontend/src/composables`, `src/api/*` | R04, R23 | M |
 | R25 | P2 | Vue Flow 1: скелет канваса, рендер нод/рёбер из `/graph`, зум/пан | Интерактив продукта | `components/canvas/CanvasBoard.vue`, `NoteNode.vue` | R23, R12 | M |
 | R26 | P2 | Vue Flow 2: drag/resize + PATCH позиций с дебаунсом 500 мс | Персистентность компоновки | `composables/useGraph`, `NoteNode.vue` | R25 | M |
-| R27 | P2 | Vue Flow 3: контекстное меню (по правам), фильтр важности, меню/подсветка тегов, поиск-центрирование | Раскладка UX-спеки | `components/canvas/{ContextMenu,TagMenu,ImportanceFilter}` | R26, R14 | L |
+| R27 | P2 | Vue Flow 3: контекстное меню (по правам), фильтр важности, меню тегов, поиск-центрирование | Раскладка UX-спеки | `components/canvas/{ContextMenu,TagMenu,ImportanceFilter}` | R26, R14 | L |
 | R28 | P2 | Редактор заметки: модалка, ManifestForm (видимость, теги), Tiptap-редактор, сохранение (PATCH + PUT body), read-only для viewer | Без редактора нет контента | `components/note/{NoteEditorModal,ManifestForm}`, `components/editor/*` | R25, R13, R14 | L |
 | R29 | P2 | Архив-панель UI: неактуальные/удалённые (постранично), restore/purge с подтверждением | Жизненный цикл заметки в UI | `components/canvas/ArchivePanel.vue` | R27, R13 | M |
 | R30 | P2 | Ссылки UI: режим связывания, derive, ПКМ по связи (развернуть/удалить, Del), edge-стили (в т.ч. «ссылка удалена»), автодополнение `[[` | Визуальный граф | `components/canvas/LinkLayer.vue`, `components/editor/WikiLink.*` | R27, R15, R28 | L |

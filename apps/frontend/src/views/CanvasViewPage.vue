@@ -68,7 +68,6 @@ const accessBadge = computed<{ tone: 'owner' | 'editor' | 'viewer'; label: strin
 })
 const userMenuItems = useUserMenuItems()
 
-const highlightedTag = ref<string | null>(null)
 const tagMenuOpen = ref(false)
 const importanceMenuOpen = ref(false)
 
@@ -94,7 +93,6 @@ const hoveredNodeId = ref<string | null>(null)
 const { flowNodes, flowEdges, visibleNodes } = useGraph({
   editableLayout: true,
   selectable: true,
-  highlightedTag,
   selectedEdgeId,
   selectedNodeId,
   hoveredNodeId,
@@ -1117,7 +1115,6 @@ onBeforeUnmount(() => {
             <TagMenu
               v-if="graph"
               v-model:open="tagMenuOpen"
-              v-model:highlighted-tag="highlightedTag"
               @changed="onTagsChanged"
             />
             <ImportanceFilter v-if="graph" v-model:open="importanceMenuOpen" />

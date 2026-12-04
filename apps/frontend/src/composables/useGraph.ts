@@ -35,8 +35,6 @@ export interface UseGraphOptions {
   editableLayout?: MaybeRefOrGetter<boolean>
   /** Node/edge selection in interactive mode. */
   selectable?: MaybeRefOrGetter<boolean>
-  /** Highlight nodes by tag: others are dimmed (R27). */
-  highlightedTag?: MaybeRefOrGetter<string | null>
   /** Selected edge (R30): highlight. */
   selectedEdgeId?: MaybeRefOrGetter<string | null>
   /** Selected note: highlight its incident edges. */
@@ -54,12 +52,10 @@ export function isGhostNodeData(data: unknown): data is GhostNodeData {
 }
 
 function noteClass(
-  dimmed: boolean,
   linkingSource: boolean,
   linkingTarget: boolean
 ): string | undefined {
   const classes = [
-    dimmed ? 'note-flow-node--dimmed' : '',
     linkingSource ? 'note-flow-node--link-source' : '',
     linkingTarget ? 'note-flow-node--link-target' : '',
   ].filter(Boolean)
@@ -68,7 +64,7 @@ function noteClass(
 
 /**
  * Derived Vue Flow data from canvas/notes stores.
- * Single mapping point for CanvasBoard (R25) + layout/filters/highlight (R26-R27)
+ * Single mapping point for CanvasBoard (R25) + layout/filters (R26-R27)
  * + removed edges/ghost nodes/linking (R30).
  */
 export function useGraph(options: UseGraphOptions = {}) {
@@ -85,7 +81,6 @@ export function useGraph(options: UseGraphOptions = {}) {
     return toValue(options.editableLayout) === true
   })
   const selectable = computed(() => toValue(options.selectable) === true || editableLayout.value)
-  const highlightedTag = computed(() => toValue(options.highlightedTag) ?? null)
   const selectedEdgeId = computed(() => toValue(options.selectedEdgeId) ?? null)
   const selectedNodeId = computed(() => toValue(options.selectedNodeId) ?? null)
   const hoveredNodeId = computed(() => toValue(options.hoveredNodeId) ?? null)
@@ -102,11 +97,9 @@ export function useGraph(options: UseGraphOptions = {}) {
   )
 
   const flowNodes = computed<Node<CanvasFlowNodeData>[]>(() => {
-    const tag = highlightedTag.value
     const linkingSource = linkingSourceId.value
     const nodes: Node<CanvasFlowNodeData>[] = visibleNodes.value.map((node) => {
       const canMove = editableLayout.value && guard.canMoveResizeNode(node)
-      const dimmed = tag !== null && !node.tags.includes(tag)
       const isLinkSource = linkingSource === node.id
       const isLinkTarget = linkingSource !== null && linkingSource !== node.id
 
@@ -119,7 +112,7 @@ export function useGraph(options: UseGraphOptions = {}) {
         height: node.height ?? undefined,
         draggable: canMove,
         selectable: selectable.value,
-        class: noteClass(dimmed, isLinkSource, isLinkTarget),
+        class: noteClass(isLinkSource, isLinkTarget),
         data: {
           title: node.title,
           importance: node.importance,
@@ -129,7 +122,6 @@ export function useGraph(options: UseGraphOptions = {}) {
           authorId: node.authorId,
           isRelevant: node.isRelevant,
           archived: node.isRelevant === false,
-          dimmed,
           canMove,
           fixedHeight: node.height != null,
         },
@@ -223,7 +215,6 @@ export function useGraph(options: UseGraphOptions = {}) {
   })
 
   const flowEdges = computed<Edge<LinkEdgeData>[]>(() => {
-    const tag = highlightedTag.value
     const selected = selectedEdgeId.value
     const selectedNode = selectedNodeId.value
     const hoveredNode = hoveredNodeId.value
@@ -233,14 +224,6 @@ export function useGraph(options: UseGraphOptions = {}) {
     return canvasStore.edges.flatMap((edge) => {
       if (!visibleNodeIds.value.has(edge.from)) return []
       if (edge.state === 'removed' && !canEdit) return []
-
-      const fromTags = notesStore.getNodeById(edge.from)?.tags ?? []
-      const toTags =
-        edge.to && visibleNodeIds.value.has(edge.to)
-          ? (notesStore.getNodeById(edge.to)?.tags ?? [])
-          : []
-      const dimmedByTag =
-        tag !== null && !(fromTags.includes(tag) || (edge.to ? toTags.includes(tag) : false))
 
       const isIndirect = edge.type === 'indirect'
       const isRemoved = edge.state === 'removed'
@@ -269,7 +252,6 @@ export function useGraph(options: UseGraphOptions = {}) {
         isIndirect ? 'canvas-edge--indirect' : 'canvas-edge--direct',
         isRemoved ? 'canvas-edge--removed' : '',
         dangling ? 'canvas-edge--dangling' : '',
-        dimmedByTag ? 'canvas-edge--dimmed' : '',
         isSelected ? 'canvas-edge--selected' : '',
         selectedNode && (edge.from === selectedNode || edge.to === selectedNode)
           ? 'canvas-edge--highlighted'
@@ -285,17 +267,15 @@ export function useGraph(options: UseGraphOptions = {}) {
         ? {
             strokeDasharray: dangling ? '5 5' : '6 4',
             strokeWidth: 1.5,
-            opacity: dimmedByTag ? 0.15 : 0.8,
+            opacity: 0.8,
           }
         : isIndirect
           ? {
               strokeDasharray: '6 4',
               strokeWidth: 1.5,
-              opacity: dimmedByTag ? 0.15 : 0.7,
+              opacity: 0.7,
             }
-          : dimmedByTag
-            ? { opacity: 0.15 }
-            : undefined
+          : undefined
 
       const edgeNode = {
         id: edge.id,

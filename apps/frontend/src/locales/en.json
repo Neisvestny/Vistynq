@@ -530,7 +530,6 @@
   "tags": {
     "title": "Tags",
     "aria": "Canvas tags",
-    "hint": "Hover highlights notes",
     "empty": "No tags yet",
     "color": "Color",
     "name": "Name",
