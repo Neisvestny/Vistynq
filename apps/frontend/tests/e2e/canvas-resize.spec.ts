@@ -6,6 +6,8 @@ import type { BrowserContext, Page } from '@playwright/test'
  * как рамка выделения в Пейнте — 8 штук по периметру после выделения кликом,
  * resize в обе измерения и персист высоты через PATCH (0007_note_height.sql);
  * теги — точки по верхней грани + карточка со списком по выделению.
+ * Второй сценарий: автоимя «Заметка N» при создании, кегль заголовка,
+ * заполняющий бокс (min 12px + line-clamp), лимиты размера 40..400 (0008).
  *
  * Раньше ресайз молча не работал: NodeResizeControl не получал node-id и
  * d3-drag не стартовал — спека ловит такой регресс напрямую в браузере.
@@ -20,11 +22,16 @@ test.describe('canvas: note resize handles', () => {
   const UI_BASE = process.env.E2E_UI_BASE ?? 'http://localhost:5173'
   const MAILPIT_API = 'http://127.0.0.1:8025'
 
-  const uniqueEmail = `e2e-resize-${Date.now()}-${Math.floor(Math.random() * 100000)}@vistynq.test`
+  // Модуль шарится тестами в одном worker — email делаем свежим перед каждым bootstrap.
+  let uniqueEmail = newEmail()
   const password = 'e2e-password-12345'
   const CANVAS_TITLE = 'E2E Resize Canvas'
   const NOTE_TITLE = 'Ресайз-заметка'
   const TAG_NAME = 'e2e-tag'
+
+  function newEmail(): string {
+    return `e2e-resize-${Date.now()}-${Math.floor(Math.random() * 100000)}@vistynq.test`
+  }
 
   /** Токен подтверждения — из письма в Mailpit (SMTP-приёмник dev/CI). */
   async function fetchVerifyToken(context: BrowserContext): Promise<string> {
@@ -241,5 +248,152 @@ test.describe('canvas: note resize handles', () => {
       Math.abs(restored!.height - sent.height * zoom),
       'высота после reload = сохранённой'
     ).toBeLessThan(5)
+  })
+
+  test('автоимя «Заметка N», кегль заполняет бокс, размеры 40..400', async ({ page, context }) => {
+    test.setTimeout(120_000)
+
+    uniqueEmail = newEmail()
+    await bootstrap(context)
+    const canvasId = await createCanvas(context)
+
+    await page.goto(`${UI_BASE}/canvas/${canvasId}`)
+    const pane = page.locator('.vue-flow__pane')
+    await expect(pane).toBeVisible()
+
+    /** ПКМ по пустой области → «Создать заметку» (контекстное меню канваса). */
+    async function createNoteViaMenu(fx: number, fy: number): Promise<void> {
+      const box = (await pane.boundingBox())!
+      await page.mouse.click(box.x + box.width * fx, box.y + box.height * fy, {
+        button: 'right',
+      })
+      await page.getByRole('menuitem', { name: 'Создать заметку' }).click()
+    }
+
+    // Автоимя: первая — «Заметка 1», вторая — максимум номеров + 1 → «Заметка 2».
+    await createNoteViaMenu(0.3, 0.3)
+    const first = page.locator('.vue-flow__node-note').filter({ hasText: 'Заметка 1' })
+    await expect(first, 'новая заметка получает автоимя «Заметка 1»').toBeVisible()
+
+    await createNoteViaMenu(0.7, 0.7)
+    await expect(
+      page.locator('.vue-flow__node-note').filter({ hasText: 'Заметка 2' }),
+      'нумерация = макс. существующего номера + 1'
+    ).toBeVisible()
+
+    // Автоимя ушло на бэкенд и сохранено в /graph.
+    const token = await loginToken(context)
+    const graph = (await (
+      await context.request.get(`${API_BASE}/canvases/${canvasId}/graph`, {
+        headers: { Authorization: `Bearer ${token}` },
+      })
+    ).json()) as { nodes: Array<{ title: string }> }
+    expect(graph.nodes.map((n) => n.title)).toContain('Заметка 1')
+
+    // --- Ресайз: кегль заполняет бокс, ширина упирается в максимум 400 ---
+    await first.click()
+    const title = first.locator('.note-node__title')
+    const bottomRight = first.locator('.vue-flow__resize-control.handle.bottom.right')
+    await expect(bottomRight).toBeVisible()
+
+    // Авто-высота: подгонки нет — кегль базовый (заметку тянет только пользователь).
+    expect(
+      await title.evaluate((el) => (el as HTMLElement).style.fontSize),
+      'до ресайза инлайн-кегля нет'
+    ).toBe('')
+
+    const growPatch = page.waitForResponse(
+      (r) => r.request().method() === 'PATCH' && r.url().includes('/nodes/')
+    )
+    const vp = page.viewportSize() ?? { width: 1280, height: 720 }
+
+    /**
+     * Канвас зуммирован fit-view — на 4× правый хэндл упирается в край окна
+     * и драг до 400 в экран не влезает. Зумимся от ноды (Ctrl+колесо), пока
+     * рост до 400 flow-px не поместится в viewport.
+     */
+    async function zoomOutForMaxResize(): Promise<void> {
+      for (let attempt = 0; attempt < 8; attempt++) {
+        const zoom = await viewportZoom(page)
+        const box = (await bottomRight.boundingBox())!
+        const right = box.x + box.width / 2
+        if (right + 190 * zoom < vp.width - 8) return
+
+        const before = zoom
+        await page.mouse.move(vp.width / 2, vp.height / 2)
+        await page.keyboard.down('Control')
+        await page.mouse.wheel(0, 600)
+        await page.keyboard.up('Control')
+        if ((await viewportZoom(page)) >= before) {
+          // Направление оказалось обратным — откатываемся другим знаком колеса.
+          await page.keyboard.down('Control')
+          await page.mouse.wheel(0, -600)
+          await page.keyboard.up('Control')
+        }
+      }
+      throw new Error('не удалось отдалить ноду: драг до ширины 400 не влезает в экран')
+    }
+
+    await zoomOutForMaxResize()
+
+    const handleBox = (await bottomRight.boundingBox())!
+    const startX = handleBox.x + handleBox.width / 2
+    const startY = handleBox.y + handleBox.height / 2
+    const zoomAtDrag = await viewportZoom(page)
+    await page.mouse.move(startX, startY)
+    await page.mouse.down()
+    // Рост на 180+ flow-px от 220 — драг упирается в максимум 400 (0008).
+    await page.mouse.move(
+      Math.min(startX + 200 * zoomAtDrag, vp.width - 4),
+      Math.min(startY + 90, vp.height - 4),
+      { steps: 14 }
+    )
+    await page.mouse.up()
+
+    const growPatchRes = await growPatch
+    expect(growPatchRes.status(), 'PATCH после resize → 204').toBe(204)
+    const grown = growPatchRes.request().postDataJSON() as { width: number; height: number }
+    expect(grown.width, 'ширина упёрлась в максимум 400').toBeLessThanOrEqual(400)
+    expect(Math.abs(grown.width - 400), 'width = ровно 400 на упоре').toBeLessThan(3)
+    expect(grown.height, 'высота в пределах 40..400').toBeLessThanOrEqual(400)
+
+    // Фикс-высота + большой бокс: кегль вырос выше базовых 0.9rem (≈14.4px) —
+    // заголовок заполняет бокс. fit срабатывает на конце жеста ресайза.
+    await expect
+      .poll(
+        () => title.evaluate((el) => Number.parseFloat((el as HTMLElement).style.fontSize || '0')),
+        { timeout: 5000 }
+      )
+      .toBeGreaterThan(18)
+    expect(
+      await title.evaluate((el) => (el as HTMLElement).style.webkitLineClamp),
+      'влезающий текст без обрезки'
+    ).toBe('unset')
+
+    // --- Сжимаем до минимума 40×40: кегль падает на 12px + line-clamp + … ---
+    const shrinkPatch = page.waitForResponse(
+      (r) => r.request().method() === 'PATCH' && r.url().includes('/nodes/')
+    )
+    const shrinkHandle = (await bottomRight.boundingBox())!
+    const shrinkX = shrinkHandle.x + shrinkHandle.width / 2
+    const shrinkY = shrinkHandle.y + shrinkHandle.height / 2
+    const nodeBox = (await first.boundingBox())!
+    await page.mouse.move(shrinkX, shrinkY)
+    await page.mouse.down()
+    await page.mouse.move(nodeBox.x + 4, nodeBox.y + 4, { steps: 14 })
+    await page.mouse.up()
+
+    const shrinkPatchRes = await shrinkPatch
+    const shrunk = shrinkPatchRes.request().postDataJSON() as { width: number; height: number }
+    expect(shrunk.width, 'минимум по ширине — 40').toBe(40)
+    expect(shrunk.height, 'минимум по высоте — 40').toBe(40)
+
+    await expect
+      .poll(() => title.evaluate((el) => (el as HTMLElement).style.fontSize), { timeout: 5000 })
+      .toBe('12px')
+    expect(
+      await title.evaluate((el) => (el as HTMLElement).style.webkitLineClamp),
+      'на минимуме текст не уменьшается, а обрезается по строкам'
+    ).toBe('1')
   })
 })

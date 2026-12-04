@@ -357,12 +357,18 @@ final class NoteLifecycleTest extends IntegrationTestCase
 
         $this->assertApiStatus(422, fn (): Response => $this->patchPosition(['x' => 'abc']));
         $this->assertApiStatus(422, fn (): Response => $this->patchPosition(['y' => []]));
-        $this->assertApiStatus(422, fn (): Response => $this->patchPosition(['width' => 50]));
+        $this->assertApiStatus(422, fn (): Response => $this->patchPosition(['width' => 39]));
+        $this->assertApiStatus(422, fn (): Response => $this->patchPosition(['width' => 401]));
         $this->assertApiStatus(422, fn (): Response => $this->patchPosition(['width' => 900]));
         $this->assertApiStatus(422, fn (): Response => $this->patchPosition(['width' => 300.5]));
         $this->assertApiStatus(422, fn (): Response => $this->patchPosition(['height' => 39]));
+        $this->assertApiStatus(422, fn (): Response => $this->patchPosition(['height' => 401]));
         $this->assertApiStatus(422, fn (): Response => $this->patchPosition(['height' => 900]));
         $this->assertApiStatus(422, fn (): Response => $this->patchPosition(['height' => 120.5]));
+
+        // Границы 40..400 валидны (0008_note_size_limits).
+        $boundary = $this->patchPosition(['width' => 40, 'height' => 400], $this->editorId);
+        $this->assertSame(204, $boundary->status());
 
         $response = $this->patchPosition(['x' => 42.5, 'y' => 10, 'width' => 400, 'height' => 160], $this->editorId);
         $this->assertSame(204, $response->status());

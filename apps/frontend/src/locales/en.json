@@ -339,6 +339,7 @@
   },
   "note": {
     "untitled": "Note",
+    "autoTitle": "Note {n}",
     "delete": "Delete note",
     "deleteConfirm": "Delete note? It will be moved to the archive.",
     "openAria": "Open note: {title}",

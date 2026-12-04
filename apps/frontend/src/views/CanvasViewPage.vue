@@ -36,6 +36,7 @@ import { useNodePositionSync } from '@/composables/useNodePositionSync'
 import { useUserMenuItems } from '@/composables/useUserMenuItems'
 import type { SavePlan } from '@/composables/useNoteDraft'
 import type { ArchiveChange } from '@/lib/archive'
+import { nextAutoTitle } from '@/lib/autoTitle'
 import { noteDetailToGraphNode, noteToGraphNode } from '@/lib/noteMapping'
 import { useCanvasStore } from '@/stores/canvas'
 import { useNotesStore } from '@/stores/notes'
@@ -383,7 +384,12 @@ async function createNoteAt(position: XYPosition) {
   const seq = graphLoadSeq
   if (!cid) return
   try {
+    // Авто-имя: «Заметка N» / «Note N» — макс. номер среди существующих + 1.
     const note = await notesApi.create(cid, {
+      title: nextAutoTitle(
+        notesStore.nodes.map((node) => node.title),
+        t('note.autoTitle', { n: '{n}' })
+      ),
       x: Math.round(position.x),
       y: Math.round(position.y),
     })

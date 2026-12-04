@@ -76,7 +76,7 @@
 | GET | `/canvases/{id}/graph` | ≥viewer | загрузка канваса целиком (см. ниже) |
 | PATCH | `/canvases/{id}` | **owner** | `{title?}`; пустое тело — no-op |
 | DELETE | `/canvases/{id}` | owner | hard delete с каскадом (заметки, ссылки, теги, доступы, инвайты, tombstone, вложения) → 204 |
-| PATCH | `/canvases/{id}/nodes/{noteId}` | ≥editor канваса или автор заметки | `{x?, y?, width?, height?}` (width 120..800, height 40..800) → 204; дебаунс на клиенте; `height` отсутствует/`null` — высота не меняется |
+| PATCH | `/canvases/{id}/nodes/{noteId}` | ≥editor канваса или автор заметки | `{x?, y?, width?, height?}` (width 40..400, height 40..400) → 204; дебаунс на клиенте; `height` отсутствует/`null` — высота не меняется |
 | GET | `/canvases/{id}/search?q=&page=&perPage=` | ≥viewer | совпадения по заголовкам и тегам доступных заметок: `{items:[{id,title,importance,matchedTag}]}` |
 | GET | `/canvases/{id}/archive?section=&page=&perPage=` | ≥editor канваса | `section=notRelevant\|deleted` → `{items:[Note],...}`; `deleted` — только soft-deleted (стёртые навсегда сюда не попадают) |
 
@@ -112,7 +112,7 @@
 
 | Метод | Путь | Доступ | Описание |
 |---|---|---|---|
-| POST | `/canvases/{id}/notes` | ≥editor канваса | `{title?, x?, y?}` → 201 Note (автор — вызывающий; `visibility: public`) |
+| POST | `/canvases/{id}/notes` | ≥editor канваса | `{title?, x?, y?}` → 201 Note (автор — вызывающий; `visibility: public`); UI при создании передаёт автоимя «Заметка N» (`note.autoTitle`, макс. номер + 1), без `title` на бэкенде — «Без названия» |
 | POST | `/canvases/{id}/notes/from-text` | ≥editor канваса | multipart: `file` (.md/.txt ≤1 МБ), поля `title?`, `x?`, `y?` → 201 Note; тело файла → `bodyMd`, заголовок — из поля, иначе из имени файла |
 | POST | `/canvases/{id}/notes/derive` | ≥editor канваса | «создать от этой заметки»: `{parentNoteId, x?, y?}` → 201 `{note, link}`; родитель → новая |
 | GET | `/notes/{id}` | ≥viewer | 200 NoteDetail — плоский объект: Note + `{bodyMd, myRole, attachments}`; `myRole` — роль по доступу к канвасу либо `author` для автора заметки; `attachments` — файлы заметки (image/audio) с актуальным `url` |

@@ -938,6 +938,8 @@
 /* Нода заметки */
 .note-node {
   position: relative;
+  display: flex;
+  flex-direction: column;
   width: 100%;
   padding: 0.55rem 0.7rem;
   border: 2px solid var(--color-border-strong);
@@ -964,6 +966,16 @@
   outline-offset: 3px;
 }
 
+/* Контент: заголовок центрируется по обеим осям (docs/ui-ux.md §2). */
+.note-node__content {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  align-items: center;
+  justify-content: center;
+}
+
 /* Высота задана ресайзом: контент скроллится внутри бокса, а не растит ноду. */
 .note-node--fixed-height {
   height: 100%;
@@ -972,6 +984,20 @@
 .note-node--fixed-height .note-node__content {
   height: 100%;
   overflow-y: auto;
+}
+
+/* Угловые бейджи (замок/архив) — правый верхний угол, вне потока заголовка.
+   База — абсолютное позиционирование от .note-node (position: relative). */
+.note-node__badges {
+  position: absolute;
+  top: 3px;
+  right: 6px;
+  z-index: 1;
+}
+
+/* Место под угол, чтобы центрированный текст не залезал под бейдж. */
+.note-node--has-badges .note-node__content {
+  padding-top: 0.45rem;
 }
 
 .note-node .vue-flow__resize-control.handle {
@@ -1002,7 +1028,6 @@
   display: flex;
   align-items: center;
   gap: var(--space-1);
-  margin-top: var(--space-1);
 }
 
 .note-node__lock {
@@ -1022,12 +1047,14 @@
 
 .note-node__title {
   display: -webkit-box;
+  width: 100%;
   -webkit-line-clamp: 2;
   -webkit-box-orient: vertical;
   overflow: hidden;
   font-size: 0.9rem;
   font-weight: 600;
   line-height: 1.35;
+  text-align: center;
   word-break: break-word;
 }
 

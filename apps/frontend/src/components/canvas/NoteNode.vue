@@ -19,10 +19,11 @@ export interface NoteNodeData {
 </script>
 
 <script setup lang="ts">
-import { computed, nextTick, ref, watch } from 'vue'
+import { computed, nextTick, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { NodeResizeControl, type ControlPosition } from '@vue-flow/node-resizer'
 import { Lock } from 'lucide-vue-next'
+import { clampLineCount, findFitFontSize } from '@/lib/fitText'
 
 /**
  * Canvas note node (docs/ui-ux.md §2 "Nodes"):
@@ -36,6 +37,11 @@ import { Lock } from 'lucide-vue-next'
  * Tags: dots on the top edge of the note; the full list opens in a card
  * to the right of the note while it is selected. In read-only canvases
  * nodes are not selectable, so there the card opens on hover (docs/ui-ux.md §2).
+ *
+ * Title: centered, font size fills the box of a fixed-height note (no upper
+ * cap, see fitText.ts); at MIN_FONT_PX the text stops shrinking and is
+ * ellipsized on as many lines as fit. Auto-height notes keep the base font —
+ * only the user changes note size (docs/ui-ux.md §2).
  */
 defineOptions({ inheritAttrs: false })
 
@@ -69,10 +75,17 @@ const importance = computed(() => Math.min(5, Math.max(1, props.data.importance)
 const canResize = computed(() => props.draggable || props.data.canMove === true)
 
 /** Geometry limits: width matches notes_width_check, height - notes_height_check (R26). */
-const MIN_WIDTH = 120
-const MAX_WIDTH = 800
+const MIN_WIDTH = 40
+const MAX_WIDTH = 400
 const MIN_HEIGHT = 40
-const MAX_HEIGHT = 800
+const MAX_HEIGHT = 400
+
+/** Кегль заголовка: база из .note-node__title (0.9rem), минимум 0.75rem. */
+const BASE_FONT_PX = 14.4
+const MIN_FONT_PX = 12
+const TITLE_LINE_HEIGHT = 1.35
+/** Допуск замера высоты — браузер отдаёт layout в целых px. */
+const FIT_TOLERANCE_PX = 1
 
 const RESIZE_HANDLES: ControlPosition[] = [
   'top-left',
@@ -118,6 +131,92 @@ watch(tagCardVisible, async (visible) => {
   cardOnLeft.value = nodeRect.right + cardRect.width + 8 > window.innerWidth
 })
 
+/** Угловые бейджи (замок/архив) — в правом верхнем углу, вне потока заголовка. */
+const hasBadges = computed(
+  () => props.data.visibility === 'private' || props.data.archived === true
+)
+
+const contentEl = ref<HTMLElement | null>(null)
+const titleEl = ref<HTMLElement | null>(null)
+
+/** Отпустили ресайз — бокс изменился, подгоняем кегль заново. */
+function refitTitle(): void {
+  void nextTick(() => fitTitle())
+}
+
+/**
+ * Подгонка кегля заголовка под бокс (lib/fitText.ts):
+ * - фикс-высота: largest fitting кегль без потолка, текст центрируется;
+ *   если и MIN_FONT_PX не влезает — обрезка line-clamp + многоточие;
+ * - авто-высота: размер меняет только пользователь — базовый кегль (0.9rem).
+ */
+function fitTitle(): void {
+  const title = titleEl.value
+  const content = contentEl.value
+  if (!title || !content) return
+
+  const reset = (): void => {
+    title.style.fontSize = ''
+    title.style.display = ''
+    title.style.webkitLineClamp = ''
+  }
+
+  if (props.data.fixedHeight !== true) {
+    reset()
+    return
+  }
+
+  const box = getComputedStyle(content)
+  const availH =
+    content.clientHeight - (parseFloat(box.paddingTop) || 0) - (parseFloat(box.paddingBottom) || 0)
+  const availW =
+    content.clientWidth - (parseFloat(box.paddingLeft) || 0) - (parseFloat(box.paddingRight) || 0)
+  if (availH <= 0 || availW <= 0) {
+    // Макет ещё не измерим — остаёмся на базовом кегле.
+    reset()
+    return
+  }
+
+  const fontSize = findFitFontSize({
+    availH,
+    min: MIN_FONT_PX,
+    base: BASE_FONT_PX,
+    measure: (size) => {
+      title.style.fontSize = `${size}px`
+      return title.offsetHeight
+    },
+  })
+  title.style.fontSize = `${fontSize}px`
+
+  if (title.offsetHeight <= availH + FIT_TOLERANCE_PX) {
+    // Влезает: обычный block — центрирование по text-align работает предсказуемо.
+    title.style.display = 'block'
+    title.style.webkitLineClamp = 'unset'
+  } else {
+    // Не уменьшается ниже минимума — обрезка по строкам + многоточие
+    // (line-clamp требует display: -webkit-box из CSS).
+    title.style.fontSize = `${MIN_FONT_PX}px`
+    title.style.display = ''
+    title.style.webkitLineClamp = String(clampLineCount(availH, MIN_FONT_PX, TITLE_LINE_HEIGHT))
+  }
+}
+
+onMounted(() => {
+  refitTitle()
+  // Веб-шрифт подгрузился позже — кегль мог измениться (в jsdom fonts нет).
+  const fonts = (document as { fonts?: FontFaceSet }).fonts
+  fonts?.ready.then(() => fitTitle())
+})
+watch(() => props.data.title, refitTitle)
+watch(() => props.data.fixedHeight, refitTitle)
+watch(hasBadges, refitTitle)
+watch(
+  () => props.resizing,
+  (wasResizing) => {
+    if (!wasResizing) refitTitle()
+  }
+)
+
 /** Цвет точки тега на верхней грани: цвет тега, иначе акцент. */
 function tagDotStyle(tag: string): { backgroundColor: string } {
   return { backgroundColor: props.data.tagColors[tag] ?? 'var(--color-accent)' }
@@ -157,6 +256,7 @@ function onResizeEnd(event: { params: { width: number; height: number; x: number
       'note-node--archived': data.archived === true,
       'note-node--resize-frame': resizeVisible,
       'note-node--fixed-height': data.fixedHeight === true,
+      'note-node--has-badges': hasBadges,
       'note-node--tag-card-open': tagCardVisible,
     }"
     :style="{ borderColor: `var(--importance-${importance})` }"
@@ -186,8 +286,8 @@ function onResizeEnd(event: { params: { width: number; height: number; x: number
       />
     </template>
 
-    <div class="note-node__content">
-      <p class="note-node__title">{{ data.title || t('note.untitled') }}</p>
+    <div ref="contentEl" class="note-node__content">
+      <p ref="titleEl" class="note-node__title">{{ data.title || t('note.untitled') }}</p>
 
       <span class="note-node__badges">
         <span

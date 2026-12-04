@@ -72,7 +72,7 @@ describe('NoteNode resize handles (как рамка выделения в Пе�
     expect(wrapper.findAll('.vue-flow__resize-control')).toHaveLength(8)
   })
 
-  it('resize-end клампит ширину 120..800 и высоту 40..800', async () => {
+  it('resize-end клампит ширину 40..400 и высоту 40..400', async () => {
     const wrapper = mountNode({ canMove: true }, { selected: true })
     const control = wrapper.findComponent(NodeResizeControl)
     expect(control.exists()).toBe(true)
@@ -83,7 +83,7 @@ describe('NoteNode resize handles (как рамка выделения в Пе�
 
     expect(wrapper.emitted('resize-end')?.[0]?.[0]).toEqual({
       id: 'n1',
-      width: 800,
+      width: 400,
       height: 40,
       x: 10,
       y: 20,
@@ -172,5 +172,71 @@ describe('NoteNode теги: точки по верхнему краю и кар
 
     expect(wrapper.find('.note-node__dots').exists()).toBe(false)
     expect(wrapper.find('.note-node__tag-card').exists()).toBe(false)
+  })
+})
+
+describe('NoteNode динамический кегль заголовка', () => {
+  /** Мокаем макет: jsdom не считает layout, замер высоты подменяем. */
+  function stubLayout(
+    wrapper: ReturnType<typeof mountNode>,
+    availH: number,
+    heightAt: (size: number) => number
+  ) {
+    const content = wrapper.find('.note-node__content').element as HTMLElement
+    const title = wrapper.find('.note-node__title').element as HTMLElement
+    Object.defineProperty(content, 'clientHeight', { configurable: true, get: () => availH })
+    Object.defineProperty(content, 'clientWidth', { configurable: true, get: () => 380 })
+    Object.defineProperty(title, 'offsetHeight', {
+      configurable: true,
+      get: () => heightAt(Number.parseFloat(title.style.fontSize || '14.4')),
+    })
+    return title
+  }
+
+  it('в фикс-высоте кегль растёт, пока текст влезает (без верхнего потолка)', async () => {
+    const wrapper = mountNode()
+    const title = stubLayout(wrapper, 200, (size) => Math.ceil(size * 1.35))
+
+    await wrapper.setProps({ data: makeData({ fixedHeight: true }) })
+    await flushPromises()
+
+    const fontSize = Number.parseFloat(title.style.fontSize)
+    // база 14.4 → максимум ~201/1.35 ≈ 148px: заполняет бокс
+    expect(fontSize).toBeGreaterThan(100)
+    expect(title.style.display).toBe('block')
+    expect(title.style.webkitLineClamp).toBe('unset')
+  })
+
+  it('если текст не влезает и на минимуме (12px) — обрезка по строкам + …', async () => {
+    const wrapper = mountNode()
+    // Даже в 12px текст в 2 строки высотой больше бокса.
+    const title = stubLayout(wrapper, 10, (size) => Math.ceil(size * 1.35 * 2))
+
+    await wrapper.setProps({ data: makeData({ fixedHeight: true }) })
+    await flushPromises()
+
+    expect(title.style.fontSize).toBe('12px')
+    // влезает 1 строка → line-clamp: 1 (плюс многоточие из CSS)
+    expect(title.style.webkitLineClamp).toBe('1')
+    // line-clamp требует display: -webkit-box из CSS
+    expect(title.style.display).toBe('')
+  })
+
+  it('авто-высота: кегль базовый — размер заметки меняет только пользователь', async () => {
+    const wrapper = mountNode()
+    const title = stubLayout(wrapper, 400, () => 0)
+    title.style.fontSize = '99px'
+
+    await wrapper.setProps({ data: makeData({ title: 'Другое название' }) })
+    await flushPromises()
+
+    expect(title.style.fontSize).toBe('')
+    expect(title.style.webkitLineClamp).toBe('')
+  })
+
+  it('заметка с бейджем (приват/архив) получает класс резерва угла', () => {
+    expect(mountNode({ visibility: 'private' }).classes()).toContain('note-node--has-badges')
+    expect(mountNode({ archived: true }).classes()).toContain('note-node--has-badges')
+    expect(mountNode().classes()).not.toContain('note-node--has-badges')
   })
 })
