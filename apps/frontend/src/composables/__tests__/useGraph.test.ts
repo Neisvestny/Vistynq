@@ -128,6 +128,35 @@ describe('useGraph', () => {
     )
   })
 
+  it('snimaet klass priglusheniya, kogda filtry sbrasivayutsya', () => {
+    const c = useCanvasStore()
+    const n = useNotesStore()
+    c.canvas = canvas()
+    c.tags = []
+    c.edges = []
+    n.setNodes([node({ id: 'n1', tags: ['red'] }), node({ id: 'n2', tags: [] })])
+
+    // Фильтр пуст — ключ class всё равно присутствует (пустая строка).
+    let g = useGraph()
+    expect(g.flowNodes.value.every((x) => 'class' in x)).toBe(true)
+
+    // Галочка тега гасит n2.
+    n.toggleHighlightTag('red')
+    g = useGraph()
+    expect(g.flowNodes.value.find((x) => x.id === 'n2')?.class ?? '').toContain(
+      'note-flow-node--dimmed'
+    )
+
+    // Сброс фильтра: ключ class обязателен и пуст — иначе Vue Flow мержит
+    // ноду через Object.assign и класс приглушения «залипает» навсегда.
+    n.resetFilters()
+    g = useGraph()
+    const cleared = g.flowNodes.value.find((x) => x.id === 'n2')
+    expect(cleared).toHaveProperty('class')
+    expect(cleared?.class ?? '').not.toContain('note-flow-node--dimmed')
+    expect(g.flowNodes.value.every((x) => 'class' in x)).toBe(true)
+  })
+
   it('rebro ot priglushennoy zametki poluchaet canvas-edge--dimmed', () => {
     const c = useCanvasStore()
     const n = useNotesStore()

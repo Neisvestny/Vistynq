@@ -86,7 +86,10 @@ export function useGraph(options: UseGraphOptions = {}) {
         height: node.height ?? undefined,
         draggable: canMove,
         selectable: selectable.value,
-        ...(dimmed ? { class: 'note-flow-node--dimmed' } : {}),
+        // Ключ `class` обязателен всегда: Vue Flow мержит входящую ноду в свою
+        // внутреннюю через Object.assign и не удаляет отсутствующие ключи —
+        // без явного значения класс приглушения остался бы навсегда.
+        class: dimmed ? 'note-flow-node--dimmed' : '',
         data: {
           title: node.title,
           importance: node.importance,
