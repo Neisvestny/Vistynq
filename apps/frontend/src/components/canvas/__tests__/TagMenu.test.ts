@@ -55,8 +55,7 @@ const TagMenuHost = defineComponent({
   name: 'TagMenuHost',
   inheritAttrs: false,
   setup(_, { attrs }) {
-    return () =>
-      h(TooltipProvider, { delayDuration: 400 }, { default: () => h(TagMenu, attrs) })
+    return () => h(TooltipProvider, { delayDuration: 400 }, { default: () => h(TagMenu, attrs) })
   },
 })
 
@@ -144,8 +143,8 @@ describe('TagMenu: меню удаления вместо window.confirm', () =>
     await wrapper.find('[data-action="delete"]').trigger('click')
     await flushPromises()
 
-    const cancel = Array.from(document.querySelectorAll('.ui-menu__item')).find((el) =>
-      el.textContent?.trim() === 'Отмена'
+    const cancel = Array.from(document.querySelectorAll('.ui-menu__item')).find(
+      (el) => el.textContent?.trim() === 'Отмена'
     )
     expect(cancel).toBeTruthy()
 

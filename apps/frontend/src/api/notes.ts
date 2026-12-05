@@ -5,6 +5,8 @@ export interface CreateNotePayload {
   title?: string
   x?: number
   y?: number
+  /** Fixed height in px (60..400); omitted = auto height by content. */
+  height?: number
 }
 
 export interface CreateNoteFromTextPayload {
@@ -12,6 +14,8 @@ export interface CreateNoteFromTextPayload {
   title?: string
   x?: number
   y?: number
+  /** Fixed height in px (60..400); omitted = auto height by content. */
+  height?: number
   onUploadProgress?: (progress: UploadProgress) => void
 }
 
@@ -30,6 +34,8 @@ export interface DeriveNotePayload {
   parentNoteId: string
   x?: number
   y?: number
+  /** Fixed height in px (60..400); omitted = auto height by content. */
+  height?: number
 }
 
 export interface DeriveNoteResult {
@@ -50,6 +56,7 @@ export const notesApi = {
     if (payload.title !== undefined) form.append('title', payload.title)
     if (payload.x !== undefined) form.append('x', String(payload.x))
     if (payload.y !== undefined) form.append('y', String(payload.y))
+    if (payload.height !== undefined) form.append('height', String(payload.height))
     return request<Note>(`/canvases/${canvasId}/notes/from-text`, {
       method: 'POST',
       body: form,

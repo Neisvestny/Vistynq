@@ -11,7 +11,7 @@ use Vistynq\Http\Response;
  * POST /canvases/{id}/notes/from-text — импорт .md/.txt
  * (docs/api.md §Заметки, docs/openapi.yaml, ROADMAP R13).
  *
- * multipart: file (.md/.txt ≤1 МБ), поля title?/x?/y?; тело файла →
+ * multipart: file (.md/.txt ≤1 МБ), поля title?/x?/y?/height?; тело файла →
  * bodyMd + парсинг [[wikilinks]], заголовок — из поля, иначе из имени файла.
  */
 final class NoteFromTextTest extends IntegrationTestCase
@@ -152,6 +152,36 @@ final class NoteFromTextTest extends IntegrationTestCase
             fn (): Response => $this->fromText(
                 ['title' => str_repeat('ы', 201)],
                 $this->upload('a.md', 'текст'),
+                $this->ownerId,
+            ),
+        );
+    }
+
+    /**
+     * multipart-поля приходят строками: 'height' => '60' обязано пройти
+     * валидацию int и стать фикс-высотой (NEW_NOTE_HEIGHT_PX на клиенте).
+     */
+    public function testHeightFieldSetsFixedHeight(): void
+    {
+        $response = $this->fromText(
+            ['title' => 'С высотой', 'height' => '60'],
+            $this->upload('h.md', 'текст'),
+            $this->ownerId,
+        );
+
+        $this->assertSame(201, $response->status());
+        $note = $this->json($response);
+        $this->assertSame(60, $note['height'], 'height из multipart-поля → фикс-высота в ответе');
+        $this->assertSame(60, (int) $this->noteRow((string) $note['id'])['height'], 'персистится в notes.height');
+    }
+
+    public function testInvalidHeightFieldIs422(): void
+    {
+        $this->assertApiStatus(
+            422,
+            fn (): Response => $this->fromText(
+                ['height' => '59'],
+                $this->upload('h.md', 'текст'),
                 $this->ownerId,
             ),
         );

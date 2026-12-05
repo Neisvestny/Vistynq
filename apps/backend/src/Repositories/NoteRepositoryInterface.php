@@ -16,7 +16,8 @@ interface NoteRepositoryInterface
      */
     public function findById(string $id): ?array;
 
-    public function create(string $canvasId, string $authorId, string $title, float $x, float $y): string;
+    /** $height = null — авто-высота по контенту (0007_note_height.sql). */
+    public function create(string $canvasId, string $authorId, string $title, float $x, float $y, ?int $height = null): string;
 
     /**
      * @param array<string,mixed> $fields

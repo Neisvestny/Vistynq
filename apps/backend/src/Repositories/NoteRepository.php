@@ -27,10 +27,11 @@ final class NoteRepository implements NoteRepositoryInterface
         return is_array($row) ? $row : null;
     }
 
-    public function create(string $canvasId, string $authorId, string $title, float $x, float $y): string
+    public function create(string $canvasId, string $authorId, string $title, float $x, float $y, ?int $height = null): string
     {
         $stmt = $this->db->pdo()->prepare(
-            'INSERT INTO notes (canvas_id, author_id, title, x, y) VALUES (:canvas_id, :author_id, :title, :x, :y) RETURNING id'
+            'INSERT INTO notes (canvas_id, author_id, title, x, y, height)'
+            . ' VALUES (:canvas_id, :author_id, :title, :x, :y, :height) RETURNING id'
         );
         $stmt->execute([
             'canvas_id' => $canvasId,
@@ -38,6 +39,7 @@ final class NoteRepository implements NoteRepositoryInterface
             'title' => $title,
             'x' => $x,
             'y' => $y,
+            'height' => $height,
         ]);
         $id = $stmt->fetchColumn();
 

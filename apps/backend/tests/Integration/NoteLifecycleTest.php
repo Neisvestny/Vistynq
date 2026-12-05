@@ -87,6 +87,7 @@ final class NoteLifecycleTest extends IntegrationTestCase
         $this->assertSame('Без названия', $note['title']);
         $this->assertEqualsWithDelta(0.0, $note['x'], 0.0001);
         $this->assertEqualsWithDelta(0.0, $note['y'], 0.0001);
+        $this->assertNull($note['height'], 'без height заметка остаётся с авто-высотой (null)');
     }
 
     public function testCreateEnforcesCanvasRightsAndVerification(): void
@@ -107,6 +108,11 @@ final class NoteLifecycleTest extends IntegrationTestCase
             'y массив' => ['y' => []],
             'x NAN' => ['x' => NAN],
             'title длиннее 200' => ['title' => str_repeat('з', 201)],
+            'height 59' => ['height' => 59],
+            'height 401' => ['height' => 401],
+            'height 900' => ['height' => 900],
+            'height дробное' => ['height' => 120.5],
+            'height массив' => ['height' => []],
         ];
 
         foreach ($cases as $label => $body) {
@@ -116,6 +122,52 @@ final class NoteLifecycleTest extends IntegrationTestCase
                 $label,
             );
         }
+    }
+
+    /**
+     * UI создаёт заметку с фикс-высотой 60 (NEW_NOTE_HEIGHT_PX) — она обязана
+     * пройти валидацию 60..400 и персиститься в notes.height (0007).
+     */
+    public function testCreateAcceptsExplicitHeight(): void
+    {
+        $response = $this->createNoteAs($this->editorId, ['title' => 'С фикс-высотой', 'height' => 60]);
+
+        $this->assertSame(201, $response->status());
+        $note = $this->json($response);
+        $this->assertSame(60, $note['height'], 'height из тела создания возвращается в Note');
+        $this->assertSame(
+            60,
+            (int) $this->noteRow((string) $note['id'])['height'],
+            'фикс-высота сохранена в notes.height',
+        );
+    }
+
+    public function testDeriveAcceptsExplicitHeight(): void
+    {
+        $response = $this->noteController->derive($this->request(
+            'POST',
+            "/api/v1/canvases/{$this->canvasId}/notes/derive",
+            ['id' => $this->canvasId],
+            ['parentNoteId' => $this->noteId, 'x' => 10, 'y' => 20, 'height' => 60],
+            [],
+            [],
+            $this->ownerId,
+        ));
+
+        $this->assertSame(201, $response->status());
+        $payload = $this->json($response);
+        $this->assertSame(60, $payload['note']['height'], 'derive принимает height дочерней заметки');
+        $this->assertNotEmpty($payload['link']['id'], 'derive создаёт прямой линк');
+
+        $this->assertApiStatus(422, fn (): Response => $this->noteController->derive($this->request(
+            'POST',
+            "/api/v1/canvases/{$this->canvasId}/notes/derive",
+            ['id' => $this->canvasId],
+            ['parentNoteId' => $this->noteId, 'height' => 59],
+            [],
+            [],
+            $this->ownerId,
+        )), 'derive height вне 60..400');
     }
 
     public function testGetReturnsFlatNoteDetail(): void

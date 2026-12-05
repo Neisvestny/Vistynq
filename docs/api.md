@@ -112,9 +112,9 @@
 
 | Метод | Путь | Доступ | Описание |
 |---|---|---|---|
-| POST | `/canvases/{id}/notes` | ≥editor канваса | `{title?, x?, y?}` → 201 Note (автор — вызывающий; `visibility: public`); UI при создании передаёт автоимя «Заметка N» (`note.autoTitle`, макс. номер + 1), без `title` на бэкенде — «Без названия» |
-| POST | `/canvases/{id}/notes/from-text` | ≥editor канваса | multipart: `file` (.md/.txt ≤1 МБ), поля `title?`, `x?`, `y?` → 201 Note; тело файла → `bodyMd`, заголовок — из поля, иначе из имени файла |
-| POST | `/canvases/{id}/notes/derive` | ≥editor канваса | «создать от этой заметки»: `{parentNoteId, x?, y?}` → 201 `{note, link}`; родитель → новая |
+| POST | `/canvases/{id}/notes` | ≥editor канваса | `{title?, x?, y?, height?}` (height 60..400, отсутствует/null — авто по контенту) → 201 Note (автор — вызывающий; `visibility: public`); UI при создании передаёт автоимя «Заметка N» (`note.autoTitle`, макс. номер + 1) и `height: 60`, без `title` на бэкенде — «Без названия» |
+| POST | `/canvases/{id}/notes/from-text` | ≥editor канваса | multipart: `file` (.md/.txt ≤1 МБ), поля `title?`, `x?`, `y?`, `height?` → 201 Note; тело файла → `bodyMd`, заголовок — из поля, иначе из имени файла |
+| POST | `/canvases/{id}/notes/derive` | ≥editor канваса | «создать от этой заметки»: `{parentNoteId, x?, y?, height?}` → 201 `{note, link}`; родитель → новая |
 | GET | `/notes/{id}` | ≥viewer | 200 NoteDetail — плоский объект: Note + `{bodyMd, myRole, attachments}`; `myRole` — роль по доступу к канвасу либо `author` для автора заметки; `attachments` — файлы заметки (image/audio) с актуальным `url` |
 | PATCH | `/notes/{id}` | редактор заметки | манифест: `{title?, importance?, isRelevant?, tagIds?}` → 200 NoteDetail; `isRelevant:false` — в архив «неактуально», `true` — возврат; `tagIds` — только существующие теги этого канваса |
 | PUT | `/notes/{id}/body` | редактор заметки | `{bodyMd}` → 200 NoteDetail; сервер перепарсит `indirect_links` |

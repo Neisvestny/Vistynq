@@ -477,10 +477,7 @@ onBeforeUnmount(() => {
               :aria-pressed="color.toLowerCase() === (tag.color || '').toLowerCase()"
               @click="applyColor(tag, color)"
             />
-            <label
-              class="tag-menu__swatch tag-menu__swatch--custom"
-              :title="t('tags.customColor')"
-            >
+            <label class="tag-menu__swatch tag-menu__swatch--custom" :title="t('tags.customColor')">
               <Pipette :size="14" aria-hidden="true" />
               <input
                 class="tag-menu__custom-color"

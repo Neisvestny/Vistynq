@@ -6,9 +6,10 @@ import type { BrowserContext, Page } from '@playwright/test'
  * как рамка выделения в Пейнте — 8 штук по периметру после выделения кликом,
  * resize в обе измерения и персист высоты через PATCH (0007_note_height.sql);
  * теги — точки по верхней грани + карточка со списком по выделению.
- * Второй сценарий: автоимя «Заметка N» при создании, кегль заголовка,
- * заполняющий бокс (min 12px + line-clamp), лимиты размера 60..400 (0008,
- * 0009) и режим ресайза (текст скрыт, бокс полупрозрачен).
+ * Второй сценарий: автоимя «Заметка N» при создании, фикс-высота новой
+ * заметки 60 (NEW_NOTE_HEIGHT_PX), кегль заголовка, заполняющий бокс
+ * (min 12px + line-clamp), лимиты размера 60..400 (0008, 0009) и режим
+ * ресайза (текст скрыт, бокс полупрозрачен).
  * Третий сценарий: на узкой заметке невлезающие точки тегов заменяются
  * счётчиком «+N» (fitDots в NoteNode, docs/ui-ux.md §2).
  *
@@ -253,7 +254,10 @@ test.describe('canvas: note resize handles', () => {
     ).toBeLessThan(5)
   })
 
-  test('автоимя «Заметка N», кегль заполняет бокс, размеры 60..400', async ({ page, context }) => {
+  test('автоимя «Заметка N», новая заметка 60px, кегль заполняет бокс, размеры 60..400', async ({
+    page,
+    context,
+  }) => {
     test.setTimeout(120_000)
 
     uniqueEmail = newEmail()
@@ -264,34 +268,78 @@ test.describe('canvas: note resize handles', () => {
     const pane = page.locator('.vue-flow__pane')
     await expect(pane).toBeVisible()
 
-    /** ПКМ по пустой области → «Создать заметку» (контекстное меню канваса). */
-    async function createNoteViaMenu(fx: number, fy: number): Promise<void> {
+    /**
+     * ПКМ по пустой области канваса → «Создать заметку».
+     *
+     * После появления первой ноды срабатывает fitViewOnInit (@vue-flow/core
+     * отмеряет её размеры) и вьюпорт зумится (1 → ~5): фиксированные доли
+     * экрана перестают совпадать с координатами потока и могут попасть на
+     * ноду — тогда ПКМ открывает нодовое меню. Берём первую точку из
+     * кандидатов, которая гарантированно пустая (elementFromPoint) и в которой
+     * открылось нужное меню.
+     */
+    async function createNoteViaMenu(...candidates: Array<[number, number]>): Promise<void> {
       const box = (await pane.boundingBox())!
-      await page.mouse.click(box.x + box.width * fx, box.y + box.height * fy, {
-        button: 'right',
-      })
-      await page.getByRole('menuitem', { name: 'Создать заметку' }).click()
+      for (const [fx, fy] of candidates) {
+        const px = box.x + box.width * fx
+        const py = box.y + box.height * fy
+        const hitNode = await page.evaluate(
+          ([x, y]) => Boolean(document.elementFromPoint(x, y)?.closest('.vue-flow__node')),
+          [px, py]
+        )
+        if (hitNode) continue
+
+        await page.mouse.click(px, py, { button: 'right' })
+        const createItem = page.getByRole('menuitem', { name: 'Создать заметку' })
+        try {
+          await createItem.waitFor({ state: 'visible', timeout: 1500 })
+        } catch {
+          await page.keyboard.press('Escape') // открылось не то меню (нода/ребро/контролы)
+          continue
+        }
+        await createItem.click()
+        return
+      }
+      throw new Error('не удалось найти пустую область для «Создать заметку»')
     }
 
     // Автоимя: первая — «Заметка 1», вторая — максимум номеров + 1 → «Заметка 2».
-    await createNoteViaMenu(0.3, 0.3)
+    await createNoteViaMenu(
+      [0.3, 0.3],
+      [0.7, 0.7],
+      [0.5, 0.08],
+      [0.5, 0.92],
+      [0.1, 0.1],
+      [0.9, 0.9]
+    )
     const first = page.locator('.vue-flow__node-note').filter({ hasText: 'Заметка 1' })
     await expect(first, 'новая заметка получает автоимя «Заметка 1»').toBeVisible()
 
-    await createNoteViaMenu(0.7, 0.7)
+    await createNoteViaMenu(
+      [0.7, 0.7],
+      [0.3, 0.3],
+      [0.5, 0.92],
+      [0.5, 0.08],
+      [0.9, 0.9],
+      [0.1, 0.1]
+    )
     await expect(
       page.locator('.vue-flow__node-note').filter({ hasText: 'Заметка 2' }),
       'нумерация = макс. существующего номера + 1'
     ).toBeVisible()
 
-    // Автоимя ушло на бэкенд и сохранено в /graph.
+    // Автоимя ушло на бэкенд и сохранено в /graph вместе с фикс-высотой 60.
     const token = await loginToken(context)
     const graph = (await (
       await context.request.get(`${API_BASE}/canvases/${canvasId}/graph`, {
         headers: { Authorization: `Bearer ${token}` },
       })
-    ).json()) as { nodes: Array<{ title: string }> }
+    ).json()) as { nodes: Array<{ title: string; height: number | null }> }
     expect(graph.nodes.map((n) => n.title)).toContain('Заметка 1')
+    expect(
+      graph.nodes.find((n) => n.title === 'Заметка 1')?.height,
+      'новая заметка создаётся с высотой 60 (а не авто)'
+    ).toBe(60)
 
     // --- Ресайз: кегль заполняет бокс, ширина упирается в максимум 400 ---
     await first.click()
@@ -299,11 +347,24 @@ test.describe('canvas: note resize handles', () => {
     const bottomRight = first.locator('.vue-flow__resize-control.handle.bottom.right')
     await expect(bottomRight).toBeVisible()
 
-    // Авто-высота: подгонки нет — кегль базовый (заметку тянет только пользователь).
+    // Новая заметка сразу фикс-высотная: класс на ноде, бокс = 60 flow-px,
+    // кегль подогнан под бокс (fitTitle на монтировании, а не по ресайзу).
+    await expect(
+      first.locator('.note-node--fixed-height'),
+      'новая заметка — фикс-высота'
+    ).toHaveCount(1)
+    const zoomAtCreate = await viewportZoom(page)
+    const createdBox = (await first.boundingBox())!
     expect(
-      await title.evaluate((el) => (el as HTMLElement).style.fontSize),
-      'до ресайза инлайн-кегля нет'
-    ).toBe('')
+      Math.abs(createdBox.height - 60 * zoomAtCreate),
+      'высота новой заметки — 60 flow-px'
+    ).toBeLessThan(3)
+    await expect
+      .poll(
+        () => title.evaluate((el) => Number.parseFloat((el as HTMLElement).style.fontSize || '0')),
+        { timeout: 5000 }
+      )
+      .toBeGreaterThan(0)
 
     const growPatch = page.waitForResponse(
       (r) => r.request().method() === 'PATCH' && r.url().includes('/nodes/')

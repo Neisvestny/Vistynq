@@ -575,7 +575,7 @@ paths:
       tags: [notes]
       description: "≥editor канваса. Автор — вызывающий, visibility=public."
       requestBody:
-        content: { application/json: { schema: { type: object, properties: { title: { type: string, default: "Без названия", maxLength: 200 }, x: { type: number }, y: { type: number } } } } }
+        content: { application/json: { schema: { type: object, properties: { title: { type: string, default: "Без названия", maxLength: 200 }, x: { type: number }, y: { type: number }, height: { type: integer, minimum: 60, maximum: 400, description: "Фиксированная высота ноды; отсутствует или null — авто по содержимому" } } } } }
       responses:
         '201': { description: Создано, content: { application/json: { schema: { $ref: '#/components/schemas/Note' } } } }
         '401': { $ref: '#/components/responses/Unauthorized' }
@@ -601,6 +601,7 @@ paths:
                 title: { type: string, maxLength: 200 }
                 x: { type: number }
                 y: { type: number }
+                height: { type: integer, minimum: 60, maximum: 400, description: "Фиксированная высота ноды; отсутствует — авто по содержимому" }
       responses:
         '201': { description: Создано, content: { application/json: { schema: { $ref: '#/components/schemas/Note' } } } }
         '401': { $ref: '#/components/responses/Unauthorized' }
@@ -618,7 +619,7 @@ paths:
       description: "≥editor канваса. Новая заметка + прямой линк родитель → дочерняя."
       requestBody:
         required: true
-        content: { application/json: { schema: { type: object, required: [parentNoteId], properties: { parentNoteId: { type: string, format: uuid }, x: { type: number }, y: { type: number } } } } }
+        content: { application/json: { schema: { type: object, required: [parentNoteId], properties: { parentNoteId: { type: string, format: uuid }, x: { type: number }, y: { type: number }, height: { type: integer, minimum: 60, maximum: 400, description: "Фиксированная высота ноды; отсутствует — авто по содержимому" } } } } }
       responses:
         '201': { description: Создано, content: { application/json: { schema: { type: object, properties: { note: { $ref: '#/components/schemas/Note' }, link: { $ref: '#/components/schemas/DirectLink' } } } } } }
         '401': { $ref: '#/components/responses/Unauthorized' }

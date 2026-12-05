@@ -50,6 +50,12 @@ type NodeMenuContext = { kind: 'node'; nodeId: string }
 type EdgeMenuContext = { kind: 'edge'; edgeId: string }
 type MenuContext = PaneMenuContext | NodeMenuContext | EdgeMenuContext
 
+/**
+ * Высота новой заметки на канвасе, px: фиксированная (а не авто по контенту),
+ * нижняя граница диапазона ресайза 60..400 (0009_note_min_size_60).
+ */
+const NEW_NOTE_HEIGHT_PX = 60
+
 const { t } = useI18n()
 const route = useRoute()
 const router = useRouter()
@@ -390,6 +396,7 @@ async function createNoteAt(position: XYPosition) {
       ),
       x: Math.round(position.x),
       y: Math.round(position.y),
+      height: NEW_NOTE_HEIGHT_PX,
     })
     if (!isCurrentGraph(cid, seq)) return
     notesStore.upsertNode(graphNodeFromNote(note))
@@ -484,6 +491,7 @@ async function deriveFromNode(nodeId: string) {
       parentNoteId: nodeId,
       x: Math.round(parent.x + 40),
       y: Math.round(parent.y + 40),
+      height: NEW_NOTE_HEIGHT_PX,
     })
     if (!isCurrentGraph(cid, seq)) return
     notesStore.upsertNode(graphNodeFromNote(res.note))
@@ -699,6 +707,7 @@ async function importTextFileAt(file: File, pos: XYPosition | null) {
       file,
       x: pos ? Math.round(pos.x) : undefined,
       y: pos ? Math.round(pos.y) : undefined,
+      height: NEW_NOTE_HEIGHT_PX,
     })
     notesStore.upsertNode(graphNodeFromNote(note))
     notesStore.select(note.id)
@@ -1112,11 +1121,7 @@ onBeforeUnmount(() => {
 
         <div class="canvas-view__header-end">
           <div class="canvas-view__actions">
-            <TagMenu
-              v-if="graph"
-              v-model:open="tagMenuOpen"
-              @changed="onTagsChanged"
-            />
+            <TagMenu v-if="graph" v-model:open="tagMenuOpen" @changed="onTagsChanged" />
             <ImportanceFilter v-if="graph" v-model:open="importanceMenuOpen" />
             <UiTooltip v-if="canEditCanvas" :label="t('canvas.archive')">
               <UiButton

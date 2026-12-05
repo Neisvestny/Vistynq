@@ -41,7 +41,7 @@ final class NoteService
     }
 
     /**
-     * @param array<string, mixed> $data {title?, x?, y?}
+     * @param array<string, mixed> $data {title?, x?, y?, height?}
      *
      * @return array<string, mixed> Note (docs/openapi.yaml)
      */
@@ -54,6 +54,7 @@ final class NoteService
             'title' => 'string|maxLength:200',
             'x' => 'numeric',
             'y' => 'numeric',
+            'height' => 'int|min:60|max:400',
         ]);
 
         $title = isset($data['title']) && is_string($data['title']) ? trim($data['title']) : '';
@@ -67,6 +68,7 @@ final class NoteService
             $title,
             self::numericField($data, 'x') ?? 0.0,
             self::numericField($data, 'y') ?? 0.0,
+            self::intField($data, 'height'),
         );
 
         $row = $this->notes->findById($id);
@@ -84,7 +86,7 @@ final class NoteService
      * запись тела, чтобы не остались ни заметка без линков, ни линки без
      * тела.
      *
-     * @param array<string, mixed> $fields поля title?, x?, y? из multipart
+     * @param array<string, mixed> $fields поля title?, x?, y?, height? из multipart
      * @param array<string, mixed>|null $file $_FILES['file']
      *
      * @return array<string, mixed> Note (docs/openapi.yaml)
@@ -109,6 +111,7 @@ final class NoteService
             'title' => 'string|maxLength:200',
             'x' => 'numeric',
             'y' => 'numeric',
+            'height' => 'int|min:60|max:400',
         ]);
 
         $title = self::importTitle($fields, (string) ($file['name'] ?? ''));
@@ -118,6 +121,7 @@ final class NoteService
             $title,
             self::numericField($fields, 'x') ?? 0.0,
             self::numericField($fields, 'y') ?? 0.0,
+            self::intField($fields, 'height'),
         );
 
         $this->db->transaction(function () use ($id, $canvasId, $bodyMd): void {
@@ -138,7 +142,7 @@ final class NoteService
      * заметка + прямой линк parent → дочерняя, одной транзакцией
      * (docs/api.md §Заметки, openapi: 201 {note, link}).
      *
-     * @param array<string, mixed> $data {parentNoteId, x?, y?}
+     * @param array<string, mixed> $data {parentNoteId, x?, y?, height?}
      *
      * @return array<string, mixed> {note: Note, link: DirectLink}
      */
@@ -151,6 +155,7 @@ final class NoteService
             'parentNoteId' => 'required|uuid',
             'x' => 'numeric',
             'y' => 'numeric',
+            'height' => 'int|min:60|max:400',
         ]);
 
         $parentId = (string) $data['parentNoteId'];
@@ -161,13 +166,14 @@ final class NoteService
 
         $x = self::numericField($data, 'x') ?? 0.0;
         $y = self::numericField($data, 'y') ?? 0.0;
+        $height = self::intField($data, 'height');
 
         // Заметка и линк — одной транзакцией: не остаётся ни дочерней
         // заметки без родителя, ни линка без заметки.
         $childId = null;
         $link = null;
-        $this->db->transaction(function () use ($canvasId, $userId, $parentId, $x, $y, &$childId, &$link): void {
-            $childId = $this->notes->create($canvasId, $userId, 'Без названия', $x, $y);
+        $this->db->transaction(function () use ($canvasId, $userId, $parentId, $x, $y, $height, &$childId, &$link): void {
+            $childId = $this->notes->create($canvasId, $userId, 'Без названия', $x, $y, $height);
             $link = $this->directLinks->insert($parentId, $childId, $userId);
         });
 

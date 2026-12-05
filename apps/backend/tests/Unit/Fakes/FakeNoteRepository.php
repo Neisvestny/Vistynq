@@ -29,7 +29,7 @@ final class FakeNoteRepository implements NoteRepositoryInterface
         return $this->notes[$id] ?? null;
     }
 
-    public function create(string $canvasId, string $authorId, string $title, float $x, float $y): string
+    public function create(string $canvasId, string $authorId, string $title, float $x, float $y, ?int $height = null): string
     {
         $id = $this->uuid();
         $this->notes[$id] = [
@@ -39,6 +39,7 @@ final class FakeNoteRepository implements NoteRepositoryInterface
             'title' => $title,
             'x' => $x,
             'y' => $y,
+            'height' => $height,
             'width' => 200,
             'importance' => 3,
             'is_relevant' => true,
