@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
-import { Search } from 'lucide-vue-next'
+import { Search } from '@lucide/vue'
 import { useI18n } from 'vue-i18n'
 import { canvasApi } from '@/api/canvas'
 import type { SearchHit } from '@/api/types'

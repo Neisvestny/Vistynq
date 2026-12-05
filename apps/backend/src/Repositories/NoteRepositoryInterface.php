@@ -27,15 +27,14 @@ interface NoteRepositoryInterface
     public function updateBody(string $id, string $bodyMd): void;
 
     /**
-     * Idempotent: an already deleted note keeps its original deleted_at.
+     * Archive (is_relevant=false) or unarchive (is_relevant=true) a live
+     * note without touching deleted_at, body, tags or links.
      */
-    public function softDelete(string $id): void;
-
-    public function restore(string $id): void;
+    public function setArchiveState(string $id, bool $archived): void;
 
     /**
-     * Hard delete (purge): tombstone в deleted_notes создаёт вызывающий код
-     * до этого вызова (в той же транзакции).
+     * Hard delete: строка уходит из notes. Вложения и входящие ссылки
+     * удаляет вызывающий код в той же транзакции; tombstone не создаётся.
      */
     public function hardDelete(string $id): void;
 
@@ -47,7 +46,7 @@ interface NoteRepositoryInterface
     public function findGraphNotes(string $canvasId, ?string $userId): array;
 
     /**
-     * Archive «неактуально» (docs/data-model.md: is_relevant = false, живые).
+     * Archived notes of a canvas (is_relevant = false, live rows).
      * Visibility predicate inside: private-заметки видны только автору
      * и владельцу канваса.
      *
@@ -56,9 +55,8 @@ interface NoteRepositoryInterface
     public function findNotRelevant(string $canvasId, string $userId, int $limit, int $offset): array;
 
     /**
-     * Archive «удалённые» — soft-deleted заметки (tombstone'ы purge приходят
-     * отдельно из DeletedNoteRepository). Visibility predicate inside, как
-     * у findNotRelevant.
+     * Legacy soft-deleted notes. No longer exposed by the archive API; kept
+     * only so old data / fakes keep working until the column is removed.
      *
      * @return array{items: list<array<string,mixed>>, total: int}
      */

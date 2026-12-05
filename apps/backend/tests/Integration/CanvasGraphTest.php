@@ -57,8 +57,8 @@ final class CanvasGraphTest extends IntegrationTestCase
         $this->purgedNote = $this->createNote($this->canvasId, $this->ownerId, 'Стираемая');
         $this->foreignNote = $this->createNote($this->otherCanvasId, $this->strangerId, 'Чужая заметка');
 
-        // С уходит в soft-delete: нодой не становится, но маркер ссылки обязан жить
-        $this->db->pdo()->prepare('UPDATE notes SET deleted_at = now() WHERE id = :id')
+        // С уходит в архив: нодой не становится, ссылка на неё не рендерится.
+        $this->db->pdo()->prepare('UPDATE notes SET is_relevant = false WHERE id = :id')
             ->execute(['id' => $this->noteC]);
 
         $this->tagId = $this->createTag($this->canvasId, 'мой-тег');
@@ -72,8 +72,7 @@ final class CanvasGraphTest extends IntegrationTestCase
         $this->insertIndirectLink($this->noteA, $this->foreignNote, '[[Чужая заметка]]', true);
         $this->insertIndirectLink($this->noteA, $this->purgedNote, '[[Стираемая]]', true);
 
-        // Purge: to_note_id обязан стать NULL (миграция 0003, ON DELETE SET NULL)
-        $this->service(NoteService::class)->purge($this->purgedNote, $this->ownerId);
+        $this->service(NoteService::class)->archive($this->purgedNote, $this->ownerId);
     }
 
     public function testGraphReturnsNodesEdgesAndTags(): void
@@ -133,40 +132,24 @@ final class CanvasGraphTest extends IntegrationTestCase
         $this->assertSame([], $direct, 'рёбер типа direct в графе быть не должно');
     }
 
-    public function testIndirectEdgesDistinguishRemovedAndHiddenTargets(): void
+    public function testIndirectEdgesOnlyForActiveTargets(): void
     {
         $data = $this->graphAs($this->ownerId);
 
         $indirect = array_values(array_filter($data['edges'], static fn (array $e): bool => $e['type'] === 'indirect'));
-        $this->assertCount(3, $indirect, 'ссылка на чужой канвас исключается, остальные три обязаны прийти');
-
-        $ok = array_values(array_filter($indirect, static fn (array $e): bool => $e['state'] === 'ok'));
-        $this->assertCount(1, $ok);
-        $this->assertSame($this->noteB, $ok[0]['to']);
-        $this->assertNull($ok[0]['label']);
-
-        $removed = array_values(array_filter($indirect, static fn (array $e): bool => $e['state'] === 'removed'));
-        $this->assertCount(2, $removed, 'soft-deleted цель и purged цель — «ссылка удалена»');
-
-        // Owner ≥editor: soft-deleted цель приходит с to = id (чтобы предложить
-        // «восстановить»), purged — с to = null (docs/api.md §graph, R12).
-        $byTo = [];
-        foreach ($removed as $edge) {
-            $this->assertIsString($edge['label']);
-            $this->assertStringStartsWith('[[', $edge['label']);
-            $byTo[$edge['to'] ?? 'null'] = $edge;
-        }
-        $this->assertArrayHasKey($this->noteC, $byTo, 'soft-deleted цель должна прийти с to = id');
-        $this->assertSame('[[Заметка С]]', $byTo[$this->noteC]['label']);
-        $this->assertArrayHasKey('null', $byTo, 'purged цель приходит с to = null');
-        $this->assertSame('[[Стираемая]]', $byTo['null']['label']);
+        $this->assertCount(1, $indirect, 'только живая пара A→B; архивные и чужие цели не дают рёбер');
+        $this->assertSame($this->noteA, $indirect[0]['from']);
+        $this->assertSame($this->noteB, $indirect[0]['to']);
+        $this->assertArrayNotHasKey('state', $indirect[0], 'маркеров removed в графе больше нет');
 
         foreach ($indirect as $edge) {
+            $this->assertNotSame($this->noteC, $edge['to'], 'архивная цель не рендерится');
+            $this->assertNotSame($this->purgedNote, $edge['to'], 'архивная цель не рендерится');
             $this->assertNotSame($this->foreignNote, $edge['to'], 'чужая заметка не должна утекать в граф');
         }
     }
 
-    public function testViewerDoesNotSeeSoftDeletedMarkersButSeesPurgedOnes(): void
+    public function testViewerSeesOnlyActiveEdges(): void
     {
         $viewerId = $this->createUser();
         $this->grantCanvasAccess($this->canvasId, $viewerId, 'viewer');
@@ -174,27 +157,23 @@ final class CanvasGraphTest extends IntegrationTestCase
         $data = $this->graphAs($viewerId);
         $indirect = array_values(array_filter($data['edges'], static fn (array $e): bool => $e['type'] === 'indirect'));
 
-        $removed = array_values(array_filter($indirect, static fn (array $e): bool => $e['state'] === 'removed'));
-        $this->assertCount(1, $removed, 'зритель видит только purged-пометку (to = null)');
-        $this->assertNull($removed[0]['to']);
-        $this->assertSame('[[Стираемая]]', $removed[0]['label']);
+        $this->assertCount(1, $indirect);
+        $this->assertSame($this->noteB, $indirect[0]['to']);
 
         foreach ($indirect as $edge) {
-            $this->assertNotSame($this->noteC, $edge['to'], 'soft-deleted цель не показывается <editor');
+            $this->assertNotSame($this->noteC, $edge['to'], 'архивная цель не показывается');
+            $this->assertNotSame($this->purgedNote, $edge['to'], 'архивная цель не показывается');
         }
     }
 
-    public function testAnonymousSeesNoRemovedMarkersOnPublicCanvas(): void
+    public function testAnonymousSeesOnlyActiveEdgesOnPublicCanvas(): void
     {
         $this->setCanvasAccessLevel($this->canvasId, 'public');
 
         $data = $this->graphAs(null);
-        $removed = array_values(array_filter($data['edges'], static fn (array $e): bool => $e['state'] === 'removed'));
 
-        $this->assertSame([], $removed, 'пометки «ссылка удалена» — только авторизованным (architecture §5)');
-
-        $ok = array_values(array_filter($data['edges'], static fn (array $e): bool => $e['state'] === 'ok'));
-        $this->assertCount(1, $ok, 'ok-ребро живой пары A→B (indirect) остаётся');
+        $this->assertCount(1, $data['edges'], 'единственное ребро живой пары A→B');
+        $this->assertSame($this->noteB, $data['edges'][0]['to']);
     }
 
     public function testEditorSeesGraphWithEditorRole(): void

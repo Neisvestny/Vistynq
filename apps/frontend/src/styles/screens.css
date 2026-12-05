@@ -1297,7 +1297,7 @@
   box-shadow: var(--shadow-md);
 }
 
-/* R29: панель архива (неактуальные / удалённые) */
+/* R29: панель архива — единый список архивных заметок */
 .archive-panel {
   display: flex;
   flex-direction: column;
@@ -1305,33 +1305,6 @@
   width: 100%;
   min-height: 0;
   max-height: calc(100vh - 9rem);
-}
-
-.archive-panel__tabs {
-  display: flex;
-  gap: var(--space-2);
-  border-bottom: 1px solid var(--color-border);
-}
-
-.archive-panel__tab {
-  padding: var(--space-2) var(--space-3);
-  border: 0;
-  border-bottom: 2px solid transparent;
-  background: none;
-  color: var(--color-text-muted);
-  font: inherit;
-  font-weight: 600;
-  cursor: pointer;
-}
-
-.archive-panel__tab--active {
-  color: var(--color-accent);
-  border-bottom-color: var(--color-accent);
-}
-
-.archive-panel__tab:disabled {
-  cursor: not-allowed;
-  opacity: 0.6;
 }
 
 .archive-panel__list {

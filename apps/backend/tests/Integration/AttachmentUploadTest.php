@@ -123,13 +123,13 @@ final class AttachmentUploadTest extends IntegrationTestCase
         $this->assertSame('EMAIL_NOT_VERIFIED', $error->errorCode());
     }
 
-    public function testUploadToSoftDeletedNoteIsNotFound(): void
+    public function testUploadToArchivedNoteIsConflict(): void
     {
-        $this->db->pdo()->prepare('UPDATE notes SET deleted_at = now() WHERE id = :id')
+        $this->db->pdo()->prepare('UPDATE notes SET is_relevant = false WHERE id = :id')
             ->execute(['id' => $this->noteId]);
 
         $this->assertApiStatus(
-            404,
+            409,
             fn (): Response => $this->upload($this->noteId, $this->ownerId, $this->png(), 'd.png'),
         );
     }

@@ -51,7 +51,7 @@ final class NoteRepository implements NoteRepositoryInterface
      */
     public function update(string $id, array $fields): void
     {
-        $allowed = ['title', 'importance', 'is_relevant', 'x', 'y', 'width', 'height'];
+        $allowed = ['title', 'importance', 'x', 'y', 'width', 'height'];
         $sets = [];
         $params = ['id' => $id];
         foreach ($allowed as $key) {
@@ -76,25 +76,23 @@ final class NoteRepository implements NoteRepositoryInterface
     }
 
     /**
-     * Idempotent: an already deleted note keeps its original deleted_at.
+     * Archive (is_relevant=false) / unarchive (is_relevant=true) a live note.
+     * Idempotent and does not touch deleted_at, body, tags or links.
      */
-    public function softDelete(string $id): void
+    public function setArchiveState(string $id, bool $archived): void
     {
         $stmt = $this->db->pdo()->prepare(
-            'UPDATE notes SET deleted_at = COALESCE(deleted_at, now()), updated_at = now() WHERE id = :id'
+            'UPDATE notes SET is_relevant = :is_relevant, updated_at = now() WHERE id = :id'
         );
-        $stmt->execute(['id' => $id]);
-    }
-
-    public function restore(string $id): void
-    {
-        $stmt = $this->db->pdo()->prepare('UPDATE notes SET deleted_at = NULL, updated_at = now() WHERE id = :id');
-        $stmt->execute(['id' => $id]);
+        $stmt->execute([
+            'is_relevant' => $archived ? 'false' : 'true',
+            'id' => $id,
+        ]);
     }
 
     /**
-     * Hard delete (purge): строка уходит из notes, tombstone в deleted_notes
-     * создаёт вызывающий код до этого вызова (в той же транзакции).
+     * Hard delete: строка уходит из notes. Вложения и входящие ссылки
+     * удаляет вызывающий код в той же транзакции; tombstone не создаётся.
      */
     public function hardDelete(string $id): void
     {
@@ -119,7 +117,7 @@ final class NoteRepository implements NoteRepositoryInterface
     {
         $select = 'SELECT n.id, n.title, n.importance, n.is_relevant, n.visibility,'
             . ' n.x, n.y, n.width, n.height, n.deleted_at, n.author_id'
-            . ' FROM notes n WHERE n.canvas_id = :canvasId AND n.deleted_at IS NULL';
+            . ' FROM notes n WHERE n.canvas_id = :canvasId AND n.deleted_at IS NULL AND n.is_relevant = true';
 
         [$visible, $visParams] = $this->visibilityCondition($userId);
 
@@ -213,7 +211,7 @@ final class NoteRepository implements NoteRepositoryInterface
     }
 
     /**
-     * Archive «неактуально» (docs/data-model.md: is_relevant = false, живые).
+     * Archived notes (docs/data-model.md: is_relevant = false, живые).
      *
      * @return array{items: list<array<string,mixed>>, total: int}
      */
@@ -230,8 +228,8 @@ final class NoteRepository implements NoteRepositoryInterface
     }
 
     /**
-     * Archive «удалённые» — soft-deleted заметки (tombstone'ы purge приходят
-     * отдельно из DeletedNoteRepository: выборки непересекающиеся).
+     * Legacy soft-deleted notes (deleted_at IS NOT NULL). Not exposed by the
+     * archive API anymore; kept for old data and fakes.
      *
      * @return array{items: list<array<string,mixed>>, total: int}
      */
@@ -266,7 +264,7 @@ final class NoteRepository implements NoteRepositoryInterface
         $match = "lower(n.title) LIKE lower(:q) ESCAPE '\\'"
             . ' OR EXISTS (SELECT 1 FROM note_tags x JOIN tags t ON t.id = x.tag_id'
             . " WHERE x.note_id = n.id AND lower(t.name) LIKE lower(:q) ESCAPE '\\')";
-        $condition = 'n.canvas_id = :canvasId AND n.deleted_at IS NULL AND (' . $match . ') AND ' . $visible;
+        $condition = 'n.canvas_id = :canvasId AND n.deleted_at IS NULL AND n.is_relevant = true AND (' . $match . ') AND ' . $visible;
 
         $count = $this->db->pdo()->prepare('SELECT count(DISTINCT n.id) FROM notes n WHERE ' . $condition);
         foreach ($params as $key => $value) {
@@ -377,8 +375,8 @@ final class NoteRepository implements NoteRepositoryInterface
         $in = implode(',', array_fill(0, count($ids), '?'));
         $stmt = $this->db->pdo()->prepare(
             "SELECT id FROM notes
-              WHERE canvas_id = ? AND deleted_at IS NULL AND visibility = 'public'
-                AND id IN ($in)"
+              WHERE canvas_id = ? AND deleted_at IS NULL AND is_relevant = true
+                AND visibility = 'public' AND id IN ($in)"
         );
         $stmt->execute(array_merge([$canvasId], array_values($ids)));
 
@@ -397,8 +395,8 @@ final class NoteRepository implements NoteRepositoryInterface
         $in = implode(',', array_fill(0, count($titles), '?'));
         $stmt = $this->db->pdo()->prepare(
             'SELECT id, lower(title) AS lt FROM notes'
-            . " WHERE canvas_id = ? AND deleted_at IS NULL AND visibility = 'public'"
-            . " AND lower(title) IN ($in)"
+            . ' WHERE canvas_id = ? AND deleted_at IS NULL AND is_relevant = true'
+            . " AND visibility = 'public' AND lower(title) IN ($in)"
             . ' ORDER BY created_at'
         );
         $stmt->execute(array_merge([$canvasId], array_map('mb_strtolower', array_values($titles))));

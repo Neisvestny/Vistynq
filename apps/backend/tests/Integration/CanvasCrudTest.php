@@ -173,14 +173,14 @@ final class CanvasCrudTest extends IntegrationTestCase
     public function testIndexCountsLiveNotesOnly(): void
     {
         $this->createNote($this->canvasId, $this->ownerId, 'Первая');
-        $deleted = $this->createNote($this->canvasId, $this->ownerId, 'Удаляемая');
-        $this->service(NoteService::class)->softDelete($deleted, $this->ownerId);
+        $archived = $this->createNote($this->canvasId, $this->ownerId, 'Архивная');
+        $this->service(NoteService::class)->archive($archived, $this->ownerId);
 
         $view = $this->json($this->canvasController->index(
             $this->request('GET', '/api/v1/canvases', [], null, [], [], $this->ownerId),
         ));
 
-        $this->assertSame(1, $this->itemById($view, $this->canvasId)['noteCount'], 'soft-deleted не считаются');
+        $this->assertSame(1, $this->itemById($view, $this->canvasId)['noteCount'], 'архивные не считаются');
 
         // созданный через контроллер канвас без заметок — noteCount = 0
         $created = $this->json($this->canvasController->create($this->request(
@@ -424,7 +424,7 @@ final class CanvasCrudTest extends IntegrationTestCase
         $this->assertNotNull($this->canvasRow($this->canvasId), 'неудачное удаление не должно трогать канвас');
     }
 
-    public function testDeleteCascadesAndRemovesInvitationsAndTombstones(): void
+    public function testDeleteCascadesAndRemovesInvitations(): void
     {
         $this->createNote($this->canvasId, $this->ownerId, 'Первая');
         $noteB = $this->createNote($this->canvasId, $this->ownerId, 'Вторая');
@@ -436,13 +436,8 @@ final class CanvasCrudTest extends IntegrationTestCase
             'INSERT INTO invitations (canvas_id, email, role) VALUES (:rid, \'a@example.local\', \'editor\')'
         )->execute(['rid' => $this->canvasId]);
 
-        // tombstone переживает заметку по построению (deleted_notes без FK на notes)
-        $this->service(NoteService::class)->purge($noteB, $this->ownerId);
-        $this->assertSame(
-            1,
-            $this->countRows('SELECT count(*) FROM deleted_notes WHERE canvas_id = :id', ['id' => $this->canvasId]),
-            'предусловие: tombstone создан',
-        );
+        // Архивная заметка тоже должна уйти вместе с канвасом.
+        $this->service(NoteService::class)->archive($noteB, $this->ownerId);
 
         $this->canvasController->delete($this->request(
             'DELETE',
@@ -457,7 +452,6 @@ final class CanvasCrudTest extends IntegrationTestCase
         $this->assertNull($this->canvasRow($this->canvasId));
         $this->assertSame(0, $this->countRows('SELECT count(*) FROM notes WHERE canvas_id = :id', ['id' => $this->canvasId]));
         $this->assertSame(0, $this->countRows('SELECT count(*) FROM tags WHERE canvas_id = :id', ['id' => $this->canvasId]));
-        $this->assertSame(0, $this->countRows('SELECT count(*) FROM deleted_notes WHERE canvas_id = :id', ['id' => $this->canvasId]));
         $this->assertSame(
             0,
             $this->countRows(

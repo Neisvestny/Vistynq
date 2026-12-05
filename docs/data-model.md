@@ -83,15 +83,15 @@ CHECK: `(access_level = 'public') = (public_slug IS NOT NULL)`. Индекс `(o
 | title | text NOT NULL CHECK (char_length ≤ 200) | |
 | body_md | text NOT NULL DEFAULT '' | markdown-исходник с `[[...]]` |
 | importance | smallint NOT NULL DEFAULT 3 CHECK BETWEEN 1 AND 5 | |
-| is_relevant | boolean NOT NULL DEFAULT true | false = «неактуально», в архиве |
+| is_relevant | boolean NOT NULL DEFAULT true | `false` = архив: заметка скрыта с канваса, но данные/ссылки сохранены |
 | visibility | text NOT NULL DEFAULT 'public' CHECK IN ('public','private') | |
 | x, y | double precision NOT NULL DEFAULT 0 | позиция ноды |
 | width | int NOT NULL DEFAULT 220 CHECK BETWEEN 60 AND 400 | ширина ноды (0008, 0009) |
 | height | int NULL CHECK (IS NULL OR BETWEEN 60 AND 400) | фиксированная высота; `NULL` — авто по содержимому (0007, диапазон 0008–0009) |
 | created_at / updated_at | timestamptz | |
-| deleted_at | timestamptz NULL | soft delete |
+| deleted_at | timestamptz NULL | legacy soft-delete; новые записи не создаются (0011) |
 
-Индексы: `(canvas_id)`, `(canvas_id) WHERE deleted_at IS NULL`, `(author_id)`.
+Индексы: `(canvas_id)`, `(canvas_id, updated_at DESC, id DESC) WHERE deleted_at IS NULL AND is_relevant = true` (активные), `(canvas_id, updated_at DESC, id DESC) WHERE is_relevant = false` (архив), `(author_id)`.
 
 ### tags (per-canvas)
 
@@ -121,22 +121,22 @@ PK `(note_id, tag_id)`, индекс `(tag_id)`. Тег и заметка дол
 |---|---|---|
 | id | uuid PK | |
 | from_note_id | uuid FK → notes CASCADE | заметка-источник |
-| to_note_id | uuid NULL FK → notes ON DELETE SET NULL | цель, если она существует |
+| to_note_id | uuid NULL FK → notes ON DELETE CASCADE | цель, если она существует (в том числе архивная) |
 | raw_target | text NOT NULL | часть цели из `[[target\|label]]` (uuid или заголовок) |
 | link_label | text NULL | подпись `label`, если указана |
 | resolved | boolean NOT NULL | цель найдена в этом канвасе |
-| deleted_target_id | uuid NULL | id стёртой (purge) цели; без FK |
+| deleted_target_id | uuid NULL | legacy-поле tombstone; не заполняется, старые строки удалены миграцией 0011 |
 
 UNIQUE `(from_note_id, raw_target)` (повторяющаяся цель — одна строка). Индексы `(from_note_id)`, `(to_note_id)`.
 
 Состояния строки:
-- `resolved = true`, `to_note_id` задан — живая ссылка;
-- `resolved = false`, `deleted_target_id IS NULL` — цель не найдена (опечатка/переименование): ребра на графе нет, в тексте — обычный чип без связи;
-- `resolved = false`, `deleted_target_id` задан — цель стёрта навсегда → ребро «ссылка удалена». При purge сервис в той же транзакции делает `UPDATE indirect_links SET to_note_id = NULL, deleted_target_id = :id, resolved = false WHERE to_note_id = :id`.
+- `resolved = true`, `to_note_id` задан — ссылка разрешена; цель может быть активной или архивной. Архивная цель остаётся разрешимой, чтобы ссылки пережили архив и восстановление.
+- `resolved = false`, `to_note_id IS NULL` — цель не найдена (опечатка/переименование): ребра на графе нет, в тексте — обычный чип без связи.
+- При окончательном удалении заметки её входящие строки `indirect_links` удаляются каскадом `to_note_id`; отдельной пометки «ссылка удалена» больше нет.
 
-### deleted_notes (tombstone)
+### deleted_notes (legacy tombstone)
 
-Создаётся при **полном** удалении (purge) заметки.
+Историческая таблица tombstone'ов. Новые строки не создаются: окончательное удаление заметки больше не оставляет tombstone. Таблица сохранена для совместимости и будет удалена отдельной миграцией.
 
 | Поле | Тип |
 |---|---|
@@ -146,7 +146,7 @@ UNIQUE `(from_note_id, raw_target)` (повторяющаяся цель — о�
 | deleted_by | uuid FK → users ON DELETE SET NULL |
 | deleted_at | timestamptz |
 
-Нужен, чтобы `POST /notes/{id}/restore` отвечал 410 (а не 404) на стёртую заметку и чтобы показывать заголовок в пометке «ссылка удалена». Удаляется вместе с канвасом.
+Нужен был, чтобы `POST /notes/{id}/restore` отвечал 410 (а не 404) на стёртую заметку и чтобы показывать заголовок в пометке «ссылка удалена». Эти сценарии удалены вместе с soft-delete/tombstone-семантикой; таблица остаётся только как историческая и удаляется вместе с канвасом.
 
 ### canvas_access
 
@@ -182,7 +182,7 @@ CHECK: `canvas_id IS NOT NULL`. UNIQUE `(canvas_id, email)` среди `pending`
 |---|---|---|
 | id | uuid PK | |
 | uploader_id | uuid FK → users | |
-| note_id | uuid NULL FK → notes ON DELETE SET NULL | `null` только для аватара; строки удаляются явно при purge/удалении канваса |
+| note_id | uuid NULL FK → notes ON DELETE SET NULL | `null` только для аватара; строки удаляются явно при окончательном удалении заметки/удалении канваса |
 | kind | text CHECK IN ('image','audio','avatar') | |
 | s3_key | text UNIQUE | заметки: `canvases/{canvasId}/notes/{noteId}/{uuid}.{ext}`; аватар: `avatars/{userId}/{uuid}.{ext}` |
 | filename | text | оригинальное имя (только для отображения, в ключ не попадает) |
@@ -202,18 +202,16 @@ CHECK: `canvas_id IS NOT NULL`. UNIQUE `(canvas_id, email)` среди `pending`
 ```mermaid
 stateDiagram-v2
     [*] --> Активна: создание на канвасе
-    Активна --> Неактуальная: «в архив неактуально» (is_relevant=false)
-    Неактуальная --> Активна: «вернуть» (is_relevant=true)
-    Активна --> Удалена: delete (deleted_at=now, soft)
-    Неактуальная --> Удалена: delete
-    Удалена --> Активна: восстановить (из панели архива)
-    Удалена --> [*]: purge — hard delete, строка в deleted_notes,<br/>косвенные ссылки → «ссылка удалена»
+    Активна --> Архив: «в архив» (is_relevant=false)
+    Архив --> Активна: «восстановить» (is_relevant=true)
+    Активна --> [*]: DELETE — hard delete, вложения и ссылки удаляются
+    Архив --> [*]: purge — hard delete, вложения и ссылки удаляются
 ```
 
-- «Неактуальная»: скрыта с канваса, остаётся доступной по ссылкам; на канвас попадает при открытии через поиск или возврате из архива.
-- «Удалена» (soft): нода скрыта, заметка в секции «Удалённые» панели архива. Ссылки на неё видят пользователи с правом ≥editor (с пометкой и кнопкой «восстановить»); viewer и аноним — не видят.
-- «Purge»: физическое удаление строки `notes`, косвенные ссылки получают `deleted_target_id` (см. `indirect_links`), создаётся tombstone. Пометку «ссылка удалена» видят только авторизованные пользователи с доступом к заметке-источнику; аноним и посторонние — ничего.
-- Удаление канваса: hard delete с каскадом всех заметок, ссылок, тегов, доступов, инвайтов и tombstone'ов (подтверждение в UI).
+- «Активна»: нода на канвасе, заметка участвует в графе, поиске и публичных страницах.
+- «Архив»: нода скрыта с канваса, заметка не попадает в граф, поиск, `noteCount` и публичные страницы; тело, теги, настройки, позиция, вложения и ссылки сохраняются. До восстановления заметка read-only; `to_note_id` ссылок остаётся валидным, поэтому связи возвращаются вместе с заметкой.
+- «Окончательное удаление»: `DELETE` для активной заметки или `purge` для архивной. Строка `notes`, вложения и все строки `indirect_links`, ссылающиеся на заметку, удаляются; восстановление невозможно.
+- Удаление канваса: hard delete с каскадом всех заметок (включая архивные), ссылок, тегов, доступов и инвайтов (подтверждение в UI).
 
 ## ER-диаграмма
 
@@ -230,7 +228,6 @@ erDiagram
     canvases ||--o{ tags : "теги канваса"
     canvases ||--o{ canvas_access : "доступы"
     canvases ||--o{ invitations : "приглашения"
-    canvases ||--o{ deleted_notes : "tombstone"
 
     notes ||--o{ note_tags : ""
     tags ||--o{ note_tags : ""

@@ -48,6 +48,7 @@ $router->add('GET', '/api/v1/notes/{id}', [NoteController::class, 'show']);
 $router->add('PATCH', '/api/v1/notes/{id}', [NoteController::class, 'update']);
 $router->add('PUT', '/api/v1/notes/{id}/body', [NoteController::class, 'updateBody']);
 $router->add('DELETE', '/api/v1/notes/{id}', [NoteController::class, 'delete']);
+$router->add('POST', '/api/v1/notes/{id}/archive', [NoteController::class, 'archiveNote']);
 $router->add('POST', '/api/v1/notes/{id}/restore', [NoteController::class, 'restore']);
 $router->add('DELETE', '/api/v1/notes/{id}/purge', [NoteController::class, 'purge']);
 

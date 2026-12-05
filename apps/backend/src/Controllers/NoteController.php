@@ -90,7 +90,7 @@ final class NoteController
         $userId = AuthMiddleware::userId($request);
         $noteId = (string) $request->routeParam('id');
 
-        $this->notes->softDelete($noteId, $userId);
+        $this->notes->deleteActive($noteId, $userId);
 
         return Response::noContent();
     }
@@ -100,7 +100,15 @@ final class NoteController
         $userId = AuthMiddleware::userId($request);
         $noteId = (string) $request->routeParam('id');
 
-        return Response::json($this->notes->restore($noteId, $userId));
+        return Response::json($this->notes->restoreArchived($noteId, $userId));
+    }
+
+    public function archiveNote(Request $request): Response
+    {
+        $userId = AuthMiddleware::userId($request);
+        $noteId = (string) $request->routeParam('id');
+
+        return Response::json($this->notes->archive($noteId, $userId));
     }
 
     public function purge(Request $request): Response
@@ -108,7 +116,7 @@ final class NoteController
         $userId = AuthMiddleware::userId($request);
         $noteId = (string) $request->routeParam('id');
 
-        $this->notes->purge($noteId, $userId);
+        $this->notes->deleteArchived($noteId, $userId);
 
         return Response::noContent();
     }
@@ -117,10 +125,9 @@ final class NoteController
     {
         $userId = AuthMiddleware::userId($request);
         $canvasId = (string) $request->routeParam('id');
-        $section = (string) $request->query('section', '');
         $pagination = Pagination::fromRequest($request);
 
-        return Response::json($this->archive->get($canvasId, $userId, $section, $pagination));
+        return Response::json($this->archive->get($canvasId, $userId, $pagination));
     }
 
     public function search(Request $request): Response

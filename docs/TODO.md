@@ -21,10 +21,10 @@
 
 - [x] `docker-compose.yml`: postgres:15, minio + minio-init (бакет `vistynq-media`), mailpit
 - [x] сервис `test-postgres` (порт 5433, БД `vistynq_test`)
-- [x] сервис backend (nginx + php-fpm, `pdo_pgsql`, sodium) и frontend (vite)
+- [x] инфраструктура в host network на `127.0.0.1` (postgres, test-postgres, minio, mailpit); backend/frontend — на хосте
 - [x] `.env.example` в корне и `apps/backend/.env.example` со всеми переменными из architecture.md
 - [x] `/healthz` возвращает `{"status":"ok"}`
-- [x] **Критерий:** `docker compose up -d` поднимает всё, `curl :8000/api/v1/healthz` → ok
+- [x] **Критерий:** `docker compose up -d` поднимает инфраструктуру, после `pnpm dev` `curl :8000/api/v1/healthz` → ok
 
 ### R02 · Lefthook (P0)
 
@@ -79,11 +79,11 @@
 ### R08 · Миграции домена (P1, ← R05)
 
 - [x] `canvases` (access_level private/public, public_slug, CHECK slug) — выровнено миграцией `0004` (public_link → public, CHECK `(access_level='public') = (public_slug IS NOT NULL)`)
-- [x] `notes` (visibility, importance, is_relevant, x/y/width, deleted_at) + индексы — `visibility` добавлен в `0004`, индекс `(author_id)` создан
+- [x] `notes` (visibility, importance, is_relevant, x/y/width, deleted_at legacy) + индексы — `visibility` добавлен в `0004`, индекс `(author_id)` создан, активные/архивные partial-индексы — в `0011`
 - [x] `tags`, `note_tags` (индекс `(tag_id)`)
 - [x] `direct_links` (UNIQUE, CHECK from≠to)
-- [x] `indirect_links` (`to_note_id` SET NULL, `deleted_target_id`, `link_label`, UNIQUE `(from_note_id, raw_target)`) — колонки и UNIQUE добавлены в `0004` (дубль dev-данных предварительно удалён)
-- [x] `deleted_notes` (canvas_id CASCADE) — FK `ON DELETE CASCADE` добавлен в `0004`
+- [x] `indirect_links` (`to_note_id` CASCADE, `link_label`, UNIQUE `(from_note_id, raw_target)`) — колонки и UNIQUE добавлены в `0004`; `ON DELETE CASCADE` и удаление legacy `deleted_target_id` — в `0011`
+- [x] `deleted_notes` (canvas_id CASCADE) — legacy-таблица tombstone'ов, новые строки не создаются с `0011`
 - [x] `canvas_access`, `note_access` (granted_by) — `granted_by` добавлен в `0004`
 - [x] `invitations` (canvas_id/note_id, CHECK «ровно одно», статусы pending/accepted/revoked) — перенос из полиморфных `resource_*` и CHECK'и в `0004`
 - [x] `attachments` (kind image/audio/avatar, note_id CASCADE) — CHECK без `text_import` и `note_id ON DELETE CASCADE` в `0004`
@@ -120,21 +120,21 @@
 - [x] `AccessService`: owner / editor / viewer, `visibility`, public-канвас — `visibility` учитывается в graph/archive/search и `GET /notes/{id}` (private: author/owner/note_access)
 - [x] политика: нет доступа → 404, мало прав → 403
 - [x] `POST/GET /canvases` (включая выданные, `myRole: none` для доступа только к заметкам): канвасы с одним `note_access`/авторством появляются в выдаче с `myRole: none` и открываются в graph (мутации → 403); `noteCount` — только видимые мне живые заметки, `updatedAt` отдаётся
-- [x] `PATCH /canvases/{id}` и `DELETE` — только owner, hard delete каскадом (инвайты и tombstone'ы — через FK CASCADE из `0004`)
+- [x] `PATCH /canvases/{id}` и `DELETE` — только owner, hard delete каскадом (инвайты и вложения — каскадом/явно)
 - [x] `GraphService`: один запрос без N+1, фильтрация недоступного
-- [x] состояния `removed` (стёртая цель — `to = null`, авторизованным; soft-delete — `to = id`, только ≥editor; у прямых — тоже, `label = null`; анониму пометки не показываются)
+- [x] рёбра графа только между живыми заметками: архивные и удалённые цели не дают рёбер, отдельных состояний/пометок нет
 - [x] **Критерий:** viewer не видит чужую приватную ноду и ребро к ней
 
 ### R13 · Заметки (P1, ← R12)
 
 - [x] `POST /canvases/{id}/notes`
 - [x] `POST /canvases/{id}/notes/from-text` (multipart `.md/.txt` ≤1 МБ): поле `file` + `title?`/`x?`/`y?`, тело → `bodyMd` + парсинг ссылок, 422 без файла / 415 чужое расширение / 413 >1 МБ
-- [x] `GET /notes/{id}`, `PATCH /notes/{id}` (манифест, `isRelevant` туда-обратно)
+- [x] `GET /notes/{id}`, `PATCH /notes/{id}` (манифест: заголовок, важность, теги; архивная заметка read-only → 409)
 - [x] `PUT /notes/{id}/body`
 - [x] `PATCH /canvases/{id}/nodes/{noteId}` (x, y, width 120–800)
-- [x] `DELETE /notes/{id}` (soft) и `POST /notes/{id}/restore`
-- [x] `DELETE /notes/{id}/purge` (tombstone, `deleted_target_id` в той же транзакции по `data-model.md:148`, каскад прямых ссылок, 403 для editor заметки)
-- [x] `GET /canvases/{id}/archive?section=` — обязательный `section=notRelevant|deleted` (422 без/с чужим значением), ответ `{items}`; tombstone'ы purge в `deleted` не попадают
+- [x] `POST /notes/{id}/archive` — архив сохраняет тело, теги, настройки, позицию, вложения и ссылки; `POST /notes/{id}/restore` — возврат на канвас
+- [x] `DELETE /notes/{id}` — окончательное удаление активной заметки (вложения и ссылки на неё удаляются); `DELETE /notes/{id}/purge` — то же для архивной, 409 для активной
+- [x] `GET /canvases/{id}/archive` — единый постраничный список `is_relevant=false`, без `section`; стёртые навсегда не попадают
 - [x] `GET /canvases/{id}/search` (с `matchedTag`: null при совпадении заголовка, имя тега — при совпадении тега; ответ — `SearchHit`)
 
 ### R14 · Теги (P1, ← R12)
@@ -160,7 +160,7 @@
 - [x] `GET …/access`, `PATCH/DELETE …/access/{userId}`, `DELETE …/invitations/{invitationId}`
 - [x] `GET /invitations`, `POST /invitations/{id}/accept`, `POST /invitations/{id}/decline`
 - [x] только owner/author выдают и меняют доступ
-- [x] `GET /shared/canvases/{slug}` (только публичные заметки, без `removed`-рёбер)
+- [x] `GET /shared/canvases/{slug}` (только публичные живые заметки, без архивных)
 - [x] `GET /shared/canvases/{slug}/notes/{noteId}`
 
 ### R17 · Storage и файлы (P2, ← R08, R13)
@@ -204,9 +204,9 @@
 
 - [x] матрица прав: owner / editor канваса / editor заметки / viewer / аноним
 - [x] приватные заметки не видны (и ссылки на них)
-- [x] graph-фильтрация и состояния `removed`
+- [x] graph-фильтрация: архивные и удалённые заметки не попадают в узлы, рёбра только между живыми
 - [x] 404 vs 403
-- [x] purge: tombstone, 410 на restore, прямые ссылки удалены (каскад FK), косвенные → `to_note_id = NULL` + `deleted_target_id` («ссылка удалена»)
+- [x] окончательное удаление: вложения и ссылки удаляются, восстановление невозможно; архив сохраняет данные и ссылки
 - [x] pending-инвайты, принятие/отклонение в дашборде, отсутствие автоматической выдачи после подтверждения email
 
 ---
@@ -242,7 +242,7 @@
 ### R27 · Vue Flow 3 (P2, ← R26, R14)
 
 - [x] контекстное меню по правам (editor канваса — полное, viewer/только заметка — «Открыть»; R28 подключён, R29–R32 — хуки/заглушки)
-- [x] фильтр важности и «Показывать неактуальные» (локально)
+- [x] фильтр важности и подсветка тегов (локально)
 - [x] меню тегов, CRUD тегов (≥editor канваса)
 - [x] поиск и центрирование камеры (выбор результата показывает ноду при активных фильтрах)
 
@@ -257,15 +257,16 @@
 
 ### R29 · Архив-панель (P2, ← R27, R13)
 
-- [x] секции «Неактуальные» и «Удалённые» (постранично, `perPage=20`), кнопка «Архив» для ≥editor; переключение секций, пагинация, состояния загрузки/ошибки/пусто
-- [x] «Вернуть», «Восстановить», «Стереть навсегда» с подтверждением и предупреждением (inline в строке: purge предупреждает про «ссылка удалена»); после мутаций — тихий рефреш графа + синхронизация позиций; unit-тесты + E2E-сценарий `archive-panel.spec.ts`
+- [x] единый список архива (постранично, `perPage=20`), кнопка «Архив» для ≥editor; пагинация, состояния загрузки/ошибки/пусто
+- [x] единый список архива (постранично, `perPage=20`), кнопка «Архив» для ≥editor; пагинация, состояния загрузки/ошибки/пусто
+- [x] «Вернуть» и «Стереть навсегда» с подтверждением (inline в строке); после мутаций — тихий рефреш графа + синхронизация позиций; unit-тесты + E2E-сценарий `archive-panel.spec.ts`
 
 ### R30 · Ссылки UI (P2, ← R27, R15, R28)
 
 - [x] режим связывания («Ссылка на другую заметку…»)
 - [x] «Создать от этой заметку»
 - [x] ПКМ по прямой связи (развернуть/удалить), Del
-- [x] стили «ссылка удалена» и кнопка «восстановить» (для editor+)
+- [x] стили живых связей; «ссылка удалена» и кнопка «восстановить» удалены вместе с tombstone-семантикой
 - [x] расширение Tiptap `WikiLink` + автодополнение `[[`
 
 ### R31 · Файлы UI (P2, ← R17, R28)

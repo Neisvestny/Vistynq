@@ -3,3 +3,23 @@ packages:
 allowBuilds:
   lefthook: true
   vue-demi: true
+minimumReleaseAgeExclude:
+  - '@lucide/vue@1.88.0'
+  - '@volar/language-core@2.4.32'
+  - '@volar/language-service@2.4.32'
+  - '@volar/source-map@2.4.32'
+  - '@volar/typescript@2.4.32'
+  - '@vue/language-core@3.4.0'
+  - lefthook-android-arm64@2.3.1
+  - lefthook-darwin-arm64@2.3.1
+  - lefthook-darwin-x64@2.3.1
+  - lefthook-freebsd-arm64@2.3.1
+  - lefthook-freebsd-x64@2.3.1
+  - lefthook-linux-arm64@2.3.1
+  - lefthook-linux-x64@2.3.1
+  - lefthook-openbsd-arm64@2.3.1
+  - lefthook-openbsd-x64@2.3.1
+  - lefthook-windows-arm64@2.3.1
+  - lefthook-windows-x64@2.3.1
+  - lefthook@2.3.1
+  - vue-tsc@3.4.0

@@ -6,7 +6,7 @@
  */
 import { computed, defineAsyncComponent, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { Archive, Shield } from 'lucide-vue-next'
+import { Archive, Shield } from '@lucide/vue'
 import type { NodeChange, XYPosition } from '@vue-flow/core'
 import { accessApi } from '@/api/access'
 import { canvasApi } from '@/api/canvas'
@@ -225,19 +225,8 @@ function onNodeResizeEnd(payload: {
   positionSync.applyAndFlush(payload.id, patch)
 }
 
-function ensureNodeVisible(nodeId: string) {
-  const node = notesStore.getNodeById(nodeId)
-  if (!node) return
-  // Важность не прячет ноды (только приглушает) — включать её не нужно.
-  if (!node.isRelevant && !notesStore.showIrrelevant) {
-    notesStore.setShowIrrelevant(true)
-  }
-}
-
 function onSearchSelect(nodeId: string) {
-  ensureNodeVisible(nodeId)
   notesStore.select(nodeId)
-  // Let Vue render the node if it was hidden by filters.
   requestAnimationFrame(() => {
     boardRef.value?.focusNode(nodeId)
   })
@@ -301,14 +290,11 @@ async function refreshGraphSilently(notifyOnError = true): Promise<boolean> {
 }
 
 /**
- * After editor save (R28): body/tags/relevance affect edges,
- * so refresh graph for them; other fields use a local node upsert.
+ * After editor save (R28): body/tags affect edges, so refresh graph for them;
+ * other fields use a local node upsert.
  */
 async function onNoteSaved(detail: NoteDetail, plan: SavePlan): Promise<void> {
-  const needsGraphRefresh =
-    plan.bodyMd !== undefined ||
-    plan.manifestPatch?.tagIds !== undefined ||
-    plan.manifestPatch?.isRelevant !== undefined
+  const needsGraphRefresh = plan.bodyMd !== undefined || plan.manifestPatch?.tagIds !== undefined
 
   if (needsGraphRefresh) {
     // Silent refresh must not break an already saved note - fall back
@@ -331,30 +317,16 @@ async function onTagsChanged(): Promise<void> {
 
 /** Sync archive action result with the graph (R29). */
 async function onArchiveChange(change: ArchiveChange): Promise<void> {
-  switch (change.kind) {
-    case 'make-relevant':
-      notesStore.patchNode(change.noteId, { isRelevant: true })
-      ensureNodeVisible(change.noteId)
-      await refreshGraphSilently(false)
-      break
-
-    case 'soft-delete':
-      // Server keeps edges state=removed with to=id - authoritative refresh needed.
-      await refreshGraphSilently()
-      break
-
-    case 'restore':
-      // Node returns to previous position, removed edges become ok.
-      if (!(await refreshGraphSilently())) {
-        notesStore.upsertNode(noteToGraphNode(change.note, store.tags, userId.value ?? ''))
-      }
-      break
-
-    case 'purge':
-      // Edges to a purged note are dropped server-side; removed edges are not rendered.
-      await refreshGraphSilently()
-      break
+  if (change.kind === 'restore') {
+    // Node returns to its preserved position, links to it reappear.
+    if (!(await refreshGraphSilently())) {
+      notesStore.upsertNode(noteToGraphNode(change.note, store.tags, userId.value ?? ''))
+    }
+    return
   }
+
+  // Permanent delete drops the node and every incident edge server-side.
+  await refreshGraphSilently()
 }
 
 function isAuthorOrCanvasOwner(node: GraphNode): boolean {
@@ -414,24 +386,27 @@ async function setImportance(nodeId: string, importance: number) {
   }
 }
 
-async function setNodeRelevant(nodeId: string, isRelevant: boolean) {
+async function archiveNode(nodeId: string) {
   try {
-    await notesApi.updateManifest(nodeId, { isRelevant })
-    notesStore.patchNode(nodeId, { isRelevant })
+    // Persist the current position before the note leaves the canvas so it
+    // comes back to the same place on restore.
+    await positionSync.flushAll()
+    await notesApi.archive(nodeId)
+    await refreshGraphSilently()
   } catch (e) {
     notify({
-      title: t('canvas.noteStatusFailed'),
+      title: t('canvas.noteArchiveFailed'),
       description: e instanceof ApiError ? e.message : undefined,
       status: 'error',
     })
   }
 }
 
-async function deleteNodeSoft(nodeId: string) {
+async function deleteNodePermanently(nodeId: string) {
+  await positionSync.flushAll()
   if (!window.confirm(t('canvas.noteDeleteConfirm'))) return
   try {
     await notesApi.remove(nodeId)
-    // Server keeps removed edges with to=id - authoritative refresh only.
     await refreshGraphSilently()
   } catch (e) {
     notify({
@@ -658,15 +633,15 @@ function buildNodeMenu(node: GraphNode): ContextMenuItem[] {
 
   items.push(
     {
-      id: 'irrelevant',
-      label: t('canvas.markIrrelevant'),
-      onSelect: () => setNodeRelevant(node.id, false),
+      id: 'archive',
+      label: t('canvas.archiveNode'),
+      onSelect: () => archiveNode(node.id),
     },
     {
       id: 'delete',
-      label: t('common.delete'),
+      label: t('canvas.deleteNode'),
       danger: true,
-      onSelect: () => deleteNodeSoft(node.id),
+      onSelect: () => deleteNodePermanently(node.id),
     }
   )
 
@@ -748,7 +723,7 @@ function onNodeHover(nodeId: string | null) {
 
 function onNodeDelete(nodeId: string) {
   if (!canEditCanvas.value) return
-  void deleteNodeSoft(nodeId)
+  void deleteNodePermanently(nodeId)
 }
 
 function onGlobalKeydown(event: KeyboardEvent) {
@@ -778,7 +753,7 @@ function onGlobalKeydown(event: KeyboardEvent) {
 
   if (selectedNodeId.value) {
     event.preventDefault()
-    void deleteNodeSoft(selectedNodeId.value)
+    void deleteNodePermanently(selectedNodeId.value)
   }
 }
 

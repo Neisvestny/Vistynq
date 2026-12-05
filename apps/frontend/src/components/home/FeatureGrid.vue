@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { useI18n } from 'vue-i18n'
 import UiCard from '../ui/UiCard.vue'
-import { LayoutGrid, Link2, Share2, Tags } from 'lucide-vue-next'
+import { LayoutGrid, Link2, Share2, Tags } from '@lucide/vue'
 
 const { t } = useI18n()
 

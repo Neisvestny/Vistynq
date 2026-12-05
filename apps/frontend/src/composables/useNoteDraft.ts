@@ -11,7 +11,6 @@ import { tGlobal } from '@/i18n'
 export interface ManifestDraft {
   title: string
   importance: number
-  isRelevant: boolean
   tagIds: string[]
   visibility: NoteVisibility
 }
@@ -32,7 +31,6 @@ export function draftFromDetail(detail: NoteDetail): NoteDraft {
     manifest: {
       title: detail.title,
       importance: detail.importance,
-      isRelevant: detail.isRelevant,
       tagIds: [...detail.tagIds],
       visibility: detail.visibility,
     },
@@ -73,7 +71,6 @@ export function buildSavePlan(before: NoteDraft, after: NoteDraft): SavePlan {
   const title = b.title.trim()
   if (title !== a.title.trim()) patch.title = title
   if (b.importance !== a.importance) patch.importance = b.importance
-  if (b.isRelevant !== a.isRelevant) patch.isRelevant = b.isRelevant
   if (!sameIds(a.tagIds, b.tagIds)) patch.tagIds = [...b.tagIds]
 
   const plan: SavePlan = {}

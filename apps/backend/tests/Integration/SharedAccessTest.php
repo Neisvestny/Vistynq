@@ -10,7 +10,7 @@ use Vistynq\Controllers\SharedController;
 /**
  * Публичные read-only страницы (docs/api.md §Публичный доступ, R16):
  * аноним видит только public-заметки public-канваса, без access-деталей,
- * без removed-рёбер и без приватных wikilinks/тегов.
+ * без архивных заметок и без приватных wikilinks/тегов.
  */
 final class SharedAccessTest extends IntegrationTestCase
 {
@@ -19,7 +19,7 @@ final class SharedAccessTest extends IntegrationTestCase
     private string $notePublicId;
     private string $noteSecondId;
     private string $notePrivateId;
-    private string $noteDeletedId;
+    private string $noteArchivedId;
     private string $foreignNoteId;
     private string $tagPublicId;
     private string $tagPrivateId;
@@ -40,7 +40,7 @@ final class SharedAccessTest extends IntegrationTestCase
         $this->notePublicId = $this->createNote($this->canvasId, $this->ownerId, 'Открытая');
         $this->noteSecondId = $this->createNote($this->canvasId, $this->ownerId, 'Вторая');
         $this->notePrivateId = $this->createNote($this->canvasId, $this->ownerId, 'Секретная');
-        $this->noteDeletedId = $this->createNote($this->canvasId, $this->ownerId, 'Удалённая');
+        $this->noteArchivedId = $this->createNote($this->canvasId, $this->ownerId, 'Архивная');
 
         $otherOwnerId = $this->createUser();
         $otherCanvasId = $this->createCanvas($otherOwnerId, 'Чужой канвас');
@@ -48,8 +48,8 @@ final class SharedAccessTest extends IntegrationTestCase
 
         $this->db->pdo()->prepare("UPDATE notes SET visibility = 'private' WHERE id = :id")
             ->execute(['id' => $this->notePrivateId]);
-        $this->db->pdo()->prepare('UPDATE notes SET deleted_at = now() WHERE id = :id')
-            ->execute(['id' => $this->noteDeletedId]);
+        $this->db->pdo()->prepare('UPDATE notes SET is_relevant = false WHERE id = :id')
+            ->execute(['id' => $this->noteArchivedId]);
         $this->db->pdo()->prepare(
             'UPDATE notes SET body_md = :body WHERE id = :id'
         )->execute([
@@ -95,7 +95,7 @@ final class SharedAccessTest extends IntegrationTestCase
 
         $privateId = $this->notePrivateId;
         $toPrivate = array_values(array_filter($data['edges'], static fn (array $e): bool => $e['to'] === $privateId));
-        $this->assertSame([], $toPrivate, 'ребро на приватную заметку исключено, removed-рёбра анониму не показываются');
+        $this->assertSame([], $toPrivate, 'ребро на приватную заметку исключено');
     }
 
     public function testUnknownPrivateAndMalformedSlugsAre404(): void
@@ -182,7 +182,7 @@ final class SharedAccessTest extends IntegrationTestCase
 
     public function testPrivateDeletedForeignAndUnknownNotesAre404(): void
     {
-        foreach ([$this->notePrivateId, $this->noteDeletedId, $this->foreignNoteId, $this->uuid()] as $noteId) {
+        foreach ([$this->notePrivateId, $this->noteArchivedId, $this->foreignNoteId, $this->uuid()] as $noteId) {
             $this->assertApiStatus(404, fn (): mixed => $this->shared->note($this->request(
                 'GET',
                 "/api/v1/shared/canvases/{$this->slug}/notes/{$noteId}",

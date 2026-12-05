@@ -22,7 +22,7 @@
 | 403 | `EMAIL_NOT_VERIFIED` | только `POST /auth/login`: email не подтверждён |
 | 404 | `NOT_FOUND` | не найдено **или недоступно** (чтобы не раскрывать существование) |
 | 409 | `CONFLICT` | уникальность (email, имя тега, ссылка), заметки из разных канвасов |
-| 410 | `GONE` | токен протух; заметка стёрта (purge) |
+| 410 | `GONE` | токен протух |
 | 413 | `PAYLOAD_TOO_LARGE` | файл больше лимита |
 | 415 | `UNSUPPORTED_MEDIA_TYPE` | недопустимый mime |
 | 422 | `VALIDATION_FAILED` | валидация |
@@ -75,10 +75,10 @@
 | POST | `/canvases` | auth | `{title}` → 201 |
 | GET | `/canvases/{id}/graph` | ≥viewer | загрузка канваса целиком (см. ниже) |
 | PATCH | `/canvases/{id}` | **owner** | `{title?}`; пустое тело — no-op |
-| DELETE | `/canvases/{id}` | owner | hard delete с каскадом (заметки, ссылки, теги, доступы, инвайты, tombstone, вложения) → 204 |
+| DELETE | `/canvases/{id}` | owner | hard delete с каскадом (заметки, ссылки, теги, доступы, инвайты, вложения) → 204 |
 | PATCH | `/canvases/{id}/nodes/{noteId}` | ≥editor канваса или автор заметки | `{x?, y?, width?, height?}` (width 60..400, height 60..400) → 204; дебаунс на клиенте; `height` отсутствует/`null` — высота не меняется |
 | GET | `/canvases/{id}/search?q=&page=&perPage=` | ≥viewer | совпадения по заголовкам и тегам доступных заметок: `{items:[{id,title,importance,matchedTag}]}` |
-| GET | `/canvases/{id}/archive?section=&page=&perPage=` | ≥editor канваса | `section=notRelevant\|deleted` → `{items:[Note],...}`; `deleted` — только soft-deleted (стёртые навсегда сюда не попадают) |
+| GET | `/canvases/{id}/archive?page=&perPage=` | ≥editor канваса | единый список архивных заметок (`is_relevant=false`) → `{items:[Note],...}`; стёртые навсегда сюда не попадают |
 
 ### `GET /canvases/{id}/graph` — 200
 
@@ -92,22 +92,18 @@
       "x": 120, "y": 80, "width": 220, "height": null, "deletedAt": null, "tagIds": ["tag-uuid"], "authorId": "..." }
   ],
   "edges": [
-    { "id": "il-uuid",   "type": "indirect", "from": "a", "to": "b", "state": "ok", "label": null },
-    { "id": "il-uuid-2", "type": "indirect", "from": "a", "to": null, "state": "removed", "label": "[[c]]" }
+    { "id": "il-uuid",   "type": "indirect", "from": "a", "to": "b" },
+    { "id": "il-uuid-2", "type": "indirect", "from": "a", "to": "c" }
   ],
   "tags": [ { "id": "tag-uuid", "name": "ml", "color": "#7c3aed" } ]
 }
 ```
 
 Правила выдачи:
-- В `nodes` попадают только живые (не soft-deleted) заметки, которые пользователь может читать. `isRelevant=false` приходят, фронт скрывает их без фильтра. `access.publicSlug` виден только владельцу.
-- Ребро `ok` — обе заметки доступны пользователю. Ребро с недоступным концом **исключается из ответа целиком**.
+- В `nodes` попадают только живые (не архивные и не удалённые) заметки, которые пользователь может читать. Архивная заметка (`isRelevant=false`) в граф не попадает вовсе. `access.publicSlug` виден только владельцу.
+- Ребро `indirect` — обе заметки живы и доступны пользователю. Ребро с архивным, удалённым или недоступным концом **исключается из ответа целиком**.
 - Прямых связей note→note в продукте нет — все рёбра `indirect` (`[[wikilink]]` из текста заметки).
-- `state: removed` («ссылка удалена») — только для зрителей, которым это положено:
-  - **цель стёрта навсегда**: `to = null`, `label` — исходный текст `[[...]]`; видно авторизованным пользователям, которые видят заметку-источник;
-  - **цель в soft-delete**: `to` = id цели (чтобы предложить «восстановить»); видно только ≥editor канваса.
-- Для `state: ok` — `label: null`.
-- Фронт рёбра `state: removed` не отрисовывает вовсе (без линии, стрелки и подписи).
+- Отдельных состояний и подписей у рёбер нет: `to` всегда указывает на существующую живую заметку.
 
 ## Заметки
 
@@ -116,11 +112,12 @@
 | POST | `/canvases/{id}/notes` | ≥editor канваса | `{title?, x?, y?, height?}` (height 60..400, отсутствует/null — авто по контенту) → 201 Note (автор — вызывающий; `visibility: public`); UI при создании передаёт автоимя «Заметка N» (`note.autoTitle`, макс. номер + 1) и `height: 60`, без `title` на бэкенде — «Без названия» |
 | POST | `/canvases/{id}/notes/from-text` | ≥editor канваса | multipart: `file` (.md/.txt ≤1 МБ), поля `title?`, `x?`, `y?`, `height?` → 201 Note; тело файла → `bodyMd`, заголовок — из поля, иначе из имени файла |
 | GET | `/notes/{id}` | ≥viewer | 200 NoteDetail — плоский объект: Note + `{bodyMd, myRole, attachments}`; `myRole` — роль по доступу к канвасу либо `author` для автора заметки; `attachments` — файлы заметки (image/audio) с актуальным `url` |
-| PATCH | `/notes/{id}` | редактор заметки | манифест: `{title?, importance?, isRelevant?, tagIds?}` → 200 NoteDetail; `isRelevant:false` — в архив «неактуально», `true` — возврат; `tagIds` — только существующие теги этого канваса |
-| PUT | `/notes/{id}/body` | редактор заметки | `{bodyMd}` → 200 NoteDetail; сервер перепарсит `indirect_links` |
-| DELETE | `/notes/{id}` | owner/author, ≥editor канваса | soft delete (`deletedAt`) → 204 |
-| POST | `/notes/{id}/restore` | owner/author, ≥editor канваса | вернуть из «удалённых» → 200 Note; стёрта навсегда → 410; нет заметки/tombstone либо канвас недоступен → 404 |
-| DELETE | `/notes/{id}/purge` | owner/author, ≥editor канваса | hard delete + tombstone → 204; viewer → 403 |
+| PATCH | `/notes/{id}` | редактор заметки | манифест: `{title?, importance?, tagIds?}` → 200 NoteDetail; архивная заметка read-only → 409; `tagIds` — только существующие теги этого канваса |
+| PUT | `/notes/{id}/body` | редактор заметки | `{bodyMd}` → 200 NoteDetail; сервер перепарсит `indirect_links`; архивная заметка → 409 |
+| DELETE | `/notes/{id}` | owner/author, ≥editor канваса | окончательное удаление активной заметки (+ вложения и все ссылки на неё) → 204; архивная → 409 |
+| POST | `/notes/{id}/archive` | owner/author, ≥editor канваса | поместить в архив → 200 Note; данные, позиция, вложения и ссылки сохраняются, заметка исчезает с канваса и из поиска |
+| POST | `/notes/{id}/restore` | owner/author, ≥editor канваса | вернуть из архива с прежними данными, позицией и ссылками → 200 Note; стёртая навсегда либо недоступная → 404 |
+| DELETE | `/notes/{id}/purge` | owner/author, ≥editor канваса | окончательно стереть только архивную заметку (+ вложения и все ссылки на неё) → 204; активная → 409; viewer → 403 |
 
 Видимость заметки (`visibility`) меняется отдельным вызовом — см. «Доступ».
 
@@ -182,7 +179,7 @@
 | GET | `/attachments/{id}/url` | ≥viewer заметки | `{url, expiresIn}` — свежий presigned GET (TTL `S3_PRESIGN_TTL`, по умолчанию 3600 с) |
 | DELETE | `/attachments/{id}` | редактор заметки | удалить объект в S3 + строку → 204 |
 
-Mime определяется по содержимому (finfo), клиентские `Content-Type` и расширение игнорируются; SVG/HTML не принимаются. Ключ объекта — `canvases/{canvasId}/notes/{noteId}/{uuid}.{ext}`, оригинальное имя хранится только в БД. Вложения soft-deleted заметки недоступны (404); soft delete объекты сохраняет, purge и удаление канваса — удаляют их после коммита БД.
+Mime определяется по содержимому (finfo), клиентские `Content-Type` и расширение игнорируются; SVG/HTML не принимаются. Ключ объекта — `canvases/{canvasId}/notes/{noteId}/{uuid}.{ext}`, оригинальное имя хранится только в БД. Вложения архивной заметки недоступны (URL → 404, удаление → 409); архив сохраняет объекты, окончательное удаление заметки и удаление канваса — удаляют их после коммита БД.
 
 Аватар загружается через `/profile/avatar` (только изображения ≤5 МБ): `201 {avatarUrl}`, повторная загрузка заменяет старый объект, `DELETE` идемпотентен (204). Публичный JSON `User` отдаёт `avatarUrl` (presigned, `null` без аватара), внутренний `avatarAttachmentId` наружу не попадает. `.md/.txt` вложениями не становятся: на канвас — `notes/from-text`, в редактор — клиент читает файл и вставляет текст.
 
@@ -190,8 +187,8 @@ Mime определяется по содержимому (finfo), клиент�
 
 | Метод | Путь | Описание |
 |---|---|---|
-| GET | `/shared/canvases/{slug}` | тот же `graph`, но только публичные заметки, без `removed`-рёбер и без `access`-деталей; 404 если канвас не `public` |
-| GET | `/shared/canvases/{slug}/notes/{noteId}` | `{note, bodyHtml}` — публичная заметка публичного канваса со статичным рендером markdown; недоступные `[[wikilinks]]` → plain text; 404 для приватных |
+| GET | `/shared/canvases/{slug}` | тот же `graph`, но только публичные живые заметки, без архивных и без `access`-деталей; 404 если канвас не `public` |
+| GET | `/shared/canvases/{slug}/notes/{noteId}` | `{note, bodyHtml}` — публичная заметка публичного канваса со статичным рендером markdown; недоступные `[[wikilinks]]` → plain text; 404 для приватных и архивных |
 
 `bodyHtml` уже прошёл серверную escape-first санитизацию: сырой HTML из `bodyMd` не проходит, ссылки — только `http/https`, недоступные wikilinks остаются plain text. Клиент всё равно обязан прогнать HTML через DOMPurify перед вставкой в DOM (R18/R28/R32).
 
@@ -205,7 +202,7 @@ Mime определяется по содержимому (finfo), клиент�
 | Двигать/ресайзить ноды | ✔ (автор — свои) | ✔ | ✖ | ✖ |
 | Создавать заметки | ✔ | ✔ | ✖ | ✖ |
 | Редактировать манифест/тело заметки | ✔ (любую в своём канвасе; автор — свою) | ✔ (публичные²) | ✖ | ✖ |
-| Архив «неактуально», soft delete, restore, purge | ✔ | ✔ (публичные²) | ✖ | ✖ |
+| Архивировать, восстановить, стереть навсегда | ✔ | ✔ (публичные²) | ✖ | ✖ |
 | Прямые линки (создать/удалить/развернуть) | ✔ | ✔ | ✖ | ✖ |
 | Теги: создать/переименовать/удалить | ✔ | ✔ | ✖ | ✖ |
 | Теги: назначить заметке | ✔ (автор — свою) | ✔ | ✖ | ✖ |

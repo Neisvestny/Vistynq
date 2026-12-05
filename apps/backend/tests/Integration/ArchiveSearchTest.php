@@ -11,10 +11,9 @@ use Vistynq\Services\NoteService;
 
 /**
  * Архив канваса и поиск (docs/ROADMAP.md R13, docs/api.md §Канвасы).
- * Архив: обязательный ?section=, {items}: notRelevant = живые
- * is_relevant=false, deleted = только soft-deleted (tombstone'ы purge сюда
- * не попадают). Поиск: регистронезависимый, по заголовкам и тегам, без
- * удалённых, с литеральным вводом %/_; ответ — SearchHit
+ * Архив: единый список живых is_relevant=false (без ?section=), стёртые
+ * навсегда в него не попадают. Поиск: регистронезависимый, по заголовкам
+ * и тегам, без архивных, с литеральным вводом %/_; ответ — SearchHit
  * {id, title, importance, matchedTag} (docs/openapi.yaml).
  */
 final class ArchiveSearchTest extends IntegrationTestCase
@@ -24,9 +23,8 @@ final class ArchiveSearchTest extends IntegrationTestCase
     private string $editorId;
     private string $strangerId;
     private string $canvasId;
-    private string $notRelevantId;
-    private string $softDeletedId;
-    private string $purgedId;
+    private string $archivedId;
+    private string $secondArchivedId;
 
     protected function setUp(): void
     {
@@ -43,9 +41,9 @@ final class ArchiveSearchTest extends IntegrationTestCase
 
         $pdo = $this->db->pdo();
 
-        $this->notRelevantId = $this->createNote($this->canvasId, $this->ownerId, 'Рутина');
+        $this->archivedId = $this->createNote($this->canvasId, $this->ownerId, 'Рутина');
         $pdo->prepare('UPDATE notes SET is_relevant = false WHERE id = :id')
-            ->execute(['id' => $this->notRelevantId]);
+            ->execute(['id' => $this->archivedId]);
 
         $this->createNote($this->canvasId, $this->ownerId, 'Антикризисный план');
         $tagged = $this->createNote($this->canvasId, $this->ownerId, 'Проект X');
@@ -57,63 +55,48 @@ final class ArchiveSearchTest extends IntegrationTestCase
         $this->createNote($this->canvasId, $this->ownerId, 'A_B');
         $this->createNote($this->canvasId, $this->ownerId, 'AXB');
 
-        $this->softDeletedId = $this->createNote($this->canvasId, $this->ownerId, 'Удаляемая');
-        $this->purgedId = $this->createNote($this->canvasId, $this->ownerId, 'Стираемая');
-
-        // Порядок в «удалённых» должен быть по deleted_at DESC — фиксируем
-        // разницу явно, чтобы результат не зависел от точности now().
-        $pdo->prepare('UPDATE notes SET deleted_at = now() - interval \'1 hour\' WHERE id = :id')
-            ->execute(['id' => $this->softDeletedId]);
-
-        $this->service(NoteService::class)->purge($this->purgedId, $this->ownerId);
+        $this->secondArchivedId = $this->createNote($this->canvasId, $this->ownerId, 'Удаляемая');
+        $pdo->prepare('UPDATE notes SET is_relevant = false WHERE id = :id')
+            ->execute(['id' => $this->secondArchivedId]);
     }
 
-    public function testArchiveSplitsNotRelevantAndDeleted(): void
+    public function testArchiveListsOnlyArchivedNotes(): void
     {
-        $notRelevant = $this->archiveAs($this->ownerId, 'notRelevant')['items'];
-        $notRelevantIds = array_column($notRelevant, 'id');
-        $this->assertSame([$this->notRelevantId], $notRelevantIds, 'в «неактуально» — только живые is_relevant=false');
+        $archive = $this->archiveAs($this->ownerId);
 
-        $deleted = $this->archiveAs($this->ownerId, 'deleted')['items'];
-        $deletedIds = array_column($deleted, 'id');
-        $this->assertSame([$this->softDeletedId], $deletedIds, 'в «удалённые» — только soft-deleted, по deleted_at DESC');
+        $ids = array_column($archive['items'], 'id');
+        sort($ids);
+        $expected = [$this->archivedId, $this->secondArchivedId];
+        sort($expected);
+        $this->assertSame($expected, $ids, 'в архиве — только is_relevant=false');
 
-        // soft-deleted заметка остаётся полноценной сущностью Note
-        $softDeleted = $deleted[0];
-        $this->assertSame('Удаляемая', $softDeleted['title']);
-        $this->assertIso8601($softDeleted['deletedAt'], 'softDeleted.deletedAt');
-        $this->assertArrayHasKey('importance', $softDeleted);
-        $this->assertArrayHasKey('tagIds', $softDeleted);
+        $byId = array_column($archive['items'], null, 'id');
+        $item = $byId[$this->archivedId];
+        $this->assertSame('Рутина', $item['title']);
+        $this->assertNull($item['deletedAt'], 'архивная заметка не является soft-deleted');
+        $this->assertFalse($item['isRelevant']);
+        $this->assertIso8601($item['updatedAt'], 'archived.updatedAt');
+        $this->assertArrayHasKey('importance', $item);
+        $this->assertArrayHasKey('tagIds', $item);
     }
 
-    public function testArchiveDeletedSectionExcludesPurgedTombstones(): void
+    public function testArchiveExcludesPermanentlyDeletedNotes(): void
     {
-        // Контракт (docs/api.md §archive): стёртые навсегда не показываются —
-        // tombstone переживает purge, но в выдачу не попадает.
-        $this->assertNotEmpty(
-            $this->rows('SELECT note_id FROM deleted_notes WHERE note_id = :id', ['id' => $this->purgedId]),
-            'предусловие: tombstone purge создан',
-        );
+        $goneId = $this->createNote($this->canvasId, $this->ownerId, 'Стираемая');
+        $service = $this->service(NoteService::class);
+        $service->archive($goneId, $this->ownerId);
+        $service->deleteArchived($goneId, $this->ownerId);
 
-        $ids = array_column($this->archiveAs($this->ownerId, 'deleted')['items'], 'id');
-        $this->assertNotContains($this->purgedId, $ids, 'tombstone не должен попадать в section=deleted');
+        $ids = array_column($this->archiveAs($this->ownerId)['items'], 'id');
+        $this->assertNotContains($goneId, $ids, 'стёртая навсегда заметка не попадает в архив');
+        $this->assertSame([], $this->rows('SELECT note_id FROM deleted_notes WHERE note_id = :id', ['id' => $goneId]));
     }
 
-    public function testArchiveSectionIsRequiredAndValidated(): void
+    public function testArchiveDoesNotRequireSectionQuery(): void
     {
-        // Без section — 422 (docs/openapi.yaml: section required)
-        $this->assertApiStatus(422, fn (): Response => $this->noteController->archive($this->request(
-            'GET',
-            "/api/v1/canvases/{$this->canvasId}/archive",
-            ['id' => $this->canvasId],
-            null,
-            [],
-            [],
-            $this->ownerId,
-        )));
-
-        // Чужое значение — тоже 422, а не пустой 200
-        $this->assertApiStatus(422, fn (): Response => $this->noteController->archive($this->request(
+        // Раньше ?section= был обязателен; теперь архив — один список,
+        // и произвольные значения не влияют на выдачу.
+        $this->assertSame(200, $this->noteController->archive($this->request(
             'GET',
             "/api/v1/canvases/{$this->canvasId}/archive",
             ['id' => $this->canvasId],
@@ -121,15 +104,12 @@ final class ArchiveSearchTest extends IntegrationTestCase
             ['section' => 'everything'],
             [],
             $this->ownerId,
-        )));
+        ))->status());
     }
 
     public function testArchiveExcludesLiveRelevantNotes(): void
     {
-        $ids = array_merge(
-            array_column($this->archiveAs($this->ownerId, 'notRelevant')['items'], 'id'),
-            array_column($this->archiveAs($this->ownerId, 'deleted')['items'], 'id'),
-        );
+        $ids = array_column($this->archiveAs($this->ownerId)['items'], 'id');
 
         $liveRelevant = $this->rows(
             'SELECT id FROM notes WHERE canvas_id = :c AND deleted_at IS NULL AND is_relevant = true',
@@ -143,20 +123,20 @@ final class ArchiveSearchTest extends IntegrationTestCase
     public function testArchivePaginates(): void
     {
         $pdo = $this->db->pdo();
-        foreach (['Ещё неактуальная 1', 'Ещё неактуальная 2'] as $title) {
+        foreach (['Ещё архивная 1', 'Ещё архивная 2'] as $title) {
             $id = $this->createNote($this->canvasId, $this->ownerId, $title);
             $pdo->prepare('UPDATE notes SET is_relevant = false WHERE id = :id')->execute(['id' => $id]);
         }
 
-        $first = $this->archiveAs($this->ownerId, 'notRelevant', ['page' => '1', 'perPage' => '2']);
+        $first = $this->archiveAs($this->ownerId, ['page' => '1', 'perPage' => '2']);
         $this->assertSame(1, $first['page']);
         $this->assertSame(2, $first['perPage']);
-        $this->assertSame(3, $first['total']);
+        $this->assertSame(4, $first['total']);
         $this->assertCount(2, $first['items']);
 
-        $second = $this->archiveAs($this->ownerId, 'notRelevant', ['page' => '2', 'perPage' => '2']);
-        $this->assertSame(3, $second['total']);
-        $this->assertCount(1, $second['items']);
+        $second = $this->archiveAs($this->ownerId, ['page' => '2', 'perPage' => '2']);
+        $this->assertSame(4, $second['total']);
+        $this->assertCount(2, $second['items']);
         $this->assertSame(
             [],
             array_intersect(
@@ -174,7 +154,7 @@ final class ArchiveSearchTest extends IntegrationTestCase
             "/api/v1/canvases/{$this->canvasId}/archive",
             ['id' => $this->canvasId],
             null,
-            ['section' => 'notRelevant', 'perPage' => '0'],
+            ['perPage' => '0'],
             [],
             $this->ownerId,
         )), 'perPage=0');
@@ -184,8 +164,8 @@ final class ArchiveSearchTest extends IntegrationTestCase
 
     public function testArchiveRequiresEditor(): void
     {
-        $this->assertApiStatus(403, fn (): Response => $this->archiveAs($this->viewerId, 'deleted'));
-        $this->assertApiStatus(404, fn (): Response => $this->archiveAs($this->strangerId, 'deleted'));
+        $this->assertApiStatus(403, fn (): Response => $this->archiveAs($this->viewerId));
+        $this->assertApiStatus(404, fn (): Response => $this->archiveAs($this->strangerId));
     }
 
     public function testSearchMatchesTitleCaseInsensitively(): void
@@ -267,10 +247,16 @@ final class ArchiveSearchTest extends IntegrationTestCase
         $this->assertArrayNotHasKey('tagIds', $hit, 'полная Note не отдаётся');
     }
 
-    public function testSearchExcludesDeletedAndPurged(): void
+    public function testSearchExcludesArchivedAndDeleted(): void
     {
-        $this->assertSame([], $this->searchAs('Удаляемая', $this->ownerId), 'soft-deleted не ищутся');
-        $this->assertSame([], $this->searchAs('Стираемая', $this->ownerId), 'purged не ищутся');
+        $this->assertSame([], $this->searchAs('Рутина', $this->ownerId), 'архивная заметка не ищется');
+        $this->assertSame([], $this->searchAs('Удаляемая', $this->ownerId), 'архивная заметка не ищется');
+
+        $goneId = $this->createNote($this->canvasId, $this->ownerId, 'Стираемая');
+        $service = $this->service(NoteService::class);
+        $service->archive($goneId, $this->ownerId);
+        $service->deleteArchived($goneId, $this->ownerId);
+        $this->assertSame([], $this->searchAs('Стираемая', $this->ownerId), 'стёртая не ищется');
     }
 
     public function testSearchTreatsWildcardsLiterally(): void
@@ -310,27 +296,32 @@ final class ArchiveSearchTest extends IntegrationTestCase
     {
         $privateId = $this->createNote($this->canvasId, $this->ownerId, 'Секретный отчёт');
         $this->db->pdo()
-            ->prepare("UPDATE notes SET is_relevant = false, visibility = 'private' WHERE id = :id")
+            ->prepare("UPDATE notes SET visibility = 'private' WHERE id = :id")
             ->execute(['id' => $privateId]);
 
-        // Автор (owner) видит приватную заметку и в архиве, и в поиске
-        $this->assertContains(
-            $privateId,
-            array_column($this->archiveAs($this->ownerId, 'notRelevant')['items'], 'id'),
-        );
+        // Пока заметка активна, автор находит её в поиске, editor — нет.
         $this->assertNotSame([], $this->searchAs('секретный', $this->ownerId));
-
-        // Editor канваса не видит нигде (docs/api.md: права канваса на
-        // private-заметку не распространяются)
-        $this->assertNotContains(
-            $privateId,
-            array_column($this->archiveAs($this->editorId, 'notRelevant')['items'], 'id'),
-        );
         $this->assertSame([], $this->searchAs('секретный', $this->editorId));
 
         // Аноним на публичном канвасе — только public
         $this->setCanvasAccessLevel($this->canvasId, 'public');
         $this->assertSame([], $this->searchAs('секретный', null));
+
+        // В архиве автор видит приватную заметку, editor — нет (права
+        // канваса на private-заметку не распространяются).
+        $this->db->pdo()
+            ->prepare('UPDATE notes SET is_relevant = false WHERE id = :id')
+            ->execute(['id' => $privateId]);
+
+        $this->assertContains(
+            $privateId,
+            array_column($this->archiveAs($this->ownerId)['items'], 'id'),
+        );
+        $this->assertNotContains(
+            $privateId,
+            array_column($this->archiveAs($this->editorId)['items'], 'id'),
+        );
+        $this->assertSame([], $this->searchAs('секретный', $this->ownerId), 'архивная не ищется');
     }
 
     public function testInvalidBearerOnSearchIs401(): void
@@ -352,16 +343,18 @@ final class ArchiveSearchTest extends IntegrationTestCase
     }
 
     /**
+     * @param array<string, string> $pagination
+     *
      * @return array<string, mixed>
      */
-    private function archiveAs(string $userId, string $section, array $pagination = []): array
+    private function archiveAs(string $userId, array $pagination = []): array
     {
         $response = $this->noteController->archive($this->request(
             'GET',
             "/api/v1/canvases/{$this->canvasId}/archive",
             ['id' => $this->canvasId],
             null,
-            ['section' => $section] + $pagination,
+            $pagination,
             [],
             $userId,
         ));

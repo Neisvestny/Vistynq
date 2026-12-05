@@ -32,14 +32,12 @@ function node(partial: Partial<GraphNode> & { id: string }): GraphNode {
   }
 }
 
-function edge(partial: Partial<GraphEdge> & { id: string; from: string }): GraphEdge {
+function edge(partial: Partial<GraphEdge> & { id: string; from: string; to: string }): GraphEdge {
   return {
     id: partial.id,
     type: partial.type ?? 'indirect',
     from: partial.from,
-    to: partial.to === undefined ? null : partial.to,
-    state: partial.state ?? 'ok',
-    label: partial.label ?? null,
+    to: partial.to,
   }
 }
 
@@ -48,7 +46,7 @@ describe('useGraph', () => {
     setActivePinia(createPinia())
   })
 
-  it('mappit vidimye nody i ok-ryobra; removed edge ne risuyetsya vovse', () => {
+  it('mappit vidimye nody i ryobra; rebro bez vidimogo kontsa ne risuyetsya', () => {
     const c = useCanvasStore()
     const n = useNotesStore()
     const tags: Tag[] = [{ id: 't1', name: 'vazhnoe', color: '#f00' }]
@@ -56,22 +54,13 @@ describe('useGraph', () => {
     c.canvas = canvas()
     c.tags = tags
     c.edges = [
-      edge({ id: 'e-ok', from: 'n1', to: 'n2', state: 'ok', type: 'indirect' }),
-      edge({ id: 'e-ind', from: 'n1', to: 'n2', state: 'ok', type: 'indirect' }),
-      edge({
-        id: 'e-removed',
-        from: 'n1',
-        to: null,
-        state: 'removed',
-        type: 'indirect',
-        label: '[[deleted]]',
-      }),
-      edge({ id: 'e-hidden', from: 'n1', to: 'n3', state: 'ok' }),
+      edge({ id: 'e-ok', from: 'n1', to: 'n2', type: 'indirect' }),
+      edge({ id: 'e-ind', from: 'n1', to: 'n2', type: 'indirect' }),
+      edge({ id: 'e-hidden', from: 'n1', to: 'n3' }),
     ]
     n.setNodes([
       node({ id: 'n1', title: 'A', importance: 3, tags: ['vazhnoe'] }),
       node({ id: 'n2', title: 'B' }),
-      node({ id: 'n3', title: 'C', isRelevant: false }),
     ])
 
     const g = useGraph()
@@ -79,13 +68,12 @@ describe('useGraph', () => {
     expect(g.flowNodes.value.map((x) => x.id)).toEqual(['n1', 'n2'])
     expect(g.flowNodes.value[0]?.draggable).toBe(false)
     expect(g.flowNodes.value[0]?.data).toMatchObject({ tagColors: { vazhnoe: '#f00' } })
-    // Удалённая/битая связь не рисуется вовсе — ни линии, ни узла-заглушки.
+    // Ребро на отсутствующую (архив/удаление/чужой канвас) цель не рисуется.
     expect(g.flowEdges.value.map((x) => x.id).sort()).toEqual(['e-ind', 'e-ok'])
     const indirect = g.flowEdges.value.find((x) => x.id === 'e-ind')
     expect(indirect?.class).toContain('canvas-edge--indirect')
     // Стрелка сплошная: пунктир больше не задаётся.
     expect(indirect?.style ?? undefined).toBeUndefined()
-    expect(g.flowEdges.value.find((x) => x.id === 'e-removed')).toBeUndefined()
   })
 
   it('galochka taga: zametki bez vsekh otmechennykh tagov poluprozrachny (AND)', () => {
@@ -163,8 +151,8 @@ describe('useGraph', () => {
     c.canvas = canvas()
     c.tags = []
     c.edges = [
-      edge({ id: 'e-1', from: 'n1', to: 'n2', state: 'ok', type: 'indirect', label: null }),
-      edge({ id: 'e-2', from: 'n2', to: 'n3', state: 'ok', type: 'indirect', label: null }),
+      edge({ id: 'e-1', from: 'n1', to: 'n2', type: 'indirect' }),
+      edge({ id: 'e-2', from: 'n2', to: 'n3', type: 'indirect' }),
     ]
     n.setNodes([
       node({ id: 'n1', tags: [] }),
@@ -193,9 +181,7 @@ describe('useGraph', () => {
     const n = useNotesStore()
     c.canvas = canvas()
     c.tags = []
-    c.edges = [
-      edge({ id: 'e-1', from: 'n1', to: 'n2', state: 'ok', type: 'indirect', label: null }),
-    ]
+    c.edges = [edge({ id: 'e-1', from: 'n1', to: 'n2', type: 'indirect' })]
     n.setNodes([node({ id: 'n1', importance: 1 }), node({ id: 'n2', importance: 3 })])
 
     // Все уровни включены — никто не гаснет.
@@ -263,28 +249,14 @@ describe('useGraph', () => {
     expect(auto?.data).toMatchObject({ fixedHeight: false })
   })
 
-  it('udalennye ryobra (state=removed) ne sozdayut ni ghost-nody, ni ryober', () => {
+  it('rebra na otsutstvuyushchie tseli ne sozdayut ni ghost-nody, ni ryober', () => {
     const c = useCanvasStore()
     const n = useNotesStore()
     c.canvas = canvas()
     c.tags = []
     c.edges = [
-      edge({
-        id: 'e-ghost',
-        from: 'n1',
-        to: 'n-deleted',
-        state: 'removed',
-        type: 'indirect',
-        label: null,
-      }),
-      edge({
-        id: 'e-dangling',
-        from: 'n1',
-        to: null,
-        state: 'removed',
-        type: 'indirect',
-        label: '[[gone]]',
-      }),
+      edge({ id: 'e-ghost', from: 'n1', to: 'n-deleted', type: 'indirect' }),
+      edge({ id: 'e-dangling', from: 'n1', to: 'n-gone', type: 'indirect' }),
     ]
     n.setNodes([node({ id: 'n1', title: 'A', x: 10, y: 20, width: 220 })])
 

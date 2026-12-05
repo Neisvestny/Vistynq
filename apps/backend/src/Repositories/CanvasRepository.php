@@ -63,6 +63,7 @@ final class CanvasRepository implements CanvasRepositoryInterface
                     END as my_role,
                     (SELECT count(*) FROM notes n
                       WHERE n.canvas_id = c.id AND n.deleted_at IS NULL
+                        AND n.is_relevant = true
                         AND (n.author_id = :userId
                              OR c.owner_id = :userId
                              OR EXISTS (SELECT 1 FROM canvas_access ca2

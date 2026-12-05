@@ -14,8 +14,8 @@ require_once __DIR__ . '/Fakes/FakeIndirectLinkRepository.php';
  * CanvasController — тонкие контроллеры; фейки репозиториев без PDO, R15).
  *
  * Контракт (docs/api.md): узлы/рёбра без доступа к концу исключаются,
- * indirect-ссылки получают label «ссылка удалена», кросс-канвасные цели
- * не раскрываются вовсе. Прямые связи удалены — все рёбра индиректные.
+ * архивные заметки не попадают в граф, кросс-канвасные цели не
+ * раскрываются вовсе. Прямые связи удалены — все рёбра индиректные.
  */
 final class GraphServiceTest extends TestCase
 {
@@ -107,7 +107,7 @@ final class GraphServiceTest extends TestCase
         );
     }
 
-    public function testIndirectEdgeResolvedToVisibleTargetIsOk(): void
+    public function testIndirectEdgeResolvedToVisibleTargetIsEmitted(): void
     {
         $this->indirectLinks->add([
             'id' => 'il-1',
@@ -115,50 +115,24 @@ final class GraphServiceTest extends TestCase
             'to_note_id' => 'note-2',
             'raw_target' => '[[note-2]]',
             'resolved' => true,
-            'target_canvas_id' => self::CANVAS,
-            'target_deleted_at' => null,
         ]);
 
         $graph = $this->service->build(self::CANVAS, 'user-1', 'owner');
 
-        $this->assertSame('ok', $graph['edges'][0]['state']);
-        $this->assertSame('note-2', $graph['edges'][0]['to']);
-        $this->assertNull($graph['edges'][0]['label']);
+        $this->assertSame(
+            [['id' => 'il-1', 'type' => 'indirect', 'from' => 'note-1', 'to' => 'note-2']],
+            $graph['edges'],
+        );
     }
 
-    public function testIndirectEdgeToPurgedTargetBecomesRemovedWithLabel(): void
+    public function testUnresolvedLinkProducesNoEdge(): void
     {
-        $this->indirectLinks->add([
-            'id' => 'il-2',
-            'from_note_id' => 'note-1',
-            'to_note_id' => null,
-            'raw_target' => '[[потерянная]]',
-            'resolved' => false,
-            'deleted_target_id' => 'purged-note',
-            'target_canvas_id' => null,
-            'target_deleted_at' => null,
-        ]);
-
-        $graph = $this->service->build(self::CANVAS, 'user-1', 'owner');
-
-        $this->assertSame('removed', $graph['edges'][0]['state']);
-        $this->assertNull($graph['edges'][0]['to']);
-        $this->assertSame('[[потерянная]]', $graph['edges'][0]['label']);
-    }
-
-    public function testUnresolvedTypoLinkProducesNoEdgeAtAll(): void
-    {
-        // Опечатка/переименование: цель не найдена и не стиралась
-        // (deleted_target_id IS NULL) — ребра нет (data-model.md:147).
         $this->indirectLinks->add([
             'id' => 'il-typo',
             'from_note_id' => 'note-1',
             'to_note_id' => null,
             'raw_target' => '[[Опечатка]]',
             'resolved' => false,
-            'deleted_target_id' => null,
-            'target_canvas_id' => null,
-            'target_deleted_at' => null,
         ]);
 
         foreach (['owner', 'editor', 'viewer', 'none'] as $role) {
@@ -176,8 +150,6 @@ final class GraphServiceTest extends TestCase
             'to_note_id' => 'note-foreign',
             'raw_target' => '[[чужая]]',
             'resolved' => true,
-            'target_canvas_id' => self::OTHER_CANVAS,
-            'target_deleted_at' => null,
         ]);
 
         $graph = $this->service->build(self::CANVAS, 'user-1', 'owner');
@@ -192,73 +164,24 @@ final class GraphServiceTest extends TestCase
         $this->assertSame(['nodes' => [], 'edges' => [], 'tags' => []], $graph);
     }
 
-    // --- R12: состояния removed ---
+    // --- Архив: заметка вне графа, ссылки на неё не рендерятся ---
 
-    public function testIndirectEdgeToSoftDeletedTargetKeepsTargetIdForEditor(): void
+    public function testArchivedNoteAndItsEdgesAreExcludedFromGraph(): void
     {
-        $this->notes->softDelete('note-2');
+        $this->notes->setArchiveState('note-2', true);
         $this->indirectLinks->add([
-            'id' => 'il-soft',
+            'id' => 'il-archived',
             'from_note_id' => 'note-1',
             'to_note_id' => 'note-2',
             'raw_target' => '[[note-2]]',
             'resolved' => true,
-            'target_canvas_id' => self::CANVAS,
-            'target_deleted_at' => '2026-11-16 00:00:00+00',
         ]);
 
-        foreach (['owner', 'editor'] as $role) {
+        foreach (['owner', 'editor', 'viewer', 'none'] as $role) {
             $graph = $this->service->build(self::CANVAS, 'user-1', $role);
 
-            $this->assertCount(1, $graph['edges'], 'role=' . $role);
-            $this->assertSame('removed', $graph['edges'][0]['state']);
-            $this->assertSame('note-2', $graph['edges'][0]['to'], 'to = id soft-deleted цели');
-            $this->assertSame('[[note-2]]', $graph['edges'][0]['label']);
+            $this->assertSame(['note-1'], array_column($graph['nodes'], 'id'), 'role=' . $role);
+            $this->assertSame([], $graph['edges'], 'ссылка на архивную заметку не рендерится, role=' . $role);
         }
-    }
-
-    public function testIndirectEdgeToSoftDeletedTargetIsDroppedBelowEditor(): void
-    {
-        $this->notes->softDelete('note-2');
-        $this->indirectLinks->add([
-            'id' => 'il-soft',
-            'from_note_id' => 'note-1',
-            'to_note_id' => 'note-2',
-            'raw_target' => '[[note-2]]',
-            'resolved' => true,
-            'target_canvas_id' => self::CANVAS,
-            'target_deleted_at' => '2026-11-16 00:00:00+00',
-        ]);
-
-        foreach (['viewer', 'none'] as $role) {
-            $graph = $this->service->build(self::CANVAS, 'user-1', $role);
-
-            $this->assertSame([], $graph['edges'], 'soft-deleted маркер не показывается роли ' . $role);
-        }
-    }
-
-    public function testRemovedMarkersAreHiddenFromAnonymousButShownToAnyAuthorizedRole(): void
-    {
-        $purged = [
-            'id' => 'il-purged',
-            'from_note_id' => 'note-1',
-            'to_note_id' => null,
-            'raw_target' => '[[потерянная]]',
-            'resolved' => false,
-            'deleted_target_id' => 'purged-note',
-            'target_canvas_id' => null,
-            'target_deleted_at' => null,
-        ];
-        $this->indirectLinks->add($purged);
-
-        $anonymous = $this->service->build(self::CANVAS, null, 'viewer');
-        $this->assertSame([], $anonymous['edges'], 'анониму пометки «ссылка удалена» не показываются');
-
-        // purged-пометка положена любому авторизованному, включая роль none
-        $none = $this->service->build(self::CANVAS, 'user-1', 'none');
-        $this->assertCount(1, $none['edges']);
-        $this->assertSame('removed', $none['edges'][0]['state']);
-        $this->assertNull($none['edges'][0]['to']);
-        $this->assertSame('[[потерянная]]', $none['edges'][0]['label']);
     }
 }

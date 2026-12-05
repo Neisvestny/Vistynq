@@ -83,7 +83,9 @@ const guard = useAccessGuard(
 )
 const canEdit = computed(() => guard.canEditNote(detail.value))
 const canManageVisibility = computed(() => guard.canManageNoteVisibility(detail.value))
-const readOnly = computed(() => !canEdit.value || Boolean(detail.value?.deletedAt))
+const readOnly = computed(
+  () => !canEdit.value || Boolean(detail.value?.deletedAt) || detail.value?.isRelevant === false
+)
 const canCreateTags = computed(() => guard.canEditCanvas.value)
 const graphTags = computed<Tag[]>(() => canvasStore.tags)
 const noteCandidates = computed(() =>
@@ -95,7 +97,6 @@ function emptyDraft(): NoteDraft {
     manifest: {
       title: '',
       importance: 3,
-      isRelevant: true,
       tagIds: [],
       visibility: 'public',
     },

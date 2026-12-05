@@ -67,23 +67,17 @@ final class FakeNoteRepository implements NoteRepositoryInterface
         }
     }
 
-    public function softDelete(string $id): void
-    {
-        if (isset($this->notes[$id]) && ($this->notes[$id]['deleted_at'] ?? null) === null) {
-            $this->notes[$id]['deleted_at'] = (new DateTimeImmutable())->format(DATE_ATOM);
-        }
-    }
-
-    public function restore(string $id): void
-    {
-        if (isset($this->notes[$id])) {
-            $this->notes[$id]['deleted_at'] = null;
-        }
-    }
-
     public function hardDelete(string $id): void
     {
         unset($this->notes[$id], $this->noteTags[$id]);
+    }
+
+    public function setArchiveState(string $id, bool $archived): void
+    {
+        if (isset($this->notes[$id])) {
+            $this->notes[$id]['is_relevant'] = !$archived;
+            $this->notes[$id]['updated_at'] = gmdate('c');
+        }
     }
 
     public function findGraphNotes(string $canvasId, ?string $userId): array
@@ -92,6 +86,7 @@ final class FakeNoteRepository implements NoteRepositoryInterface
         foreach ($this->notes as $note) {
             if ($note['canvas_id'] === $canvasId
                 && ($note['deleted_at'] ?? null) === null
+                && !empty($note['is_relevant'])
                 && $this->canSee($note, $userId)
             ) {
                 $rows[] = $note;
@@ -133,6 +128,7 @@ final class FakeNoteRepository implements NoteRepositoryInterface
             $this->notes,
             fn (array $n): bool => $n['canvas_id'] === $canvasId
                 && ($n['deleted_at'] ?? null) === null
+                && !empty($n['is_relevant'])
                 && $this->canSee($n, $userId)
                 && str_contains(mb_strtolower((string) $n['title']), $q),
         ));
@@ -212,6 +208,7 @@ final class FakeNoteRepository implements NoteRepositoryInterface
         foreach ($this->notes as $note) {
             if ($note['canvas_id'] === $canvasId
                 && ($note['deleted_at'] ?? null) === null
+                && !empty($note['is_relevant'])
                 && ($note['visibility'] ?? 'public') === 'public'
             ) {
                 $byLower[mb_strtolower((string) $note['id'])] = (string) $note['id'];
@@ -237,6 +234,7 @@ final class FakeNoteRepository implements NoteRepositoryInterface
         foreach ($this->notes as $note) {
             if ($note['canvas_id'] !== $canvasId
                 || ($note['deleted_at'] ?? null) !== null
+                || empty($note['is_relevant'])
                 || ($note['visibility'] ?? 'public') !== 'public'
             ) {
                 continue;

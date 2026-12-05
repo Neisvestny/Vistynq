@@ -15,19 +15,15 @@ interface IndirectLinkRepositoryInterface
     public function insert(string $fromNoteId, ?string $toNoteId, string $rawTarget, bool $resolved): void;
 
     /**
-     * Purge цели: в той же транзакции косвенные ссылки на стираемую заметку
-     * отвязываются и получают deleted_target_id (docs/data-model.md:148).
-     * Вызывать ДО hardDelete: иначе FK ON DELETE CASCADE удалит строки.
+     * Permanent delete of a target: remove every wikilink pointing at it
+     * (including legacy rows detached via deleted_target_id). Called in the
+     * same transaction as the note hard delete.
      */
-    public function unlinkTarget(string $toNoteId): void;
+    public function deleteReferencesTo(string $toNoteId): void;
 
     /**
-     * Outgoing wikilinks of the given source notes, with the target's canvas
-     * and deletion state so the caller can tell apart:
-     *  - target missing (purged / never resolved)  → «ссылка удалена»
-     *  - target visible                             → edge ok
-     *  - target soft-deleted in the same canvas     → «ссылка удалена» (restore marker)
-     *  - target in another canvas                   → edge dropped entirely
+     * Outgoing wikilinks of the given source notes. Only resolved links whose
+     * target row still exists are meaningful; GraphService drops the rest.
      *
      * @param list<string> $fromNoteIds
      *

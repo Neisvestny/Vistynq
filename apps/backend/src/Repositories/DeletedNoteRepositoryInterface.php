@@ -5,15 +5,14 @@ declare(strict_types=1);
 namespace Vistynq\Repositories;
 
 /**
- * Contract of DeletedNoteRepository (roadmap R17): tombstones of purged
- * notes (migrations/0002_domain.sql: no FK to notes, tombstone survives
- * its note by design).
+ * Legacy contract of DeletedNoteRepository: tombstones of purged notes.
+ * Not written by the current lifecycle anymore (migration 0011); the table
+ * is kept for compatibility and will be dropped separately.
  */
 interface DeletedNoteRepositoryInterface
 {
     /**
-     * Tombstone survives its note by design (migrations/0002_domain.sql):
-     * no FK to notes, created on purge only.
+     * Legacy tombstone row. No longer created by NoteService.
      */
     public function create(string $noteId, ?string $canvasId, string $title, ?string $deletedBy): void;
 

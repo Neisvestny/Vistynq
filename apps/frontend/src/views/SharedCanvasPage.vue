@@ -69,8 +69,7 @@ const flowNodes = computed<Node<NoteNodeData>[]>(() =>
 const flowEdges = computed<Edge[]>(() => {
   const visibleIds = new Set((graph.value?.nodes ?? []).map((n) => n.id))
   return (graph.value?.edges ?? []).flatMap((edge) => {
-    if (edge.state === 'removed') return []
-    if (!edge.to || !visibleIds.has(edge.from) || !visibleIds.has(edge.to)) return []
+    if (!visibleIds.has(edge.from) || !visibleIds.has(edge.to)) return []
     return [
       {
         id: edge.id,

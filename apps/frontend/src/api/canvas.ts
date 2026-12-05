@@ -2,7 +2,7 @@
  * Kanvasy i graf (docs/openapi.yaml tag: canvases).
  */
 import { request } from './http'
-import type { ArchiveSection, Canvas, GraphResponse, Note, Paginated, SearchHit } from './types'
+import type { Canvas, GraphResponse, Note, Paginated, SearchHit } from './types'
 
 export interface CreateCanvasPayload {
   title: string
@@ -24,7 +24,6 @@ export interface CanvasSearchParams {
 }
 
 export interface CanvasArchiveParams {
-  section: ArchiveSection
   page?: number
   perPage?: number
 }
@@ -83,10 +82,10 @@ export const canvasApi = {
     })
   },
 
-  /** Arkhiv kanvasa: neaktualnye ili udalyonnye zametki (≥editor). */
-  archive(id: string, params: CanvasArchiveParams): Promise<Paginated<Note>> {
+  /** Arkhiv kanvasa: arkhivirovannye zametki (≥editor). */
+  archive(id: string, params: CanvasArchiveParams = {}): Promise<Paginated<Note>> {
     return request<Paginated<Note>>(`/canvases/${id}/archive`, {
-      query: { section: params.section, page: params.page, perPage: params.perPage },
+      query: { page: params.page, perPage: params.perPage },
     })
   },
 }

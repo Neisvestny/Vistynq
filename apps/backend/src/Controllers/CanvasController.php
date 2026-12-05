@@ -70,7 +70,7 @@ final class CanvasController
         $canvasId = (string) $request->routeParam('id');
 
         // Права и 404/403 — AccessService; сборка payload'а — GraphService
-        // (роль нужна ему для маркеров soft-deleted целей, R12).
+        // (роль нужна ему для фильтрации архивных заметок и рёбер, R12).
         $ctx = $this->access->getCanvasContext($canvasId, $userId);
         $canvas = Canvas::fromRow($ctx['canvas'], $ctx['role']);
 

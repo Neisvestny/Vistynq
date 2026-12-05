@@ -70,10 +70,19 @@ final class GraphService
 
         $edges = [];
         foreach ($this->indirectLinks->findEdgesBySource($noteIds) as $row) {
-            $edge = $this->describeIndirectEdge($row, $canvasId, $visible, $userId, $role);
-            if ($edge !== null) {
-                $edges[] = $edge;
+            $to = $row['to_note_id'] !== null ? (string) $row['to_note_id'] : null;
+            // Archived / deleted / foreign / unresolved targets are simply not
+            // in the active node set: no edge, no "removed" marker. The link
+            // chip stays in the source body and the edge returns on restore.
+            if ($to === null || !(bool) $row['resolved'] || !isset($visible[$to])) {
+                continue;
             }
+            $edges[] = [
+                'id' => (string) $row['id'],
+                'type' => 'indirect',
+                'from' => (string) $row['from_note_id'],
+                'to' => $to,
+            ];
         }
 
         $tags = array_map(
@@ -88,105 +97,4 @@ final class GraphService
         return ['nodes' => $nodes, 'edges' => $edges, 'tags' => $tags];
     }
 
-    /**
-     * Одно правило для всех [[wikilinks]] исходной заметки:
-     *  - цель видима                                → ok;
-     *  - цель в другом канвасе / живая, но невидима → исключить целиком,
-     *    чтобы не раскрывать чужие заметки;
-     *  - цель не найдена и не стиралась (опечатка,  → ребра нет вовсе,
-     *    переименование: deleted_target_id IS NULL)    чип в тексте остаётся
-     *    (docs/data-model.md:147);
-     *  - цель purged (deleted_target_id задан)      → «ссылка удалена»
-     *    (to = null) + label, только авторизованным (R12);
-     *  - цель soft-deleted в том же канвасе         → «ссылка удалена»
-     *    с to = id (чтобы предложить «восстановить»), только ≥editor.
-     *
-     * @param array<string, mixed> $row
-     * @param array<string, true>  $visible
-     *
-     * @return array<string, mixed>|null
-     */
-    private function describeIndirectEdge(array $row, string $canvasId, array $visible, ?string $userId, string $role): ?array
-    {
-        $from = (string) $row['from_note_id'];
-        $to = $row['to_note_id'] !== null ? (string) $row['to_note_id'] : null;
-        $rawTarget = (string) $row['raw_target'];
-        $resolved = (bool) $row['resolved'];
-
-        if ($to !== null && $resolved && isset($visible[$to])) {
-            return [
-                'id' => (string) $row['id'],
-                'type' => 'indirect',
-                'from' => $from,
-                'to' => $to,
-                'state' => 'ok',
-                'label' => null,
-            ];
-        }
-
-        $targetCanvasId = $row['target_canvas_id'] !== null ? (string) $row['target_canvas_id'] : null;
-        $targetDeleted = $row['target_deleted_at'] !== null;
-
-        if ($to !== null && $targetCanvasId !== null && $targetCanvasId !== $canvasId) {
-            return null;
-        }
-
-        if ($to !== null && $targetCanvasId === $canvasId && !$targetDeleted) {
-            // Нода существует в этом канвасе, живая, но не попала в видимое
-            // множество — скрываем существование целиком.
-            return null;
-        }
-
-        // Опечатка/переименование: цель не найдена и не стиралась
-        // (deleted_target_id IS NULL) — ребра на графе нет, в тексте остаётся
-        // обычный чип (docs/data-model.md:147).
-        if ($to === null && ($row['deleted_target_id'] ?? null) === null) {
-            return null;
-        }
-
-        // Пометки «ссылка удалена» — только авторизованным пользователям,
-        // которые видят заметку-источник (docs/architecture.md §5; аноним
-        // на публичном канвасе пометки не получает).
-        if ($userId === null) {
-            return null;
-        }
-
-        // Стёртая навсегда цель: to = null, deleted_target_id задан
-        // (purge пишет его в той же транзакции, data-model.md:148).
-        if ($to === null || $targetCanvasId === null) {
-            return [
-                'id' => (string) $row['id'],
-                'type' => 'indirect',
-                'from' => $from,
-                'to' => null,
-                'state' => 'removed',
-                'label' => $rawTarget,
-            ];
-        }
-
-        // Soft-deleted цель в этом же канвасе: to = id цели, только ≥editor —
-        // только им положено предложение «восстановить» (docs/api.md §graph).
-        if (!$this->maySeeSoftDeletedTarget($role)) {
-            return null;
-        }
-
-        return [
-            'id' => (string) $row['id'],
-            'type' => 'indirect',
-            'from' => $from,
-            'to' => $to,
-            'state' => 'removed',
-            'label' => $rawTarget,
-        ];
-    }
-
-    /**
-     * Маркер soft-deleted цели (to = id) показывается только ≥editor канваса
-     * (docs/api.md §graph: «видно только ≥editor»); viewer — нет.
-     * Авторизацию проверяет вызывающий код.
-     */
-    private function maySeeSoftDeletedTarget(string $role): bool
-    {
-        return $role === 'owner' || $role === 'editor';
-    }
 }

@@ -22,7 +22,6 @@ export interface CreateNoteFromTextPayload {
 export interface UpdateNoteManifestPayload {
   title?: string
   importance?: number
-  isRelevant?: boolean
   tagIds?: string[]
 }
 
@@ -56,7 +55,7 @@ export const notesApi = {
     return request<NoteDetail>(`/notes/${id}`)
   },
 
-  /** Obnovit manifest (zagolovok, vazhnost, aktualnost, tegi). */
+  /** Obnovit manifest (zagolovok, vazhnost, tegi). */
   updateManifest(id: string, payload: UpdateNoteManifestPayload): Promise<NoteDetail> {
     return request<NoteDetail>(`/notes/${id}`, { method: 'PATCH', body: payload })
   },
@@ -66,17 +65,22 @@ export const notesApi = {
     return request<NoteDetail>(`/notes/${id}/body`, { method: 'PUT', body: payload })
   },
 
-  /** Soft delete v arkhiv «Udalyonnye». */
+  /** Perenesti zametku v arkhiv (dannye i svyazi sokhranyayutsya). */
+  archive(id: string): Promise<Note> {
+    return request<Note>(`/notes/${id}/archive`, { method: 'POST' })
+  },
+
+  /** Udalit aktivnuyu zametku navsegda (bez arkhiva). */
   remove(id: string): Promise<void> {
     return request<void>(`/notes/${id}`, { method: 'DELETE' })
   },
 
-  /** Vosstanovit iz arkhiva (410 esli styorta navsegda). */
+  /** Vosstanovit iz arkhiva so vsemi dannymi i svyazyami. */
   restore(id: string): Promise<Note> {
     return request<Note>(`/notes/${id}/restore`, { method: 'POST' })
   },
 
-  /** Steret navsegda (tombstone). */
+  /** Steret arkhivnuyu zametku navsegda (nevozmozhno vosstanovit). */
   purge(id: string): Promise<void> {
     return request<void>(`/notes/${id}/purge`, { method: 'DELETE' })
   },

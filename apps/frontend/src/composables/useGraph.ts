@@ -24,8 +24,8 @@ export interface UseGraphOptions {
 /**
  * Derived Vue Flow data from canvas/notes stores.
  * Single mapping point for CanvasBoard (R25) + layout/filters (R26-R27).
- * Связи — только через [[wikilink]] в тексте заметки; рёбра state=removed
- * не рисуются вовсе.
+ * Связи — только через [[wikilink]] в тексте заметки; архивные цели не дают
+ * рёбер, отдельных состояний и подписей нет.
  */
 export function useGraph(options: UseGraphOptions = {}) {
   const canvasStore = useCanvasStore()
@@ -110,10 +110,9 @@ export function useGraph(options: UseGraphOptions = {}) {
     const hoveredNode = hoveredNodeId.value
 
     return canvasStore.edges.flatMap((edge) => {
-      // Связи в состоянии removed/битые не рисуем вовсе.
-      if (edge.state === 'removed') return []
-      if (!edge.to || !visibleNodeIds.value.has(edge.from) || !visibleNodeIds.value.has(edge.to))
-        return []
+      // Бэкенд отдаёт только связи между видимыми живыми заметками; битые
+      // (архив/удаление/чужой канвас) в граф не попадают.
+      if (!visibleNodeIds.value.has(edge.from) || !visibleNodeIds.value.has(edge.to)) return []
 
       const classes = [
         'canvas-edge',

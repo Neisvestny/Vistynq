@@ -40,9 +40,11 @@ final class AttachmentService
         $this->access->assertVerified($userId);
         $ctx = $this->access->requireNoteEdit($noteId, $userId);
         if (($ctx['note']['deleted_at'] ?? null) !== null) {
-            // В корзину файлы не грузим: restore должен возвращать заметку
-            // в том виде, в котором её удалили.
             throw ApiException::notFound();
+        }
+        if (self::isArchived($ctx['note'])) {
+            // Архивная заметка read-only до восстановления.
+            throw ApiException::conflict('Заметка находится в архиве');
         }
 
         $data = UploadValidator::inspect($file, imageOnly: false);
@@ -93,8 +95,9 @@ final class AttachmentService
             }
         } else {
             $ctx = $this->access->getNoteContext($noteId, $userId);
-            if (($ctx['note']['deleted_at'] ?? null) !== null) {
-                // В корзине вложения недоступны, как и сама заметка (R17).
+            if (($ctx['note']['deleted_at'] ?? null) !== null || self::isArchived($ctx['note'])) {
+                // Архивная заметка в UI не открывается: ссылки на вложения
+                // не выдаём до восстановления.
                 throw ApiException::notFound();
             }
         }
@@ -115,8 +118,11 @@ final class AttachmentService
 
         $ctx = $this->access->requireNoteEdit((string) $row['note_id'], $userId);
         if (($ctx['note']['deleted_at'] ?? null) !== null) {
-            // Soft-deleted заметка: вложения не меняются до restore/purge.
             throw ApiException::notFound();
+        }
+        if (self::isArchived($ctx['note'])) {
+            // Архивная заметка read-only до восстановления.
+            throw ApiException::conflict('Заметка находится в архиве');
         }
 
         $this->attachments->delete($attachmentId);
@@ -124,5 +130,21 @@ final class AttachmentService
         // После коммита: если S3 недоступен, останется orphan-объект,
         // но строка БД уже удалена — источник истины БД.
         $this->storage->deleteQuietly([(string) $row['s3_key']]);
+    }
+
+    /**
+     * @param array<string, mixed> $note
+     */
+    private static function isArchived(array $note): bool
+    {
+        $value = $note['is_relevant'] ?? true;
+        if (is_bool($value)) {
+            return !$value;
+        }
+        if (is_int($value)) {
+            return $value === 0;
+        }
+
+        return is_string($value) && in_array(strtolower($value), ['0', 'f', 'false'], true);
     }
 }

@@ -33,11 +33,9 @@ export interface AccessTokenResponse {
 export type AccessLevel = 'private' | 'public'
 export type AccessRole = 'owner' | 'editor' | 'viewer'
 export type NoteVisibility = 'public' | 'private'
-export type EdgeState = 'ok' | 'removed'
 /** Прямые связи удалены (0010_drop_direct_links) — в графе только косвенные. */
 export type EdgeType = 'indirect'
 export type InviteStatus = 'pending'
-export type ArchiveSection = 'notRelevant' | 'deleted'
 export type AttachmentKind = 'image' | 'audio' | 'avatar'
 
 /** docs/openapi.yaml → Canvas */
@@ -84,14 +82,12 @@ export interface GraphNode {
   authorId: string
 }
 
-/** docs/openapi.yaml -> GraphEdge; label is set only for state=removed. */
+/** docs/openapi.yaml -> GraphEdge; only resolved links between visible nodes. */
 export interface GraphEdge {
   id: string
   type: EdgeType
   from: string
-  to: string | null
-  state: EdgeState
-  label: string | null
+  to: string
 }
 
 /** docs/openapi.yaml → Graph: GET /canvases/{id}/graph, /shared/canvases/{slug} */

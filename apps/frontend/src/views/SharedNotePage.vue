@@ -93,7 +93,6 @@ watch(() => [route.params.slug, route.params.noteId], load)
             <h1 class="shared-note-page__title">{{ data.note.title }}</h1>
             <div class="shared-note-page__meta">
               <span>{{ t('shared.importance', { value: data.note.importance }) }}</span>
-              <span v-if="data.note.isRelevant === false">{{ t('shared.notRelevant') }}</span>
             </div>
           </header>
 

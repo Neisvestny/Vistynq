@@ -18,8 +18,8 @@ use Vistynq\Support\Validator;
  * Публичные read-only страницы /shared (docs/api.md §Публичный доступ, R16).
  *
  * Аноним видит только public-заметки public-канваса: без access-деталей,
- * без removed-рёбер, без приватных заметок и их тегов. Резолв wikilinks
- * ограничен публичными живыми заметками того же канваса.
+ * без архивных и приватных заметок и их тегов. Резолв wikilinks ограничен
+ * публичными живыми заметками того же канваса.
  */
 final class SharedService
 {
@@ -48,8 +48,8 @@ final class SharedService
         $canvas = $this->findPublicCanvas($slug);
         $canvasId = (string) $canvas['id'];
 
-        // Анонимная ветка GraphService: только public-заметки, removed-рёбра
-        // подавляются (userId = null).
+        // Анонимная ветка GraphService: только public-заметки, рёбра на
+        // архивные/недоступные цели не попадают в ответ (userId = null).
         $graph = $this->graph->build($canvasId, null, 'viewer');
 
         $payload = Canvas::fromRow($canvas, 'viewer')->toArray();
@@ -89,6 +89,7 @@ final class SharedService
             $row === null
             || (string) $row['canvas_id'] !== $canvasId
             || $row['deleted_at'] !== null
+            || self::isArchived($row)
             || (string) ($row['visibility'] ?? 'public') !== 'public'
         ) {
             throw ApiException::notFound('Заметка не найдена');
@@ -111,6 +112,24 @@ final class SharedService
             'note' => Note::fromRow($row, $tagIds)->toDetailArray($bodyMd, 'viewer', $attachments),
             'bodyHtml' => $this->renderer->render($bodyMd, $resolved, $slug),
         ];
+    }
+
+    /**
+     * Archived notes are not part of a public page.
+     *
+     * @param array<string, mixed> $row
+     */
+    private static function isArchived(array $row): bool
+    {
+        $value = $row['is_relevant'] ?? true;
+        if (is_bool($value)) {
+            return !$value;
+        }
+        if (is_int($value)) {
+            return $value === 0;
+        }
+
+        return is_string($value) && in_array(strtolower($value), ['0', 'f', 'false'], true);
     }
 
     /**

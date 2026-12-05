@@ -18,7 +18,6 @@ export interface NodeGeometryPatch {
 export interface NodePatch {
   title?: string
   importance?: number
-  isRelevant?: boolean
   visibility?: NoteVisibility
   tags?: string[]
 }
@@ -38,17 +37,14 @@ export const useNotesStore = defineStore('notes', () => {
 
   // R27: lokalnye filtry (ne vliyayut na BD)
   const importanceFilter = ref<Record<number, boolean>>(allImportanceLevels())
-  const showIrrelevant = ref(false)
 
   /** Имена тегов, отмеченных галочками в меню тегов: заметки без ВСХ
    *  отмеченных тегов показываются полупрозрачными (локальный фильтр, R27). */
   const highlightTagNames = ref<string[]>([])
 
-  /** Видимые заметки: неактуальные скрываются полностью, важность не
-   *  прячет ноды — невыбранные уровни приглушаются (см. useGraph). */
-  const visibleNodes = computed(() =>
-    nodes.value.filter((node) => showIrrelevant.value || node.isRelevant)
-  )
+  /** Все загруженные заметки видимы: архив в граф не попадает вовсе, а
+   *  важность не прячет ноды — невыбранные уровни приглушаются (useGraph). */
+  const visibleNodes = computed(() => nodes.value)
   /** id vidimykh nod — dlya filtratsii ryober v view. */
   const visibleNodeIds = computed(() => new Set(visibleNodes.value.map((node) => node.id)))
   const count = computed(() => nodes.value.length)
@@ -87,7 +83,6 @@ export const useNotesStore = defineStore('notes', () => {
       ...current,
       ...(patch.title !== undefined ? { title: patch.title } : {}),
       ...(patch.importance !== undefined ? { importance: clampImportance(patch.importance) } : {}),
-      ...(patch.isRelevant !== undefined ? { isRelevant: patch.isRelevant } : {}),
       ...(patch.visibility !== undefined ? { visibility: patch.visibility } : {}),
       ...(patch.tags !== undefined ? { tags: patch.tags } : {}),
     }
@@ -169,10 +164,6 @@ export const useNotesStore = defineStore('notes', () => {
     importanceFilter.value = { 1: enabled, 2: enabled, 3: enabled, 4: enabled, 5: enabled }
   }
 
-  function setShowIrrelevant(value: boolean): void {
-    showIrrelevant.value = value
-  }
-
   /** Отметить/снять галочку тега в меню тегов. */
   function toggleHighlightTag(name: string): void {
     highlightTagNames.value = highlightTagNames.value.includes(name)
@@ -187,7 +178,6 @@ export const useNotesStore = defineStore('notes', () => {
 
   function resetFilters(): void {
     importanceFilter.value = allImportanceLevels()
-    showIrrelevant.value = false
     highlightTagNames.value = []
   }
 
@@ -205,7 +195,6 @@ export const useNotesStore = defineStore('notes', () => {
     nodes,
     selectedId,
     importanceFilter,
-    showIrrelevant,
     highlightTagNames,
     visibleNodes,
     visibleNodeIds,
@@ -220,7 +209,6 @@ export const useNotesStore = defineStore('notes', () => {
     updateNodeGeometry,
     setImportanceEnabled,
     setAllImportances,
-    setShowIrrelevant,
     toggleHighlightTag,
     resetHighlightTags,
     resetFilters,

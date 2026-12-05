@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
-import { Flag } from 'lucide-vue-next'
+import { Flag } from '@lucide/vue'
 import { useI18n } from 'vue-i18n'
 import UiButton from '@/components/ui/UiButton.vue'
 import UiTooltip from '@/components/ui/UiTooltip.vue'
@@ -66,11 +66,10 @@ function onReset() {
 }
 
 /** Кнопка «Сбросить» неактивна, пока сбрасывать нечего: фильтр важности
- *  не меняли, актуальность не скрыта и галочек тегов нет. */
+ *  не меняли и галочек тегов нет. */
 const canReset = computed(
   () =>
     !Object.values(notesStore.importanceFilter).every(Boolean) ||
-    notesStore.showIrrelevant ||
     notesStore.highlightTagNames.length > 0
 )
 

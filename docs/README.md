@@ -11,7 +11,7 @@
 | **Манифест заметки** | Структурированные метаданные: заголовок, теги, важность, актуальность, видимость. Хранится в БД, редактируется через UI-форму (не как код). |
 | **Тело заметки** | Markdown-текст с wiki-ссылками вида `[[...]]`. |
 | **Ссылка** | Связь из `[[wikilink]]` внутри markdown-текста — единственный механизм связей. Сплошная линия со стрелкой. |
-| **Атрибуты** | Важность 1–5 (по умолчанию 3), актуальность (актуальна / «неактуально» → в архив). |
+| **Атрибуты** | Важность 1–5 (по умолчанию 3), видимость, архив (скрывает заметку, сохраняя данные и ссылки). |
 | **Теги** | Локальны для канваса, имеют цвет, переименовываются и удаляются централизованно. |
 | **Владелец / автор** | Создатель канваса (владелец) или заметки (автор) — один и тот же человек для своего ресурса, с полными правами. Только он выдаёт доступ и меняет видимость. |
 | **Доступ** | Канвас: `private` (владелец + те, кому выдан доступ) или `public` (любой по ссылке, только чтение); по умолчанию `private`. Заметка: `public` (видна всем, кто видит канвас) или `private` (автор, владелец канваса и выданные на неё). Роли выдачи: `viewer` / `editor`; доступ существующему пользователю действует сразу. |
@@ -20,7 +20,7 @@
 
 - **Backend:** ванильный PHP ≥ 8.2 (без фреймворка), PostgreSQL, REST JSON API, JWT (access в памяти клиента + refresh в httpOnly-cookie), S3-совместимое хранилище (MinIO), Composer-пакеты: `nikic/fast-route`, `firebase/php-jwt`, `aws/aws-sdk-php`, `phpmailer/phpmailer`.
 - **Frontend:** Vue 3 + TypeScript + Vite, Pinia, Vue Router, vue-i18n (RU/EN), свой CSS без UI-библиотек (headless-примитивы Reka UI), канвас — Vue Flow, редактор — Tiptap.
-- **Инфраструктура:** docker compose (nginx + php-fpm, postgres, test-postgres, minio, mailpit).
+- **Инфраструктура:** docker compose в host network (postgres, test-postgres, minio, mailpit); backend и frontend запускаются на хосте.
 - **Именование:** JSON и код — `camelCase`, БД — `snake_case`.
 
 ## Разделы документации
@@ -67,11 +67,9 @@ pnpm dev                                         # turbo: vite (5173) + bin/serv
 curl http://localhost:8000/api/v1/healthz       # {"status":"ok"}
 ```
 
-Альтернатива — всё в docker (nginx+php-fpm вместо `pnpm dev`, порты 8000/5173 те же, поэтому два способа одновременно не запускаются):
-
-```bash
-docker compose up -d                             # + nginx+php-fpm (API), frontend (vite)
-docker compose exec backend php bin/migrate
-```
+Инфраструктура в `docker-compose.yml` работает в host network и слушает
+`127.0.0.1` напрямую. Поэтому VPN, ломающий Docker NAT/forwarding, не мешает
+подключению к PostgreSQL, MinIO и Mailpit. `docker compose up -d` поднимает
+только инфраструктуру; backend и frontend всегда запускаются на хосте.
 
 Ссылки: фронт `http://localhost:5173` · API `http://localhost:8000/api/v1` · Mailpit `http://localhost:8025` · MinIO console `http://localhost:9001`

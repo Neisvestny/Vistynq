@@ -20,7 +20,7 @@ export interface NoteNodeData {
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { NodeResizeControl, type ControlPosition } from '@vue-flow/node-resizer'
-import { Lock } from 'lucide-vue-next'
+import { Lock } from '@lucide/vue'
 import { clampLineCount, findFitFontSize } from '@/lib/fitText'
 
 /**

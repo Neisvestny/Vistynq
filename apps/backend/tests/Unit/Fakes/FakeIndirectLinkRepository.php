@@ -43,16 +43,13 @@ final class FakeIndirectLinkRepository implements IndirectLinkRepositoryInterfac
         ];
     }
 
-    public function unlinkTarget(string $toNoteId): void
+    public function deleteReferencesTo(string $toNoteId): void
     {
-        foreach ($this->edges as &$edge) {
-            if ($edge['to_note_id'] === $toNoteId) {
-                $edge['to_note_id'] = null;
-                $edge['deleted_target_id'] = $toNoteId;
-                $edge['resolved'] = false;
-            }
-        }
-        unset($edge);
+        $this->edges = array_values(array_filter(
+            $this->edges,
+            static fn (array $edge): bool => $edge['to_note_id'] !== $toNoteId
+                && ($edge['deleted_target_id'] ?? null) !== $toNoteId,
+        ));
     }
 
     public function findEdgesBySource(array $fromNoteIds): array

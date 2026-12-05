@@ -7,8 +7,8 @@ require_once __DIR__ . '/IntegrationTestCase.php';
 use Vistynq\Http\Response;
 
 /**
- * Удаление вложений (R17): объект S3 удаляется после коммита БД; soft delete
- * заметки объекты сохраняет, purge и удаление канваса — удаляют.
+ * Удаление вложений (R17): объект S3 удаляется после коммита БД; архив
+ * заметки объекты сохраняет, окончательное удаление и удаление канваса — удаляют.
  */
 final class AttachmentDeleteTest extends IntegrationTestCase
 {
@@ -90,13 +90,13 @@ final class AttachmentDeleteTest extends IntegrationTestCase
         $this->assertNotNull($this->attachments->findById($avatarId), 'аватар удаляется только через /profile/avatar');
     }
 
-    public function testSoftDeleteKeepsObjectUntilPurge(): void
+    public function testArchiveKeepsObjectUntilPermanentDelete(): void
     {
         [$id, $key] = $this->createAttachment();
 
-        $this->noteController->delete($this->request(
-            'DELETE',
-            "/api/v1/notes/{$this->noteId}",
+        $this->noteController->archiveNote($this->request(
+            'POST',
+            "/api/v1/notes/{$this->noteId}/archive",
             ['id' => $this->noteId],
             null,
             [],
@@ -104,10 +104,10 @@ final class AttachmentDeleteTest extends IntegrationTestCase
             $this->ownerId,
         ));
 
-        $this->assertNotNull($this->attachments->findById($id), 'soft delete сохраняет вложения');
-        $this->assertTrue($this->storage->exists($key), 'soft delete сохраняет объекты');
+        $this->assertNotNull($this->attachments->findById($id), 'архив сохраняет вложения');
+        $this->assertTrue($this->storage->exists($key), 'архив сохраняет объекты');
 
-        // В корзине вложения недоступны: ни ссылка, ни удаление.
+        // Из архива вложения недоступны: ни ссылка, ни удаление.
         $this->assertApiStatus(404, fn (): Response => $this->attachmentController->url($this->request(
             'GET',
             "/api/v1/attachments/{$id}/url",
@@ -116,8 +116,8 @@ final class AttachmentDeleteTest extends IntegrationTestCase
             [],
             [],
             $this->ownerId,
-        )), 'url soft-deleted');
-        $this->assertApiStatus(404, fn (): Response => $this->deleteAttachment($id, $this->ownerId), 'delete soft-deleted');
+        )), 'url archived');
+        $this->assertApiStatus(409, fn (): Response => $this->deleteAttachment($id, $this->ownerId), 'delete archived');
 
         $this->noteController->purge($this->request(
             'DELETE',
@@ -129,8 +129,27 @@ final class AttachmentDeleteTest extends IntegrationTestCase
             $this->ownerId,
         ));
 
-        $this->assertNull($this->attachments->findById($id), 'purge удаляет строку вложения');
+        $this->assertNull($this->attachments->findById($id), 'окончательное удаление удаляет строку вложения');
         $this->assertStorageMissing($key, 'purge');
+    }
+
+    public function testPermanentDeleteRemovesAttachmentRowsAndObjects(): void
+    {
+        [$id, $key] = $this->createAttachment();
+
+        $response = $this->noteController->delete($this->request(
+            'DELETE',
+            "/api/v1/notes/{$this->noteId}",
+            ['id' => $this->noteId],
+            null,
+            [],
+            [],
+            $this->ownerId,
+        ));
+
+        $this->assertSame(204, $response->status());
+        $this->assertNull($this->attachments->findById($id));
+        $this->assertStorageMissing($key);
     }
 
     public function testCanvasDeleteRemovesAttachmentRowsAndObjects(): void

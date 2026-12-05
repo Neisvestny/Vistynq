@@ -8,7 +8,7 @@ Monorepo (Turborepo + pnpm workspaces) с Vue.js frontend и PHP backend.
 /
 ├── apps/
 │   ├── frontend/   # Vue 3 + Vite + TypeScript (create-vue)
-│   └── backend/    # PHP 8.5 + nginx+php-fpm в docker compose (dev)
+│   └── backend/    # PHP 8.5 (dev: bin/serve на хосте; Dockerfile для прод)
 ├── docs/           # документация: архитектура, модель данных, API, UI/UX, гайд
 ├── package.json
 ├── pnpm-workspace.yaml
@@ -48,13 +48,10 @@ pnpm db:migrate                                  # миграции (bin/migrate
 pnpm dev                                         # turbo: backend (bin/serve) + frontend (Vite)
 ```
 
-Альтернатива — всё в docker (nginx+php-fpm вместо backend на хосте; порты те же,
-поэтому два способа одновременно не запускаются):
-
-```bash
-docker compose up -d                             # + nginx+php-fpm (API), frontend (Vite)
-docker compose exec backend php bin/migrate
-```
+Инфраструктура в `docker-compose.yml` работает в host network и слушает
+`127.0.0.1` напрямую. Поэтому VPN, ломающий Docker NAT/forwarding, не мешает
+подключению к PostgreSQL, MinIO и Mailpit. `docker compose up -d` поднимает
+только инфраструктуру; backend и frontend всегда запускаются на хосте.
 
 После старта:
 

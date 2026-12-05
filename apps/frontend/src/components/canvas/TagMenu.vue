@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
-import { Palette, Pipette, Plus, Tags, Trash2 } from 'lucide-vue-next'
+import { Palette, Pipette, Plus, Tags, Trash2 } from '@lucide/vue'
 import { useI18n } from 'vue-i18n'
 import { tagsApi } from '@/api/tags'
 import { notify } from '@/api/notify'

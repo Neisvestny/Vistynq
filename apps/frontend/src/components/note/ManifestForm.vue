@@ -1,7 +1,7 @@
 <script setup lang="ts">
 /**
- * Note manifest form (R28): title, importance, tags, relevance
- * and visibility. No requests - only emits changes.
+ * Note manifest form (R28): title, importance, tags and visibility.
+ * No requests - only emits changes.
  */
 import { computed, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
@@ -175,16 +175,6 @@ defineExpose({ validate })
         </div>
       </div>
     </div>
-
-    <label class="manifest-form__toggle">
-      <input
-        type="checkbox"
-        :checked="modelValue.isRelevant"
-        :disabled="!canEdit"
-        @change="patch({ isRelevant: ($event.target as HTMLInputElement).checked })"
-      />
-      <span>{{ t('note.relevant') }}</span>
-    </label>
 
     <div class="manifest-form__field">
       <span class="manifest-form__label">{{ t('note.visibilityLabel') }}</span>

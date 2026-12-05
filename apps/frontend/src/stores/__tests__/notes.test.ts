@@ -71,14 +71,13 @@ describe('notes store', () => {
     store.patchNode('a', {
       title: 'T',
       importance: 10,
-      isRelevant: false,
       visibility: 'private',
       tags: ['x'],
     })
     expect(store.getNodeById('a')).toMatchObject({
       title: 'T',
       importance: 5,
-      isRelevant: false,
+      isRelevant: true,
       visibility: 'private',
       tags: ['x'],
     })
@@ -138,16 +137,14 @@ describe('notes store', () => {
     expect(store.getNodeById('b')?.height).toBeNull()
   })
 
-  it('filters by relevance; importance no longer hides nodes', () => {
+  it('all loaded nodes are visible; importance no longer hides nodes', () => {
     const store = useNotesStore()
     store.setNodes([
-      node('a', { importance: 1, isRelevant: true }),
-      node('b', { importance: 5, isRelevant: false }),
-      node('c', { importance: 3, isRelevant: true }),
+      node('a', { importance: 1 }),
+      node('b', { importance: 5 }),
+      node('c', { importance: 3 }),
     ])
-    expect(store.visibleNodes.map((n) => n.id)).toEqual(['a', 'c'])
-
-    store.setShowIrrelevant(true)
+    // Архив в граф не попадает вовсе, поэтому видимы все загруженные ноды.
     expect(store.visibleNodes.map((n) => n.id)).toEqual(['a', 'b', 'c'])
 
     // Важность не прячет ноды — они остаются видимыми (гаснут в useGraph).
@@ -158,9 +155,10 @@ describe('notes store', () => {
     store.setAllImportances(false)
     expect(store.visibleNodes.map((n) => n.id)).toEqual(['a', 'b', 'c'])
 
+    store.setImportanceEnabled(1, false)
     store.resetFilters()
-    expect(store.showIrrelevant).toBe(false)
-    expect(store.visibleNodes.map((n) => n.id)).toEqual(['a', 'c'])
+    expect(store.importanceFilter[1]).toBe(true)
+    expect(store.visibleNodes.map((n) => n.id)).toEqual(['a', 'b', 'c'])
   })
 
   it('importance filter clamps invalid levels and ignores same value', () => {
@@ -181,13 +179,11 @@ describe('notes store', () => {
     expect(store.selectedId).toBeNull()
 
     store.select('a')
-    store.setShowIrrelevant(true)
     store.setImportanceEnabled(1, false)
     store.clear()
     expect(store.nodes).toEqual([])
     expect(store.count).toBe(0)
     expect(store.selectedId).toBeNull()
-    expect(store.showIrrelevant).toBe(false)
     expect(store.importanceFilter[1]).toBe(true)
   })
 

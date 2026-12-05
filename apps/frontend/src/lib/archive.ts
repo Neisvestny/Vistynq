@@ -4,17 +4,13 @@
  *
  * Extracted from component for unit testing without @vue/test-utils.
  */
-import type { ArchiveSection, Note } from '@/api/types'
+import type { Note } from '@/api/types'
 import { tGlobal } from '@/i18n'
 
 export const ARCHIVE_PER_PAGE = 20
 
 /** Successfully completed archive action - client syncs graph/store. */
-export type ArchiveChange =
-  | { kind: 'make-relevant'; noteId: string }
-  | { kind: 'soft-delete'; noteId: string }
-  | { kind: 'restore'; note: Note }
-  | { kind: 'purge'; noteId: string }
+export type ArchiveChange = { kind: 'restore'; note: Note } | { kind: 'purge'; noteId: string }
 
 /** Always at least one page - empty archive also has page 1. */
 export function archiveTotalPages(total: number, perPage = ARCHIVE_PER_PAGE): number {
@@ -30,18 +26,12 @@ export function resolveArchivePage(requested: number, totalPages: number): numbe
   return Math.min(Math.max(value, 1), max)
 }
 
-export function archiveEmptyMessage(section: ArchiveSection): string {
-  return section === 'deleted'
-    ? tGlobal('archive.emptyDeleted')
-    : tGlobal('archive.emptyNotRelevant')
+export function archiveEmptyMessage(): string {
+  return tGlobal('archive.empty')
 }
 
 function titleOf(title: string): string {
   return title || tGlobal('note.untitled')
-}
-
-export function deleteWarning(title: string): string {
-  return tGlobal('archive.deleteWarning', { title: titleOf(title) })
 }
 
 export function purgeWarning(title: string): string {

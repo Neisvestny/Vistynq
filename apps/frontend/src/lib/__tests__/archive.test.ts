@@ -5,7 +5,6 @@ import {
   ARCHIVE_PER_PAGE,
   archiveEmptyMessage,
   archiveTotalPages,
-  deleteWarning,
   purgeWarning,
   resolveArchivePage,
 } from '@/lib/archive'
@@ -34,17 +33,11 @@ describe('archive helpers (R29)', () => {
     expect(resolveArchivePage(2, 0)).toBe(1)
   })
 
-  it('archiveEmptyMessage razlichaet sektsii', () => {
-    expect(archiveEmptyMessage('notRelevant')).toBe('No not relevant notes')
-    expect(archiveEmptyMessage('deleted')).toBe('Trash is empty')
+  it('archiveEmptyMessage vozvrashchaet obshchiy tekst arkhiva', () => {
+    expect(archiveEmptyMessage()).toBe('Archive is empty')
   })
 
-  it('deleteWarning soderzhit zagolovok zametki', () => {
-    expect(deleteWarning('Zametka')).toBe('Delete note "Zametka"? It will be moved to deleted.')
-    expect(deleteWarning('')).toContain('Note')
-  })
-
-  it('purgeWarning preduprezhdaet o neobratimosti i slomannykh ssylkakh', () => {
+  it('purgeWarning preduprezhdaet o neobratimosti', () => {
     const text = purgeWarning('Vazhnaya')
     expect(text).toContain('"Vazhnaya"')
     expect(text).toContain('permanently')

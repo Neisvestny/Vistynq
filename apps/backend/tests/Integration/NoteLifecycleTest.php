@@ -8,8 +8,8 @@ use Vistynq\Http\Response;
 
 /**
  * Жизненный цикл заметки (docs/ROADMAP.md R12, docs/openapi.yaml → Note/NoteDetail):
- * валидация манифеста, тело + парсинг [[wikilinks]], позиции, soft delete,
- * restore и purge с tombstone.
+ * валидация манифеста, тело + парсинг [[wikilinks]], позиции, архив
+ * (is_relevant=false), восстановление и окончательное удаление.
  */
 final class NoteLifecycleTest extends IntegrationTestCase
 {
@@ -236,8 +236,6 @@ final class NoteLifecycleTest extends IntegrationTestCase
             'importance выше диапазона' => ['importance' => 99],
             'importance ниже диапазона' => ['importance' => 0],
             'importance не целое' => ['importance' => 2.5],
-            'isRelevant строкой' => ['isRelevant' => 'false'],
-            'isRelevant числом' => ['isRelevant' => 1],
             'title пустой' => ['title' => ''],
             'title не строка' => ['title' => 7],
             'tagIds не массив' => ['tagIds' => 'nope'],
@@ -269,14 +267,13 @@ final class NoteLifecycleTest extends IntegrationTestCase
         $detail = $this->json($this->patchManifest([
             'title' => 'Обновлённая',
             'importance' => 5,
-            'isRelevant' => false,
             'tagIds' => [$this->tagId],
         ], $this->editorId));
 
         $this->assertSame(200, $this->lastStatus);
         $this->assertSame('Обновлённая', $detail['title']);
         $this->assertSame(5, $detail['importance']);
-        $this->assertFalse($detail['isRelevant']);
+        $this->assertTrue($detail['isRelevant'], 'манифест больше не меняет актуальность');
         $this->assertSame([$this->tagId], $detail['tagIds']);
         $this->assertSame('editor', $detail['myRole']);
         $this->assertIso8601($detail['updatedAt'], 'note.updatedAt');
@@ -287,15 +284,15 @@ final class NoteLifecycleTest extends IntegrationTestCase
         $this->assertSame(0, $this->countRows('SELECT count(*) FROM note_tags WHERE note_id = :id', ['id' => $this->noteId]));
     }
 
-    public function testPatchManifestRejectsIsRelevantStringFalse(): void
+    public function testManifestCannotChangeRelevance(): void
     {
-        // регрессия: (bool)"false" === true уводил заметку не в архив, а обратно
-        $e = $this->assertApiStatus(422, fn (): Response => $this->patchManifest(['isRelevant' => 'false'], $this->ownerId));
+        // Архив — отдельный endpoint: PATCH с isRelevant не должен архивировать.
+        $this->patchManifest(['isRelevant' => 'false'], $this->ownerId);
 
-        $this->assertSame('VALIDATION_FAILED', $e->errorCode());
+        $this->assertSame(200, $this->lastStatus);
         $this->assertTrue(
-            $this->noteRow($this->noteId)['is_relevant'],
-            'некорректный ввод не должен менять заметку',
+            $this->pdoBool($this->noteRow($this->noteId)['is_relevant']),
+            'isRelevant через манифест больше не меняется',
         );
     }
 
@@ -424,7 +421,7 @@ final class NoteLifecycleTest extends IntegrationTestCase
         $this->assertApiStatus(404, fn (): Response => $this->patchPosition(['x' => 1], $this->ownerId, $this->uuid()));
     }
 
-    public function testSoftDeleteAndRestoreCycle(): void
+    public function testDeletePermanentlyRemovesActiveNote(): void
     {
         $delete = $this->noteController->delete($this->request(
             'DELETE',
@@ -438,23 +435,72 @@ final class NoteLifecycleTest extends IntegrationTestCase
 
         $this->assertSame(204, $delete->status());
         $this->assertSame('', $delete->body());
-        $this->assertNotNull($this->noteRow($this->noteId)['deleted_at'], 'soft delete обязан ставить deleted_at');
-
-        $restore = $this->noteController->restore($this->request(
-            'POST',
-            "/api/v1/notes/{$this->noteId}/restore",
-            ['id' => $this->noteId],
-            null,
+        $this->assertNull($this->noteRow($this->noteId), 'DELETE заметки — окончательное удаление');
+        $this->assertSame(
             [],
-            [],
-            $this->ownerId,
-        ));
+            $this->rows('SELECT note_id FROM deleted_notes WHERE note_id = :id', ['id' => $this->noteId]),
+            'tombstone больше не создаётся',
+        );
+    }
 
+    public function testArchivePreservesNoteAndLinksUntilRestore(): void
+    {
+        $targetId = $this->createNote($this->canvasId, $this->ownerId, 'Цель архива');
+        $this->insertIndirectLink($this->noteId, $targetId, '[[Цель архива]]', true);
+        $this->patchPosition(['x' => 123.5, 'y' => 45, 'width' => 260, 'height' => 200], $this->editorId, $targetId);
+
+        $archive = $this->archiveNote($targetId, $this->ownerId);
+        $this->assertSame(200, $archive->status());
+        $archived = $this->json($archive);
+        $this->assertSame($targetId, $archived['id']);
+        $this->assertFalse($archived['isRelevant']);
+        $this->assertNull($archived['deletedAt'], 'архив не soft-delete');
+
+        $row = $this->noteRow($targetId);
+        $this->assertFalse($this->pdoBool($row['is_relevant']));
+        $this->assertNull($row['deleted_at']);
+        $this->assertSame('Цель архива', $row['title'], 'архив сохраняет данные');
+        $this->assertSame(123.5, (float) $row['x'], 'архив сохраняет позицию');
+        $this->assertSame(200, (int) $row['height']);
+        $this->assertSame(
+            1,
+            $this->countRows(
+                'SELECT count(*) FROM indirect_links WHERE from_note_id = :id AND to_note_id = :target',
+                ['id' => $this->noteId, 'target' => $targetId],
+            ),
+            'ссылки на архивную заметку сохраняются',
+        );
+
+        // Архивная заметка read-only до восстановления.
+        $this->assertApiStatus(409, fn (): Response => $this->patchManifest(['title' => 'Нельзя'], $this->ownerId, $targetId));
+        $this->assertApiStatus(409, fn (): Response => $this->patchPosition(['x' => 1], $this->ownerId, $targetId));
+        $this->assertSame('Цель архива', $this->noteRow($targetId)['title']);
+
+        $restore = $this->restoreNote($targetId, $this->ownerId);
         $this->assertSame(200, $restore->status());
-        $note = $this->json($restore);
-        $this->assertSame($this->noteId, $note['id']);
-        $this->assertNull($note['deletedAt'], 'restore обязан снимать deleted_at');
-        $this->assertNull($this->noteRow($this->noteId)['deleted_at']);
+        $restored = $this->json($restore);
+        $this->assertTrue($restored['isRelevant']);
+        $this->assertNull($restored['deletedAt']);
+        $this->assertSame(123.5, (float) $this->noteRow($targetId)['x'], 'позиция сохраняется при восстановлении');
+        $this->assertSame(
+            1,
+            $this->countRows(
+                'SELECT count(*) FROM indirect_links WHERE from_note_id = :id AND to_note_id = :target',
+                ['id' => $this->noteId, 'target' => $targetId],
+            ),
+            'ссылки не пересобираются и остаются валидными',
+        );
+    }
+
+    public function testArchivePermissions(): void
+    {
+        $this->assertApiStatus(403, fn (): Response => $this->archiveNote($this->noteId, $this->viewerId));
+        $this->assertApiStatus(404, fn (): Response => $this->archiveNote($this->noteId, $this->strangerId));
+
+        $archivedId = $this->createNote($this->canvasId, $this->ownerId, 'Архивная');
+        $this->archiveNote($archivedId, $this->ownerId);
+        $this->assertApiStatus(403, fn (): Response => $this->restoreNote($archivedId, $this->viewerId));
+        $this->assertApiStatus(404, fn (): Response => $this->restoreNote($archivedId, $this->strangerId));
     }
 
     public function testRestoreUnknownNoteIs404(): void
@@ -462,74 +508,57 @@ final class NoteLifecycleTest extends IntegrationTestCase
         $this->assertApiStatus(404, fn (): Response => $this->restoreNote($this->uuid(), $this->ownerId));
     }
 
-    public function testRestoreIsRestricted(): void
-    {
-        $this->assertApiStatus(403, fn (): Response => $this->restoreNote($this->noteId, $this->viewerId));
-        $this->assertApiStatus(404, fn (): Response => $this->restoreNote($this->noteId, $this->strangerId));
-    }
-
-    public function testPurgeCreatesTombstoneUnlinksEdgesAndAnswers410(): void
+    public function testPurgeArchivedNoteRemovesEverything(): void
     {
         $targetId = $this->createNote($this->canvasId, $this->ownerId, 'Цель purge');
         $sourceId = $this->createNote($this->canvasId, $this->ownerId, 'Источник');
-        $linkId = $this->insertIndirectLink($sourceId, $targetId, '[[Цель purge]]', true);
-        // Опечатка: не разрешалась и не стиралась — purge её не трогает
-        $typoId = $this->insertIndirectLink($sourceId, $targetId, '[[Опечатка]]', false);
-        $this->db->pdo()->prepare('UPDATE indirect_links SET to_note_id = NULL WHERE id = :id')
-            ->execute(['id' => $typoId]);
+        $this->insertIndirectLink($sourceId, $targetId, '[[Цель purge]]', true);
+        // Опечатка не ссылается на заметку — purge её не трогает.
+        $typoId = $this->insertIndirectLink($sourceId, null, '[[Опечатка]]', false);
 
-        $purge = $this->noteController->purge($this->request(
-            'DELETE',
-            "/api/v1/notes/{$targetId}/purge",
-            ['id' => $targetId],
-            null,
-            [],
-            [],
-            $this->ownerId,
-        ));
+        $this->archiveNote($targetId, $this->ownerId);
+        $purge = $this->purgeNote($targetId, $this->ownerId);
 
         $this->assertSame(204, $purge->status());
         $this->assertSame('', $purge->body());
         $this->assertNull($this->noteRow($targetId), 'purge обязан удалять строку notes');
+        $this->assertSame(
+            [],
+            $this->rows('SELECT note_id FROM deleted_notes WHERE note_id = :id', ['id' => $targetId]),
+            'tombstone больше не создаётся',
+        );
+        $this->assertSame(
+            [],
+            $this->rows(
+                'SELECT id FROM indirect_links WHERE to_note_id = :id OR deleted_target_id = :id',
+                ['id' => $targetId],
+            ),
+            'все ссылки на стёртую заметку удалены',
+        );
 
-        $tombstone = $this->rows('SELECT * FROM deleted_notes WHERE note_id = :id', ['id' => $targetId]);
-        $this->assertCount(1, $tombstone, 'purge обязан оставлять tombstone');
-        $this->assertSame('Цель purge', $tombstone[0]['title_snapshot']);
-        $this->assertSame($this->canvasId, $tombstone[0]['canvas_id']);
-
-        // docs/data-model.md:148 — косвенная ссылка отвязана и помечена
-        $indirect = $this->rows('SELECT * FROM indirect_links WHERE id = :id', ['id' => $linkId]);
-        $this->assertCount(1, $indirect, 'строка косвенной ссылки сохраняется');
-        $this->assertNull($indirect[0]['to_note_id'], 'to_note_id = NULL после purge');
-        $this->assertSame($targetId, $indirect[0]['deleted_target_id'], 'deleted_target_id указывает на стёртую цель');
-        $this->assertFalse($this->pdoBool($indirect[0]['resolved']), 'resolved = false после purge');
-
-        // Опечатка не получает deleted_target_id: у неё ребра на графе не будет
         $typo = $this->rows('SELECT * FROM indirect_links WHERE id = :id', ['id' => $typoId]);
-        $this->assertCount(1, $typo);
-        $this->assertNull($typo[0]['deleted_target_id'], 'purge не помечает неразрешённые ссылки');
-        $this->assertFalse($this->pdoBool($typo[0]['resolved']));
+        $this->assertCount(1, $typo, 'неразрешённая ссылка не относится к заметке');
+        $this->assertNull($typo[0]['to_note_id']);
 
-        $e = $this->assertApiStatus(410, fn (): Response => $this->restoreNote($targetId, $this->ownerId));
-        $this->assertSame('GONE', $e->errorCode());
+        // После окончательного удаления восстановление невозможно.
+        $this->assertApiStatus(404, fn (): Response => $this->restoreNote($targetId, $this->ownerId));
     }
 
-    public function testRestorePurgedNoteWithoutCanvasAccessIs404(): void
+    public function testPurgeRejectsActiveNote(): void
+    {
+        $e = $this->assertApiStatus(409, fn (): Response => $this->purgeNote($this->noteId, $this->ownerId));
+        $this->assertSame('CONFLICT', $e->errorCode());
+        $this->assertNotNull($this->noteRow($this->noteId));
+    }
+
+    public function testRestorePurgedNoteIs404(): void
     {
         $targetId = $this->createNote($this->canvasId, $this->ownerId, 'Секретная');
-        $this->noteController->purge($this->request(
-            'DELETE',
-            "/api/v1/notes/{$targetId}/purge",
-            ['id' => $targetId],
-            null,
-            [],
-            [],
-            $this->ownerId,
-        ));
+        $this->archiveNote($targetId, $this->ownerId);
+        $this->purgeNote($targetId, $this->ownerId);
 
-        // 404 раньше 410: без прав на канвас существование tombstone не раскрываем
         $this->assertApiStatus(404, fn (): Response => $this->restoreNote($targetId, $this->strangerId));
-        $this->assertApiStatus(410, fn (): Response => $this->restoreNote($targetId, $this->ownerId));
+        $this->assertApiStatus(404, fn (): Response => $this->restoreNote($targetId, $this->ownerId));
     }
 
     /**
@@ -600,6 +629,32 @@ final class NoteLifecycleTest extends IntegrationTestCase
         ));
     }
 
+    private function archiveNote(string $noteId, string $userId): Response
+    {
+        return $this->noteController->archiveNote($this->request(
+            'POST',
+            "/api/v1/notes/{$noteId}/archive",
+            ['id' => $noteId],
+            null,
+            [],
+            [],
+            $userId,
+        ));
+    }
+
+    private function purgeNote(string $noteId, string $userId): Response
+    {
+        return $this->noteController->purge($this->request(
+            'DELETE',
+            "/api/v1/notes/{$noteId}/purge",
+            ['id' => $noteId],
+            null,
+            [],
+            [],
+            $userId,
+        ));
+    }
+
     private function restoreNote(string $noteId, string $userId): Response
     {
         return $this->noteController->restore($this->request(
@@ -613,7 +668,7 @@ final class NoteLifecycleTest extends IntegrationTestCase
         ));
     }
 
-    private function insertIndirectLink(string $from, string $to, string $rawTarget, bool $resolved): string
+    private function insertIndirectLink(string $from, ?string $to, string $rawTarget, bool $resolved): string
     {
         $stmt = $this->db->pdo()->prepare(
             'INSERT INTO indirect_links (from_note_id, to_note_id, raw_target, resolved)

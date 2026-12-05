@@ -2,7 +2,7 @@ import { test, expect } from '@playwright/test'
 import type { APIRequestContext, BrowserContext, Locator, Page } from '@playwright/test'
 
 /**
- * R29 — архив-панель: секции, пагинация и операции жизненного цикла.
+ * R29 — архив-панель: единый список, пагинация и операции жизненного цикла.
  *
  * Данные создаются через API (как в note-editor.spec.ts), чтобы тест не
  * зависел от UI-шагов создания канваса/заметок. fullyParallel=false в
@@ -94,6 +94,13 @@ test.describe('archive panel (R29)', () => {
     return id
   }
 
+  async function archiveNote(request: APIRequestContext, noteId: string): Promise<void> {
+    const res = await request.post(`${API_BASE}/notes/${noteId}/archive`, {
+      headers: authHeaders(),
+    })
+    expect(res.status(), `POST /notes/${noteId}/archive → ${res.status()}`).toBe(200)
+  }
+
   async function openArchive(page: Page): Promise<Locator> {
     await page.getByRole('button', { name: 'Архив' }).click()
     const sheet = page.locator('.ui-sheet__content')
@@ -106,47 +113,34 @@ test.describe('archive panel (R29)', () => {
     return sheet.locator('.archive-panel__item').filter({ hasText: title })
   }
 
-  test('показывает обе секции и постраничную навигацию', async ({ page, context, request }) => {
+  test('показывает единый список и постраничную навигацию', async ({ page, context, request }) => {
     await loginViaApi(context)
     const canvasId = await createCanvas(request, 'E2E Archive Pagination')
 
     for (let i = 0; i < 21; i += 1) {
-      const id = await createNote(request, canvasId, `Неактуальная ${i}`)
-      const patch = await request.patch(`${API_BASE}/notes/${id}`, {
-        headers: authHeaders(),
-        data: { isRelevant: false },
-      })
-      expect(patch.status()).toBe(200)
+      const id = await createNote(request, canvasId, `Архивная ${i}`)
+      await archiveNote(request, id)
     }
 
     await page.goto(`/canvas/${canvasId}`)
     const sheet = await openArchive(page)
 
     await expect(sheet.getByText('Страница 1 из 2 · всего 21')).toBeVisible()
-    await expect(sheet.getByText('Неактуальные')).toBeVisible()
-    await expect(sheet.getByText('Удалённые')).toBeVisible()
+    await expect(sheet.getByRole('tab')).toHaveCount(0)
 
     await sheet.getByRole('button', { name: 'Вперёд' }).click()
     await expect(sheet.getByText('Страница 2 из 2 · всего 21')).toBeVisible()
-
-    await sheet.getByRole('tab', { name: 'Удалённые' }).click()
-    await expect(sheet.getByText('Корзина пуста')).toBeVisible()
-    await expect(sheet.getByText('Страница 1 из 2 · всего 21')).toBeHidden()
   })
 
   test('«Вернуть» поднимает заметку обратно на канвас', async ({ page, context, request }) => {
     await loginViaApi(context)
-    const canvasId = await createCanvas(request, 'E2E Archive Restore Relevant')
+    const canvasId = await createCanvas(request, 'E2E Archive Restore')
     const title = 'Возвращаемая заметка'
     const noteId = await createNote(request, canvasId, title)
-    const patch = await request.patch(`${API_BASE}/notes/${noteId}`, {
-      headers: authHeaders(),
-      data: { isRelevant: false },
-    })
-    expect(patch.status()).toBe(200)
+    await archiveNote(request, noteId)
 
     await page.goto(`/canvas/${canvasId}`)
-    // Неактуальные заметки по умолчанию скрыты — до «Вернуть» ноды нет.
+    // Архивных заметок на канвасе нет — до «Вернуть» ноды нет.
     await expect(page.locator('.note-node')).toHaveCount(0)
     const sheet = await openArchive(page)
 
@@ -158,25 +152,19 @@ test.describe('archive panel (R29)', () => {
     await expect(page.locator('.note-node').filter({ hasText: title })).toBeVisible()
   })
 
-  test('«Восстановить» возвращает удалённую заметку в прежней позиции', async ({
-    page,
-    context,
-    request,
-  }) => {
+  test('«Вернуть» сохраняет прежнюю позицию заметки', async ({ page, context, request }) => {
     await loginViaApi(context)
-    const canvasId = await createCanvas(request, 'E2E Archive Restore Deleted')
+    const canvasId = await createCanvas(request, 'E2E Archive Restore Position')
     const title = 'Восстанавливаемая заметка'
     const noteId = await createNote(request, canvasId, title, 260)
-    const removed = await request.delete(`${API_BASE}/notes/${noteId}`, { headers: authHeaders() })
-    expect(removed.status()).toBe(204)
+    await archiveNote(request, noteId)
 
     await page.goto(`/canvas/${canvasId}`)
     const sheet = await openArchive(page)
-    await sheet.getByRole('tab', { name: 'Удалённые' }).click()
 
     const row = item(sheet, title)
     await expect(row).toBeVisible()
-    await row.getByRole('button', { name: 'Восстановить' }).click()
+    await row.getByRole('button', { name: 'Вернуть' }).click()
     await expect(row).toHaveCount(0)
 
     const graph = await request.get(`${API_BASE}/canvases/${canvasId}/graph`, {
@@ -190,7 +178,7 @@ test.describe('archive panel (R29)', () => {
     expect(node!.y).toBe(100)
   })
 
-  test('«Стереть навсегда» требует подтверждения с предупреждением о ссылках', async ({
+  test('«Стереть навсегда» требует подтверждения и убирает ссылки', async ({
     page,
     context,
     request,
@@ -205,12 +193,10 @@ test.describe('archive panel (R29)', () => {
       data: { bodyMd: `Ссылка [[${title}]]` },
     })
     expect(body.status()).toBe(200)
-    const removed = await request.delete(`${API_BASE}/notes/${noteId}`, { headers: authHeaders() })
-    expect(removed.status()).toBe(204)
+    await archiveNote(request, noteId)
 
     await page.goto(`/canvas/${canvasId}`)
     const sheet = await openArchive(page)
-    await sheet.getByRole('tab', { name: 'Удалённые' }).click()
 
     const row = item(sheet, title)
     await row.getByRole('button', { name: 'Стереть навсегда' }).click()
@@ -225,16 +211,17 @@ test.describe('archive panel (R29)', () => {
     await row.getByRole('button', { name: 'Стереть навсегда' }).click()
     await expect(row).toHaveCount(0)
 
-    const archive = await request.get(`${API_BASE}/canvases/${canvasId}/archive?section=deleted`, {
+    const archive = await request.get(`${API_BASE}/canvases/${canvasId}/archive`, {
       headers: authHeaders(),
     })
     const ids = ((await archive.json()).items as Array<{ id: string }>).map((n) => n.id)
     expect(ids).not.toContain(noteId)
 
+    // После окончательного удаления ссылок на заметку в графе нет.
     const graph = await request.get(`${API_BASE}/canvases/${canvasId}/graph`, {
       headers: authHeaders(),
     })
-    const edges = (await graph.json()).edges as Array<{ state: string; label: string | null }>
-    expect(edges.some((e) => e.state === 'removed' && e.label)).toBe(true)
+    const edges = (await graph.json()).edges as Array<{ from: string; to: string }>
+    expect(edges.some((e) => e.to === noteId)).toBe(false)
   })
 })
