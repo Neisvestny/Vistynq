@@ -20,11 +20,11 @@ import { fileURLToPath } from 'node:url'
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 
-/** @param {string} cmd */
-function run(cmd, { timeout = 60_000 } = {}) {
+/** @param {string} cmd @param {{ timeout?: number, cwd?: string }} [opts] */
+function run(cmd, { timeout = 60_000, cwd = root } = {}) {
   try {
     const out = execSync(cmd, {
-      cwd: root,
+      cwd,
       encoding: 'utf8',
       stdio: ['ignore', 'pipe', 'pipe'],
       timeout,
@@ -96,11 +96,18 @@ if (existsSync(vendorAutoload)) {
       '      macOS:   brew install composer',
   )
 } else {
-  const res = run('composer install --no-interaction --no-progress', { timeout: 300_000 })
+  const backendDir = path.join(root, 'apps', 'backend')
+  const res = run('composer install --no-interaction --no-progress', {
+    timeout: 300_000,
+    cwd: backendDir,
+  })
   if (res.ok) {
     done.push('composer install — выполнен (apps/backend/vendor)')
   } else {
-    blockers.push('`composer install` не удался — запустите вручную в apps/backend')
+    blockers.push(
+      '`composer install` не удался — запустите вручную в apps/backend:\n' +
+        (res.out ? `      ${res.out.slice(0, 400)}` : ''),
+    )
   }
 }
 

@@ -4,12 +4,14 @@
  * - access token lives only in module memory (not in localStorage);
  * - 401 -> single-flight refresh (one inflight promise for all parallel
  *   requests) -> one retry of original request; repeated 401 -> logout+redirect;
- * - network error on GET -> one automatic retry.
+ * - network error on GET -> one automatic retry;
+ * - optional AbortSignal + default 30s timeout; aborted requests do not expire session.
  */
 import { tGlobal } from '@/i18n'
 import type { AccessTokenResponse, ApiErrorBody } from './types'
 
 export const API_BASE = '/api/v1'
+const DEFAULT_TIMEOUT_MS = 30_000
 
 export class ApiError extends Error {
   readonly status: number
@@ -26,6 +28,14 @@ export class ApiError extends Error {
 
   static network(message?: string): ApiError {
     return new ApiError(0, 'NETWORK', message ?? tGlobal('errors.serverUnavailable'))
+  }
+
+  static aborted(message?: string): ApiError {
+    return new ApiError(0, 'ABORTED', message ?? tGlobal('errors.network'))
+  }
+
+  static badResponse(status = 200): ApiError {
+    return new ApiError(status, 'BAD_RESPONSE', tGlobal('errors.serverError', { status }))
   }
 }
 
@@ -46,6 +56,10 @@ export interface RequestOptions {
   headers?: Record<string, string>
   /** Request body upload progress (multipart). Enables XHR transport. */
   onUploadProgress?: (progress: UploadProgress) => void
+  /** Caller abort; combined with the default request timeout. */
+  signal?: AbortSignal
+  /** Override default 30s timeout; `false` disables the timeout. */
+  timeoutMs?: number | false
 }
 
 /* ------------------------------------------------------------------ */
@@ -84,6 +98,51 @@ let tokenRefreshedHandler: ((data: AccessTokenResponse) => void) | null = null
 /** Successful refresh -> store updates user/token. */
 export function setOnTokenRefreshed(handler: (data: AccessTokenResponse) => void): void {
   tokenRefreshedHandler = handler
+}
+
+/* ------------------------------------------------------------------ */
+/* Abort / timeout helpers                                             */
+/* ------------------------------------------------------------------ */
+
+function isAbortError(error: unknown): boolean {
+  if (error instanceof ApiError) return error.code === 'ABORTED'
+  if (error instanceof DOMException && error.name === 'AbortError') return true
+  if (error instanceof Error && error.name === 'AbortError') return true
+  return false
+}
+
+function mergeSignals(signals: AbortSignal[]): AbortSignal | undefined {
+  const active = signals.filter(Boolean)
+  if (active.length === 0) return undefined
+  if (active.length === 1) return active[0]
+  if (typeof AbortSignal !== 'undefined' && typeof AbortSignal.any === 'function') {
+    return AbortSignal.any(active)
+  }
+
+  const controller = new AbortController()
+  const onAbort = () => controller.abort()
+  for (const signal of active) {
+    if (signal.aborted) {
+      controller.abort()
+      return controller.signal
+    }
+    signal.addEventListener('abort', onAbort, { once: true })
+  }
+  return controller.signal
+}
+
+function createTimeoutSignal(ms: number): { signal: AbortSignal; clear: () => void } {
+  if (typeof AbortSignal !== 'undefined' && typeof AbortSignal.timeout === 'function') {
+    const signal = AbortSignal.timeout(ms)
+    return { signal, clear: () => undefined }
+  }
+
+  const controller = new AbortController()
+  const timer = setTimeout(() => controller.abort(), ms)
+  return {
+    signal: controller.signal,
+    clear: () => clearTimeout(timer),
+  }
 }
 
 /* ------------------------------------------------------------------ */
@@ -155,14 +214,24 @@ async function execute<T>(
   }
 
   const url = buildUrl(path, options.query)
+  const timeoutMs = options.timeoutMs === false ? 0 : (options.timeoutMs ?? DEFAULT_TIMEOUT_MS)
+  const timeout = timeoutMs > 0 ? createTimeoutSignal(timeoutMs) : null
+  const signal = mergeSignals(
+    [options.signal, timeout?.signal].filter((value): value is AbortSignal => value != null)
+  )
 
   let res: Response
   try {
     res = options.onUploadProgress
-      ? await xhrRequest(url, method, headers, body, options.onUploadProgress)
-      : await fetchWithNetworkRetry(url, method, headers, body)
-  } catch {
+      ? await xhrRequest(url, method, headers, body, options.onUploadProgress, signal)
+      : await fetchWithNetworkRetry(url, method, headers, body, signal)
+  } catch (error) {
+    if (isAbortError(error)) {
+      throw ApiError.aborted()
+    }
     throw ApiError.network()
+  } finally {
+    timeout?.clear()
   }
 
   if (res.status === 401 && options.auth !== false) {
@@ -192,7 +261,11 @@ async function execute<T>(
     return undefined as T
   }
 
-  return JSON.parse(text) as T
+  try {
+    return JSON.parse(text) as T
+  } catch {
+    throw ApiError.badResponse(res.status)
+  }
 }
 
 function xhrRequest(
@@ -200,7 +273,8 @@ function xhrRequest(
   method: string,
   headers: Record<string, string>,
   body: BodyInit | undefined,
-  onUploadProgress: (progress: UploadProgress) => void
+  onUploadProgress: (progress: UploadProgress) => void,
+  signal?: AbortSignal
 ): Promise<Response> {
   return new Promise<Response>((resolve, reject) => {
     const xhr = new XMLHttpRequest()
@@ -212,6 +286,19 @@ function xhrRequest(
       xhr.setRequestHeader(key, value)
     }
 
+    const onAbort = () => {
+      xhr.abort()
+      reject(new DOMException('Aborted', 'AbortError'))
+    }
+
+    if (signal) {
+      if (signal.aborted) {
+        onAbort()
+        return
+      }
+      signal.addEventListener('abort', onAbort, { once: true })
+    }
+
     xhr.upload.onprogress = (event) => {
       const total = event.lengthComputable ? event.total : 0
       const loaded = event.loaded
@@ -220,8 +307,9 @@ function xhrRequest(
     }
 
     xhr.onerror = () => reject(new Error('Network error'))
-    xhr.onabort = () => reject(new Error('Network error'))
+    xhr.onabort = () => reject(new DOMException('Aborted', 'AbortError'))
     xhr.onload = () => {
+      signal?.removeEventListener('abort', onAbort)
       const responseHeaders = new Headers()
       const rawHeaders = xhr.getAllResponseHeaders()
       if (rawHeaders) {
@@ -243,22 +331,26 @@ function xhrRequest(
   })
 }
 
-/** GET requests are retried once on network error. */
+/** GET requests are retried once on network error (not on abort). */
 async function fetchWithNetworkRetry(
   url: string,
   method: string,
   headers: Record<string, string>,
-  body?: BodyInit
+  body?: BodyInit,
+  signal?: AbortSignal
 ): Promise<Response> {
   const init: RequestInit = { method, headers, credentials: 'same-origin' }
   if (body !== undefined) {
     init.body = body
   }
+  if (signal) {
+    init.signal = signal
+  }
 
   try {
     return await fetch(url, init)
   } catch (error) {
-    if (method !== 'GET') {
+    if (isAbortError(error) || method !== 'GET') {
       throw error
     }
 

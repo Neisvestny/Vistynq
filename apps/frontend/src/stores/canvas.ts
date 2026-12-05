@@ -17,9 +17,15 @@ export const useCanvasStore = defineStore('canvas', () => {
   const loading = ref(true)
   const error = ref<ApiError | null>(null)
 
+  /** Reject commits from requests started before a later load/reset. */
+  let loadSequence = 0
+
   /** Full load: nodes go to notes-store, rest goes here. */
   async function load(id: string): Promise<void> {
+    const sequence = ++loadSequence
+
     if (id === '') {
+      if (sequence !== loadSequence) return
       error.value = new ApiError(404, 'NOT_FOUND', tGlobal('canvas.notFoundError'))
       loading.value = false
       clear()
@@ -30,15 +36,17 @@ export const useCanvasStore = defineStore('canvas', () => {
     error.value = null
     try {
       const graph = await canvasApi.graph(id)
+      if (sequence !== loadSequence) return
       canvas.value = graph.canvas
       edges.value = graph.edges
       tags.value = graph.tags
       useNotesStore().setNodes(graph.nodes)
     } catch (e) {
+      if (sequence !== loadSequence) return
       error.value = e instanceof ApiError ? e : ApiError.network()
       clear()
     } finally {
-      loading.value = false
+      if (sequence === loadSequence) loading.value = false
     }
   }
 
@@ -50,6 +58,7 @@ export const useCanvasStore = defineStore('canvas', () => {
   }
 
   function reset(): void {
+    loadSequence += 1
     clear()
     loading.value = true
     error.value = null

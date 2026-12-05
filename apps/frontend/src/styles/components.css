@@ -355,8 +355,16 @@
   transform: translate(-50%, -50%);
 }
 
+@media (max-width: 375px) {
+  .ui-dialog__content {
+    width: min(32rem, calc(100vw - var(--space-4)));
+    max-height: calc(100vh - var(--space-4));
+    padding: var(--space-4);
+  }
+}
+
 .ui-dialog__title {
-  font-size: 1.25rem;
+  font-size: var(--font-size-xl);
   font-weight: 700;
 }
 

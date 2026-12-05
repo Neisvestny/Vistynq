@@ -18,12 +18,19 @@ vi.mock('@/api/auth', () => ({
     logout: vi.fn(),
     refresh: vi.fn(),
     me: vi.fn(),
-    updateProfile: vi.fn(),
+  },
+}))
+vi.mock('@/api/profile', () => ({
+  profileApi: {
+    update: vi.fn(),
+    uploadAvatar: vi.fn(),
+    deleteAvatar: vi.fn(),
   },
 }))
 
 import { useAuthStore } from '@/stores/auth'
 import { authApi } from '@/api/auth'
+import { profileApi } from '@/api/profile'
 import { notify } from '@/api/notify'
 import { router } from '@/router'
 
@@ -123,7 +130,7 @@ describe('auth store', () => {
     await auth.fetchMe()
     expect(auth.user).toEqual(user)
 
-    vi.mocked(authApi.updateProfile).mockResolvedValue({ ...user, displayName: 'New' })
+    vi.mocked(profileApi.update).mockResolvedValue({ ...user, displayName: 'New' })
     await auth.updateProfile({ displayName: 'New' })
     expect(auth.user?.displayName).toBe('New')
 

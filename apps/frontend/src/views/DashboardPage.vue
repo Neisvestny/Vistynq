@@ -162,7 +162,21 @@ function confirmDelete() {
  * Priglashennyj (editor/viewer): otkaz ot dostupa k kanvasu. Otmena — vsegda.
  */
 function canvasMenuItems(canvas: Canvas): MenuItem[] {
-  if (canvas.access.myRole !== 'owner') {
+  if (canvas.access.myRole === 'owner') {
+    return [
+      { label: t('dashboard.renameCanvas'), onSelect: () => openRename(canvas) },
+      {
+        label: t('common.delete'),
+        danger: true,
+        onSelect: () => {
+          deleteTarget.value = canvas
+        },
+      },
+      { label: t('common.cancel') },
+    ]
+  }
+
+  if (canvas.access.myRole === 'editor' || canvas.access.myRole === 'viewer') {
     return [
       {
         label: t('dashboard.leaveCanvas'),
@@ -175,17 +189,7 @@ function canvasMenuItems(canvas: Canvas): MenuItem[] {
     ]
   }
 
-  return [
-    { label: t('dashboard.renameCanvas'), onSelect: () => openRename(canvas) },
-    {
-      label: t('common.delete'),
-      danger: true,
-      onSelect: () => {
-        deleteTarget.value = canvas
-      },
-    },
-    { label: t('common.cancel') },
-  ]
+  return [{ label: t('common.cancel') }]
 }
 
 function formatDate(iso: string): string {

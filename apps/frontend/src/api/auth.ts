@@ -14,11 +14,6 @@ export interface RegisterPayload extends LoginPayload {
   displayName: string
 }
 
-export interface UpdateProfilePayload {
-  displayName?: string
-  email?: string
-}
-
 export const authApi = {
   login(payload: LoginPayload): Promise<AccessTokenResponse> {
     return request<AccessTokenResponse>('/auth/login', {
@@ -44,11 +39,6 @@ export const authApi = {
 
   me(): Promise<User> {
     return request<User>('/auth/me')
-  },
-
-  /** Smena imeni/email (email — cherez pendingEmail i pismo na novyy adres). */
-  updateProfile(payload: UpdateProfilePayload): Promise<User> {
-    return request<User>('/profile', { method: 'PATCH', body: payload })
   },
 
   verifyEmail(token: string): Promise<void> {

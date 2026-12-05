@@ -1212,6 +1212,12 @@
 }
 
 /* Пустое состояние канваса */
+.canvas-view__dialog-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
 .canvas-view__empty {
   position: absolute;
   top: 50%;

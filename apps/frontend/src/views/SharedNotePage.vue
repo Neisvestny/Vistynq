@@ -18,24 +18,33 @@ const loading = ref(true)
 const error = ref<ApiError | null>(null)
 const data = ref<SharedNoteResponse | null>(null)
 const mediaErrors = ref<Record<string, boolean>>({})
+let loadSequence = 0
 
 async function load(): Promise<void> {
+  const sequence = ++loadSequence
   const slug = String(route.params.slug ?? '')
   const noteId = String(route.params.noteId ?? '')
   if (!slug || !noteId) {
+    if (sequence !== loadSequence) return
     error.value = new ApiError(404, 'NOT_FOUND', t('shared.noteNotFound'))
     loading.value = false
+    data.value = null
     return
   }
 
   loading.value = true
   error.value = null
+  data.value = null
+  mediaErrors.value = {}
   try {
-    data.value = await sharedApi.note(slug, noteId)
+    const next = await sharedApi.note(slug, noteId)
+    if (sequence !== loadSequence) return
+    data.value = next
   } catch (e) {
+    if (sequence !== loadSequence) return
     error.value = e instanceof ApiError ? e : ApiError.network()
   } finally {
-    loading.value = false
+    if (sequence === loadSequence) loading.value = false
   }
 }
 
@@ -147,17 +156,17 @@ watch(() => [route.params.slug, route.params.noteId], load)
 .shared-note-page {
   max-width: 900px;
   margin: 0 auto;
-  padding: 1rem;
+  padding: var(--space-4);
 }
 .shared-note-page__state {
-  padding: 2rem 0;
+  padding: var(--space-6) 0;
 }
 .shared-note-page__topbar {
-  margin-bottom: 0.75rem;
+  margin-bottom: var(--space-3);
 }
 .shared-note-page__card {
   display: grid;
-  gap: 1rem;
+  gap: var(--space-4);
 }
 .shared-note-page__header {
   display: grid;
@@ -171,19 +180,20 @@ watch(() => [route.params.slug, route.params.noteId], load)
 .shared-note-page__meta {
   display: flex;
   flex-wrap: wrap;
-  gap: 0.75rem;
+  gap: var(--space-3);
   color: var(--color-text-muted);
-  font-size: 0.875rem;
+  font-size: var(--font-size-sm);
 }
 .shared-note-page__muted {
   margin: 0;
   color: var(--color-text-muted);
-  font-size: 0.875rem;
+  font-size: var(--font-size-sm);
 }
 .shared-note-page__actions {
   display: flex;
-  gap: 0.5rem;
-  margin-top: 0.5rem;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin-top: var(--space-2);
 }
 .shared-note-page__body {
   line-height: 1.7;
@@ -201,14 +211,14 @@ watch(() => [route.params.slug, route.params.noteId], load)
 }
 .shared-note-page__body :deep(pre) {
   overflow: auto;
-  padding: 0.75rem;
-  border-radius: 8px;
+  padding: var(--space-3);
+  border-radius: var(--radius-sm);
   background: var(--color-surface-alt, rgba(0, 0, 0, 0.04));
 }
 .shared-note-page__body :deep(img) {
   max-width: 100%;
   height: auto;
-  border-radius: 8px;
+  border-radius: var(--radius-sm);
 }
 .shared-note-page__body :deep(a) {
   color: var(--color-accent);
@@ -216,25 +226,25 @@ watch(() => [route.params.slug, route.params.noteId], load)
 }
 .shared-note-page__attachments {
   border-top: 1px solid var(--color-border);
-  padding-top: 1rem;
+  padding-top: var(--space-4);
 }
 .shared-note-page__section-title {
-  margin: 0 0 0.75rem;
-  font-size: 1rem;
+  margin: 0 0 var(--space-3);
+  font-size: var(--font-size-base);
 }
 .shared-note-page__files {
   list-style: none;
   margin: 0;
   padding: 0;
   display: grid;
-  gap: 0.75rem;
+  gap: var(--space-3);
 }
 .shared-note-page__file {
   display: grid;
-  gap: 0.5rem;
-  padding: 0.75rem;
+  gap: var(--space-2);
+  padding: var(--space-3);
   border: 1px solid var(--color-border);
-  border-radius: 8px;
+  border-radius: var(--radius-sm);
 }
 .shared-note-page__file-meta {
   display: flex;

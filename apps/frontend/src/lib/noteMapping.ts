@@ -5,7 +5,8 @@
 import type { GraphNode, Note, NoteDetail, Tag } from '@/api/types'
 import { tGlobal } from '@/i18n'
 
-function clampImportance(value: number | undefined): number {
+/** Importance levels are always 1..5 (default 3). */
+export function clampImportance(value: number | undefined): number {
   if (!Number.isFinite(value) || value === undefined) return 3
   return Math.min(5, Math.max(1, Math.round(value)))
 }

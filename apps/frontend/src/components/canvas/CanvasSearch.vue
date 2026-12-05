@@ -77,6 +77,20 @@ watch(query, (q) => {
   debouncedSearch(q)
 })
 
+watch(
+  () => props.canvasId,
+  () => {
+    cancel()
+    requestSeq += 1
+    query.value = ''
+    results.value = []
+    error.value = null
+    loading.value = false
+    open.value = false
+    activeIndex.value = -1
+  }
+)
+
 function onFocus() {
   if (hasQuery.value) open.value = true
 }

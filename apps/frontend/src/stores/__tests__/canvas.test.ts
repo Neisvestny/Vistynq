@@ -111,4 +111,74 @@ describe('canvas store', () => {
     expect(store.error).toBeNull()
     expect(useNotesStore().nodes).toEqual([])
   })
+
+  it('slow response for a previous canvas id does not overwrite the newer load', async () => {
+    let resolveA: (value: GraphResponse) => void = () => undefined
+    const graphA: GraphResponse = {
+      ...graph,
+      canvas: { ...graph.canvas, id: 'c-a', title: 'A' },
+      nodes: [node('n-a')],
+    }
+    const graphB: GraphResponse = {
+      ...graph,
+      canvas: { ...graph.canvas, id: 'c-b', title: 'B' },
+      nodes: [node('n-b')],
+      edges: [],
+      tags: [],
+    }
+
+    vi.mocked(canvasApi.graph).mockImplementation((id: string) => {
+      if (id === 'c-a') {
+        return new Promise<GraphResponse>((resolve) => {
+          resolveA = resolve
+        })
+      }
+      return Promise.resolve(graphB)
+    })
+
+    const store = useCanvasStore()
+    const loadA = store.load('c-a')
+    const loadB = store.load('c-b')
+    await loadB
+
+    expect(store.canvas?.id).toBe('c-b')
+    expect(useNotesStore().nodes.map((n) => n.id)).toEqual(['n-b'])
+
+    resolveA(graphA)
+    await loadA
+
+    expect(store.canvas?.id).toBe('c-b')
+    expect(useNotesStore().nodes.map((n) => n.id)).toEqual(['n-b'])
+    expect(store.loading).toBe(false)
+    expect(store.error).toBeNull()
+  })
+
+  it('stale error from a previous load does not clear a newer successful graph', async () => {
+    let rejectA: (reason?: unknown) => void = () => undefined
+    const graphB: GraphResponse = {
+      ...graph,
+      canvas: { ...graph.canvas, id: 'c-b', title: 'B' },
+      nodes: [node('n-b')],
+    }
+
+    vi.mocked(canvasApi.graph).mockImplementation((id: string) => {
+      if (id === 'c-a') {
+        return new Promise<GraphResponse>((_resolve, reject) => {
+          rejectA = reject
+        })
+      }
+      return Promise.resolve(graphB)
+    })
+
+    const store = useCanvasStore()
+    const loadA = store.load('c-a')
+    await store.load('c-b')
+
+    rejectA(new ApiError(500, 'SERVER', 'boom'))
+    await loadA
+
+    expect(store.canvas?.id).toBe('c-b')
+    expect(useNotesStore().nodes.map((n) => n.id)).toEqual(['n-b'])
+    expect(store.error).toBeNull()
+  })
 })

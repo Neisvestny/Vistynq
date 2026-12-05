@@ -167,4 +167,38 @@ describe('http-klient (R04)', () => {
     })
     expect(fetchMock).toHaveBeenCalledTimes(1)
   })
+
+  it('AbortSignal cancels the request without session expiry', async () => {
+    const onUnauthorized = vi.fn()
+    setOnUnauthorized(onUnauthorized)
+    setAccessToken('t-1')
+    fetchMock.mockImplementation((_url, init) => {
+      return new Promise((_resolve, reject) => {
+        init?.signal?.addEventListener('abort', () => {
+          reject(new DOMException('Aborted', 'AbortError'))
+        })
+      })
+    })
+
+    const controller = new AbortController()
+    const pending = request('/slow', { signal: controller.signal, timeoutMs: false })
+    controller.abort()
+
+    await expect(pending).rejects.toMatchObject({ code: 'ABORTED', status: 0 })
+    expect(onUnauthorized).not.toHaveBeenCalled()
+  })
+
+  it('invalid JSON on 200 becomes BAD_RESPONSE', async () => {
+    fetchMock.mockResolvedValueOnce(
+      new Response('{not-json', {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' },
+      })
+    )
+
+    await expect(request('/broken', { timeoutMs: false })).rejects.toMatchObject({
+      code: 'BAD_RESPONSE',
+      status: 200,
+    })
+  })
 })

@@ -8,6 +8,7 @@ import { defineStore } from 'pinia'
 // Router -> guards -> store cycle is safe: router is used only in runtime functions.
 import { router } from '@/router'
 import { authApi } from '@/api/auth'
+import { profileApi } from '@/api/profile'
 import { tGlobal } from '@/i18n'
 import { notify } from '@/api/notify'
 import { safeRedirectPath } from '@/lib/redirect'
@@ -77,7 +78,7 @@ export const useAuthStore = defineStore('auth', () => {
 
   /** Update profile (name/email). On email change server returns pendingEmail. */
   async function updateProfile(payload: { displayName?: string; email?: string }): Promise<void> {
-    user.value = await authApi.updateProfile(payload)
+    user.value = await profileApi.update(payload)
   }
 
   function setAvatarUrl(avatarUrl: string | null): void {

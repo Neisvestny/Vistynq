@@ -19,6 +19,7 @@ import ManifestForm from '@/components/note/ManifestForm.vue'
 import NoteFilesSection, { type PendingUpload } from '@/components/note/NoteFilesSection.vue'
 import UiBadge from '@/components/ui/UiBadge.vue'
 import UiButton from '@/components/ui/UiButton.vue'
+import UiDialog from '@/components/ui/UiDialog.vue'
 import UiSheet from '@/components/ui/UiSheet.vue'
 import {
   buildSavePlan,
@@ -64,7 +65,8 @@ const pendingUploads = ref<PendingUpload[]>([])
 const editorRef = ref<Editor | null>(null)
 const imageInputRef = ref<HTMLInputElement | null>(null)
 let requestSeq = 0
-let confirmingClose = false
+const discardOpen = ref(false)
+let pendingAfterClose: (() => void) | null = null
 
 const IMAGE_MAX_BYTES = 5 * 1024 * 1024
 const AUDIO_MAX_BYTES = 25 * 1024 * 1024
@@ -206,19 +208,39 @@ async function save(): Promise<void> {
   }
 }
 
-/** Returns true when the editor may be dismissed (no draft or user confirmed). */
-function requestClose(): boolean {
-  if (saving.value || confirmingClose) return false
+/**
+ * Closes immediately when the draft is clean and runs `after`.
+ * A dirty draft opens a confirm dialog and runs `after` only if the user discards.
+ * Returns true when the editor was closed in this call.
+ */
+function requestClose(after?: () => void): boolean {
+  if (saving.value) return false
   if (!dirty.value) {
     emit('update:open', false)
+    after?.()
     return true
   }
-  confirmingClose = true
-  const confirmed = window.confirm(t('note.closeUnsaved'))
-  confirmingClose = false
-  if (confirmed) emit('update:open', false)
-  return confirmed
+  pendingAfterClose = after ?? null
+  discardOpen.value = true
+  return false
 }
+
+function confirmDiscard(): void {
+  const after = pendingAfterClose
+  pendingAfterClose = null
+  discardOpen.value = false
+  emit('update:open', false)
+  after?.()
+}
+
+function cancelDiscard(): void {
+  discardOpen.value = false
+  pendingAfterClose = null
+}
+
+watch(discardOpen, (open) => {
+  if (!open) pendingAfterClose = null
+})
 
 defineExpose({ requestClose })
 
@@ -518,25 +540,46 @@ async function onMediaError(attachment: Attachment): Promise<void> {
         <UiButton type="button" variant="primary" :disabled="!dirty || saving" @click="save">
           {{ saving ? t('note.saving') : t('note.save') }}
         </UiButton>
-        <UiButton type="button" variant="ghost" :disabled="saving" @click="requestClose">
+        <UiButton type="button" variant="ghost" :disabled="saving" @click="requestClose()">
           {{ t('note.close') }}
         </UiButton>
         <span v-if="dirty" class="note-editor__dirty">{{ t('note.unsavedChanges') }}</span>
       </div>
       <div v-else-if="detail" class="note-editor__footer">
-        <UiButton type="button" variant="ghost" @click="requestClose">{{
+        <UiButton type="button" variant="ghost" @click="requestClose()">{{
           t('note.close')
         }}</UiButton>
       </div>
     </template>
   </UiSheet>
+
+  <UiDialog
+    v-model:open="discardOpen"
+    :title="t('note.close')"
+    :description="t('note.closeUnsaved')"
+  >
+    <div class="note-editor__discard-actions">
+      <UiButton type="button" variant="danger" @click="confirmDiscard">
+        {{ t('note.close') }}
+      </UiButton>
+      <UiButton type="button" variant="ghost" @click="cancelDiscard">
+        {{ t('common.cancel') }}
+      </UiButton>
+    </div>
+  </UiDialog>
 </template>
 
 <style scoped>
+.note-editor__discard-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
 .note-editor__heading {
   display: flex;
   align-items: center;
-  gap: 0.5rem;
+  gap: var(--space-2);
   width: 100%;
   min-width: 0;
 }

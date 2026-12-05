@@ -25,9 +25,15 @@ import ImportanceFilter from '@/components/canvas/ImportanceFilter.vue'
 import TagMenu from '@/components/canvas/TagMenu.vue'
 import UiBadge from '@/components/ui/UiBadge.vue'
 import UiButton from '@/components/ui/UiButton.vue'
+import UiDialog from '@/components/ui/UiDialog.vue'
 import UiTooltip from '@/components/ui/UiTooltip.vue'
 import UserAvatarMenu from '@/components/UserAvatarMenu.vue'
 import { useAccessGuard } from '@/composables/useAccessGuard'
+import {
+  buildCanvasNodeMenu,
+  buildCanvasPaneMenu,
+  useCanvasHotkeys,
+} from '@/composables/useCanvasCommands'
 import { useContextMenu } from '@/composables/useContextMenu'
 import { useGraph } from '@/composables/useGraph'
 import { useNodePositionSync } from '@/composables/useNodePositionSync'
@@ -76,7 +82,9 @@ const importanceMenuOpen = ref(false)
 
 /** Note editor panel (R28). */
 const editorOpen = ref(false)
-const editorRef = ref<{ requestClose: () => boolean } | null>(null)
+const editorRef = ref<{ requestClose: (after?: () => void) => boolean } | null>(null)
+const deleteTargetId = ref<string | null>(null)
+const deletingNote = ref(false)
 const editorNoteId = ref<string | null>(null)
 
 /** Archive panel (R29). */
@@ -148,10 +156,6 @@ const canLayoutInteract = computed(() => {
   if (!uid) return false
   return notesStore.nodes.some((node) => node.authorId === uid)
 })
-
-function clampImportance(v: number): number {
-  return Math.min(5, Math.max(1, Math.round(v || 3)))
-}
 
 let graphLoadSeq = 0
 
@@ -233,19 +237,31 @@ function onSearchSelect(nodeId: string) {
 }
 
 function openEditor(nodeId: string) {
-  if (editorOpen.value && editorRef.value && !editorRef.value.requestClose()) return
+  const proceed = () => {
+    archiveOpen.value = false
+    notesStore.select(nodeId)
+    editorNoteId.value = nodeId
+    editorOpen.value = true
+  }
   if (editorOpen.value && !editorRef.value) return
-  archiveOpen.value = false
-  notesStore.select(nodeId)
-  editorNoteId.value = nodeId
-  editorOpen.value = true
+  if (editorOpen.value && editorRef.value) {
+    editorRef.value.requestClose(proceed)
+    return
+  }
+  proceed()
 }
 
 function openArchive() {
-  if (editorOpen.value && editorRef.value && !editorRef.value.requestClose()) return
+  const proceed = () => {
+    editorOpen.value = false
+    archiveOpen.value = true
+  }
   if (editorOpen.value && !editorRef.value) return
-  editorOpen.value = false
-  archiveOpen.value = true
+  if (editorOpen.value && editorRef.value) {
+    editorRef.value.requestClose(proceed)
+    return
+  }
+  proceed()
 }
 
 function onCanvasAccessLevelChanged(payload: {
@@ -366,13 +382,6 @@ async function createNoteAt(position: XYPosition) {
   }
 }
 
-function isTypingTarget(target: EventTarget | null): boolean {
-  if (!(target instanceof HTMLElement)) return false
-  if (target.isContentEditable) return true
-  const tag = target.tagName.toLowerCase()
-  return tag === 'input' || tag === 'textarea' || tag === 'select'
-}
-
 async function setImportance(nodeId: string, importance: number) {
   try {
     await notesApi.updateManifest(nodeId, { importance })
@@ -404,9 +413,20 @@ async function archiveNode(nodeId: string) {
 
 async function deleteNodePermanently(nodeId: string) {
   await positionSync.flushAll()
-  if (!window.confirm(t('canvas.noteDeleteConfirm'))) return
+  deleteTargetId.value = nodeId
+}
+
+function onDeleteDialogOpen(value: boolean) {
+  if (!value && !deletingNote.value) deleteTargetId.value = null
+}
+
+async function confirmDeleteNote() {
+  const nodeId = deleteTargetId.value
+  if (!nodeId || deletingNote.value) return
+  deletingNote.value = true
   try {
     await notesApi.remove(nodeId)
+    deleteTargetId.value = null
     await refreshGraphSilently()
   } catch (e) {
     notify({
@@ -414,6 +434,8 @@ async function deleteNodePermanently(nodeId: string) {
       description: e instanceof ApiError ? e.message : undefined,
       status: 'error',
     })
+  } finally {
+    deletingNote.value = false
   }
 }
 
@@ -583,85 +605,34 @@ async function onCanvasDrop(event: DragEvent) {
   }
 }
 
+function translate(key: string, values?: Record<string, unknown>): string {
+  return values ? String(t(key, values)) : String(t(key))
+}
+
 function buildNodeMenu(node: GraphNode): ContextMenuItem[] {
-  const full = canEditCanvas.value
-  if (!full) {
-    return [
-      {
-        id: 'open',
-        label: t('common.open'),
-        onSelect: () => openEditor(node.id),
-      },
-    ]
-  }
-
-  const canManageVisibility = isAuthorOrCanvasOwner(node)
-  const tagNames = new Set(node.tags)
-  const tagChildren: ContextMenuItem[] = [
-    ...store.tags.map((tag) => ({
-      id: `tag-${tag.id}`,
-      label: tag.name,
-      checked: tagNames.has(tag.name),
-      onSelect: () => toggleNodeTag(node, tag, tagNames.has(tag.name)),
-    })),
-    { id: 'tag-sep', label: '', separator: true },
-    { id: 'tag-new', label: t('canvas.newTagMenu'), onSelect: () => createAndAssignTag(node) },
-  ]
-
-  const importanceChildren: ContextMenuItem[] = [1, 2, 3, 4, 5].map((level) => ({
-    id: `imp-${level}`,
-    label: t('canvas.importanceLevel', { level }),
-    checked: clampImportance(node.importance) === level,
-    onSelect: () => setImportance(node.id, level),
-  }))
-
-  const items: ContextMenuItem[] = [
-    {
-      id: 'open',
-      label: t('common.open'),
-      onSelect: () => openEditor(node.id),
-    },
-    { id: 'tags', label: t('tags.title'), children: tagChildren },
-    { id: 'importance', label: t('importance.title'), children: importanceChildren },
-  ]
-
-  if (canManageVisibility) {
-    const visLabel =
-      (node.visibility ?? 'public') === 'public' ? t('canvas.makePrivate') : t('canvas.makePublic')
-    items.push({ id: 'visibility', label: visLabel, onSelect: () => toggleVisibility(node) })
-  }
-
-  items.push(
-    {
-      id: 'archive',
-      label: t('canvas.archiveNode'),
-      onSelect: () => archiveNode(node.id),
-    },
-    {
-      id: 'delete',
-      label: t('canvas.deleteNode'),
-      danger: true,
-      onSelect: () => deleteNodePermanently(node.id),
-    }
-  )
-
-  return items
+  return buildCanvasNodeMenu(node, {
+    canEditCanvas: canEditCanvas.value,
+    canManageVisibility: isAuthorOrCanvasOwner(node),
+    tags: store.tags,
+    t: translate,
+    openEditor,
+    toggleNodeTag,
+    createAndAssignTag,
+    setImportance,
+    toggleVisibility,
+    archiveNode,
+    deleteNode: deleteNodePermanently,
+  })
 }
 
 function buildPaneMenu(flowPosition: XYPosition): ContextMenuItem[] {
-  const items: ContextMenuItem[] = []
-  if (canEditCanvas.value) {
-    items.push(
-      { id: 'create', label: t('canvas.createNote'), onSelect: () => createNoteAt(flowPosition) },
-      { id: 'import', label: t('canvas.importFile'), onSelect: () => triggerImportAt(flowPosition) }
-    )
-  }
-  items.push({
-    id: 'zoom-center',
-    label: t('canvas.zoomCenter'),
-    onSelect: () => boardRef.value?.fitAll(),
+  return buildCanvasPaneMenu(flowPosition, {
+    canEditCanvas: canEditCanvas.value,
+    t: translate,
+    createNoteAt,
+    triggerImportAt,
+    fitAll: () => boardRef.value?.fitAll(),
   })
-  return items
 }
 
 const menuItems = computed<ContextMenuItem[]>(() => {
@@ -726,40 +697,23 @@ function onNodeDelete(nodeId: string) {
   void deleteNodePermanently(nodeId)
 }
 
-function onGlobalKeydown(event: KeyboardEvent) {
-  const typing = isTypingTarget(event.target) || isTypingTarget(document.activeElement)
-  const inCanvasSearch = Boolean(canvasSearchRef.value?.rootEl?.contains(event.target as Node))
-  const overlayOpen = editorOpen.value || archiveOpen.value || canvasAccessOpen.value
-
-  if (event.key === 'Escape') {
-    if (contextMenu.state.open) contextMenu.close()
-    return
-  }
-
-  if (overlayOpen) return
-
-  if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'f') {
-    if (typing && !inCanvasSearch) return
-    if (error.value || loading.value || !store.canvas) return
-    event.preventDefault()
-    canvasSearchRef.value?.focus()
-    return
-  }
-
-  if (event.key !== 'Delete') return
-  if (!canEditCanvas.value) return
-  if (contextMenu.state.open) return
-  if (typing) return
-
-  if (selectedNodeId.value) {
-    event.preventDefault()
-    void deleteNodePermanently(selectedNodeId.value)
-  }
-}
+useCanvasHotkeys({
+  contextMenuOpen: () => contextMenu.state.open,
+  closeContextMenu: () => contextMenu.close(),
+  overlayOpen: () => editorOpen.value || archiveOpen.value || canvasAccessOpen.value,
+  canSearch: () => !error.value && !loading.value && Boolean(store.canvas),
+  focusSearch: () => canvasSearchRef.value?.focus(),
+  isInSearch: (target) =>
+    Boolean(target && canvasSearchRef.value?.rootEl?.contains(target as Node)),
+  canEditCanvas,
+  selectedNodeId,
+  onDeleteSelected: (nodeId) => {
+    void deleteNodePermanently(nodeId)
+  },
+})
 
 onMounted(() => {
   void loadGraph()
-  window.addEventListener('keydown', onGlobalKeydown)
   syncNarrow()
   narrowMediaQuery?.addEventListener('change', syncNarrow)
   headerResizeObserver = new ResizeObserver(() => updateSearchVisibility())
@@ -786,7 +740,6 @@ watch(
 )
 
 onBeforeUnmount(() => {
-  window.removeEventListener('keydown', onGlobalKeydown)
   narrowMediaQuery?.removeEventListener('change', syncNarrow)
   headerResizeObserver?.disconnect()
   headerResizeObserver = null
@@ -973,6 +926,23 @@ onBeforeUnmount(() => {
         :public-slug="store.canvas.access.publicSlug"
         @access-level-changed="onCanvasAccessLevelChanged"
       />
+
+      <UiDialog
+        :open="deleteTargetId !== null"
+        :title="t('canvas.deleteNode')"
+        :description="t('canvas.noteDeleteConfirm')"
+        :busy="deletingNote"
+        @update:open="onDeleteDialogOpen"
+      >
+        <div class="canvas-view__dialog-actions">
+          <UiButton variant="danger" :disabled="deletingNote" @click="confirmDeleteNote">
+            {{ deletingNote ? t('common.deleting') : t('common.delete') }}
+          </UiButton>
+          <UiButton variant="ghost" :disabled="deletingNote" @click="deleteTargetId = null">
+            {{ t('common.cancel') }}
+          </UiButton>
+        </div>
+      </UiDialog>
     </div>
   </div>
 </template>

@@ -6,6 +6,9 @@
 import { computed, ref } from 'vue'
 import { defineStore } from 'pinia'
 import type { GraphNode, NoteVisibility } from '@/api/types'
+import { clampImportance } from '@/lib/noteMapping'
+
+export { clampImportance }
 
 export interface NodeGeometryPatch {
   x?: number
@@ -20,11 +23,6 @@ export interface NodePatch {
   importance?: number
   visibility?: NoteVisibility
   tags?: string[]
-}
-
-export function clampImportance(value: number): number {
-  if (!Number.isFinite(value)) return 3
-  return Math.min(5, Math.max(1, Math.round(value)))
 }
 
 function allImportanceLevels(): Record<number, boolean> {

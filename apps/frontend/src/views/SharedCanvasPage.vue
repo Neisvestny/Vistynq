@@ -20,22 +20,30 @@ const router = useRouter()
 const loading = ref(true)
 const error = ref<ApiError | null>(null)
 const graph = ref<GraphResponse | null>(null)
+let loadSequence = 0
 
 async function load(): Promise<void> {
+  const sequence = ++loadSequence
   const slug = String(route.params.slug ?? '')
   if (!slug) {
+    if (sequence !== loadSequence) return
     error.value = new ApiError(404, 'NOT_FOUND', t('shared.canvasNotFound'))
     loading.value = false
+    graph.value = null
     return
   }
   loading.value = true
   error.value = null
+  graph.value = null
   try {
-    graph.value = await sharedApi.canvas(slug)
+    const next = await sharedApi.canvas(slug)
+    if (sequence !== loadSequence) return
+    graph.value = next
   } catch (e) {
+    if (sequence !== loadSequence) return
     error.value = e instanceof ApiError ? e : ApiError.network()
   } finally {
-    loading.value = false
+    if (sequence === loadSequence) loading.value = false
   }
 }
 
@@ -163,11 +171,11 @@ watch(() => route.params.slug, load)
 .shared-canvas-page__state {
   max-width: 900px;
   margin: 0 auto;
-  padding: 2rem 1rem;
+  padding: var(--space-6) var(--space-4);
 }
 .shared-canvas-page__card {
   display: grid;
-  gap: 0.75rem;
+  gap: var(--space-3);
 }
 .shared-canvas-page__content {
   display: grid;
@@ -178,8 +186,8 @@ watch(() => route.params.slug, load)
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 1rem;
-  padding: 1rem 1.25rem;
+  gap: var(--space-4);
+  padding: var(--space-4) var(--space-5);
   border-bottom: 1px solid var(--color-border);
   background: var(--color-surface);
 }
@@ -191,11 +199,12 @@ watch(() => route.params.slug, load)
 .shared-canvas-page__muted {
   margin: 0.25rem 0 0;
   color: var(--color-text-muted);
-  font-size: 0.875rem;
+  font-size: var(--font-size-sm);
 }
 .shared-canvas-page__actions {
   display: flex;
-  gap: 0.5rem;
+  flex-wrap: wrap;
+  gap: var(--space-2);
 }
 .shared-canvas-page__board {
   min-height: 560px;
@@ -211,8 +220,8 @@ watch(() => route.params.slug, load)
 }
 .shared-canvas-page__empty-title {
   margin: 0;
-  padding: 0.75rem 1rem;
-  border-radius: 10px;
+  padding: var(--space-3) var(--space-4);
+  border-radius: var(--radius-md);
   background: color-mix(in srgb, var(--color-surface) 90%, transparent);
   color: var(--color-text-muted);
 }
