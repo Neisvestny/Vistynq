@@ -971,10 +971,6 @@
   box-shadow: var(--shadow-md);
 }
 
-.note-node--archived {
-  opacity: 0.62;
-}
-
 /* Ресайз: 8 хэндлов и рамка как выделение в Пейнте (показываются при
    наведении/выделении/ресайзе — NoteNode.resizeVisible). */
 .note-node--resize-frame {
@@ -1016,8 +1012,9 @@
   overflow: hidden;
 }
 
-/* Угловые бейджи (замок/архив) — правый верхний угол, вне потока заголовка.
-   База — абсолютное позиционирование от .note-node (position: relative). */
+/* Угловые бейджи (замок приватности) — правый верхний угол, вне потока заголовка.
+   База — абсолютное позиционирование от .note-node (position: relative).
+   Слой 1: выше точек тегов (0), ниже ресайз-хэндлов (2). */
 .note-node__badges {
   position: absolute;
   top: 3px;
@@ -1028,6 +1025,17 @@
 /* Место под угол, чтобы центрированный текст не залезал под бейдж. */
 .note-node--has-badges .note-node__content {
   padding-top: 0.45rem;
+}
+
+/* Порядок слоёв внутри заметки (всё внутри stacking context ноды):
+   контент (static) → точки тегов (0) → бейдж (1) → ресайз-хэндлы (2) →
+   карточка тегов (10, pointer-events:none).
+   @vue-flow/node-resizer задаёт хэндлам только position:absolute, без
+   z-index, а в DOM они рендерятся ПЕРЕД рядом .note-node__dots — без явного
+   слоя ряд точек (абсолютный, позже в DOM) перекрывал верхнюю ресайз-кнопку
+   и ловил по ней клики вместе с ::before-зоной захвата. */
+.note-node .vue-flow__resize-control {
+  z-index: 2;
 }
 
 .note-node .vue-flow__resize-control.handle {
@@ -1065,16 +1073,6 @@
   color: var(--color-text-muted);
 }
 
-.note-node__archive-badge {
-  padding: 0.05rem 0.45rem;
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-full);
-  background: var(--color-surface-alt);
-  color: var(--color-text-muted);
-  font-size: var(--font-size-xs);
-  line-height: var(--line-height-base);
-}
-
 .note-node__title {
   display: -webkit-box;
   width: 100%;
@@ -1091,10 +1089,15 @@
 /* Точки тегов по верхней грани заметки (docs/ui-ux.md §2): полные названия —
    в карточке, которая видна, пока заметка выделена. Ряд зажат инсетами
    --note-pad-x (симметрично padding'у ноды): что не помещается — NoteNode
-   fitDots() прячет и показывает счётчик «+N». */
+   fitDots() прячет и показывает счётчик «+N». Слой 0 — под бейджем (1) и
+   ресайз-хэндлами (2), которые ложатся поверх ряда по верхней грани.
+   top -5px (а не -4px): чип счётчика на 2px выше точки, ряд на 2px выше
+   (9px вместо 7px, на мобиле 11px вместо 9px) — сдвигаем ряд вверх, чтобы
+   точки остались по центру рамки заметки, где и были. */
 .note-node__dots {
   position: absolute;
-  top: -4px;
+  z-index: 0;
+  top: -5px;
   right: var(--note-pad-x);
   left: var(--note-pad-x);
   display: flex;
@@ -1111,14 +1114,27 @@
   box-shadow: 0 1px 2px rgb(0 0 0 / 30%);
 }
 
-/* Счётчик невлезивших точек: те же 7px высотой, что и точка. */
+/* Счётчик невлезивших точек: чип цвета заметки (прорезает рамку, как и
+   точки) на 2px выше точки — смотрится «каплей» на грани. inline-flex +
+   line-height:1 центрирует глиф, а не строку (узкая line-height:7px двигала
+   цифру вниз), плюс translateY — тонкая подстройка под метрики шрифта:
+   цифры без засечек оптически сидят чуть ниже центра окружности.
+   --dots-counter-shift: подстройка в одну строку, если шрифт изменится. */
 .note-node__dots-more {
   flex: none;
-  height: 7px;
-  font-size: 0.6rem;
-  line-height: 7px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 9px;
+  padding: 0 3px 0 2px;
+  background: var(--color-surface);
+  box-shadow: 0 1px 2px rgb(0 0 0 / 30%);
+  border-radius: var(--radius-full);
+  font-size: 0.5rem;
+  line-height: 1;
   color: var(--color-text-muted);
   white-space: nowrap;
+  transform: translateY(var(--dots-counter-shift, -0.5px));
 }
 
 /* Заметка с открытой карточкой тегов — поверх соседних нод (у нод своя
@@ -1178,11 +1194,15 @@
   left: auto;
 }
 
-/* Под палец точки крупнее. */
+/* Под палец точки крупнее — и чип счётчика в размер с ними. */
 @media (max-width: 767px) {
   .note-node__dot {
     width: 9px;
     height: 9px;
+  }
+
+  .note-node__dots-more {
+    height: 11px;
   }
 }
 

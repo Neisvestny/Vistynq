@@ -10,7 +10,6 @@ export interface NoteNodeData {
   visibility?: NoteVisibility
   authorId?: string
   isRelevant?: boolean
-  archived?: boolean
   canMove?: boolean
   /** Node keeps an explicit height (set by resize) instead of auto height. */
   fixedHeight?: boolean
@@ -132,10 +131,8 @@ watch(tagCardVisible, async (visible) => {
   cardOnLeft.value = nodeRect.right + cardRect.width + 8 > window.innerWidth
 })
 
-/** Угловые бейджи (замок/архив) — в правом верхнем углу, вне потока заголовка. */
-const hasBadges = computed(
-  () => props.data.visibility === 'private' || props.data.archived === true
-)
+/** Угловой бейдж (замок приватности) — в правом верхнем углу, вне потока заголовка. */
+const hasBadges = computed(() => props.data.visibility === 'private')
 
 const contentEl = ref<HTMLElement | null>(null)
 const titleEl = ref<HTMLElement | null>(null)
@@ -342,7 +339,6 @@ function onResizeEnd(event: { params: { width: number; height: number; x: number
     :class="{
       'note-node--selected': selected,
       'note-node--movable': canResize,
-      'note-node--archived': data.archived === true,
       'note-node--resize-frame': resizeVisible,
       'note-node--fixed-height': data.fixedHeight === true,
       'note-node--has-badges': hasBadges,
@@ -362,6 +358,9 @@ function onResizeEnd(event: { params: { width: number; height: number; x: number
     @mouseenter="onMouseEnter"
     @mouseleave="onMouseLeave"
   >
+    <!-- Ресайз-хэндлы: рендерятся первыми в DOM, поэтому их верхний слой
+         (z-index: 2) задаёт screens.css — иначе ряд точек тегов ниже
+         перекрывает верхнюю кнопку и ловит по ней клики. -->
     <template v-if="resizeVisible">
       <NodeResizeControl
         v-for="handle in RESIZE_HANDLES"
@@ -387,9 +386,6 @@ function onResizeEnd(event: { params: { width: number; height: number; x: number
           :title="t('note.private')"
         >
           <Lock :size="13" aria-hidden="true" />
-        </span>
-        <span v-if="data.archived" class="note-node__archive-badge">
-          {{ t('note.archivedBadge') }}
         </span>
       </span>
     </div>

@@ -400,7 +400,6 @@
     "titleRequired": "Enter a title",
     "titleTooLong": "Title is longer than 200 characters",
     "importanceRange": "Importance must be between 1 and 5",
-    "archivedBadge": "archived",
     "imageInvalidType": "File is not a PNG, JPEG, GIF, or WebP image"
   },
   "archive": {

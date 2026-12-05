@@ -269,9 +269,8 @@ describe('NoteNode динамический кегль заголовка', () =
     expect(title.style.webkitLineClamp).toBe('')
   })
 
-  it('заметка с бейджем (приват/архив) получает класс резерва угла', () => {
+  it('заметка с бейджем (замок приватности) получает класс резерва угла', () => {
     expect(mountNode({ visibility: 'private' }).classes()).toContain('note-node--has-badges')
-    expect(mountNode({ archived: true }).classes()).toContain('note-node--has-badges')
     expect(mountNode().classes()).not.toContain('note-node--has-badges')
   })
 })

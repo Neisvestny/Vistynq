@@ -118,7 +118,6 @@ export function useGraph(options: UseGraphOptions = {}) {
           visibility: node.visibility,
           authorId: node.authorId,
           isRelevant: node.isRelevant,
-          archived: node.isRelevant === false,
           canMove,
           fixedHeight: node.height != null,
         },

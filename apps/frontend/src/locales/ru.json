@@ -400,7 +400,6 @@
     "titleRequired": "Укажите заголовок",
     "titleTooLong": "Заголовок длиннее 200 символов",
     "importanceRange": "Важность должна быть от 1 до 5",
-    "archivedBadge": "архив",
     "imageInvalidType": "Файл не является изображением PNG, JPEG, GIF или WebP"
   },
   "archive": {
