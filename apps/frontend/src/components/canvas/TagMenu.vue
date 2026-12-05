@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
-import { Palette, Pencil, Pipette, Plus, Tags, Trash2 } from 'lucide-vue-next'
+import { Palette, Pipette, Plus, Tags, Trash2 } from 'lucide-vue-next'
 import { useI18n } from 'vue-i18n'
 import { tagsApi } from '@/api/tags'
 import { notify } from '@/api/notify'
@@ -70,7 +70,11 @@ const { panelStyle } = usePopoverPosition({
   align: 'end',
 })
 
-/** Открытый инпут имени и открытая палитра — по одному на панель. */
+/**
+ * Фокус в инпуте имени (черновик — в editName) и открытая палитра:
+ * по одному на панель. Пока editingNameId задан, value инпута берётся
+ * из черновика, иначе — из имени в сторе.
+ */
 const editingNameId = ref<string | null>(null)
 const editName = ref('')
 const paletteId = ref<string | null>(null)
@@ -127,27 +131,24 @@ async function createTag() {
   }
 }
 
-// --- Переименование ---
+// --- Переименование (имя тега — всегда инпут, отдельной кнопки нет) ---
 
-/** Вернуть фокус на кнопку строки тега после закрытия инпута/палитры. */
-function focusRowButton(action: 'rename' | 'palette' | 'delete', tagId: string): void {
+/** Вернуть фокус на кнопку палитры строки тега после её закрытия. */
+function focusPaletteButton(tagId: string): void {
   void nextTick(() => {
     panelEl.value
-      ?.querySelector<HTMLElement>(`[data-action="${action}"][data-tag-id="${tagId}"]`)
+      ?.querySelector<HTMLElement>(`[data-action="palette"][data-tag-id="${tagId}"]`)
       ?.focus()
   })
 }
 
-function startRename(tag: Tag): void {
+/** Фокус в инпуке имени: черновик = текущее имя, всё выделено под замену. */
+function beginEdit(tag: Tag, event: FocusEvent): void {
   if (!canEditCanvas.value) return
   paletteId.value = null
   editName.value = tag.name
   editingNameId.value = tag.id
-  void nextTick(() => {
-    const input = panelEl.value?.querySelector<HTMLInputElement>('.tag-menu__name-input')
-    input?.focus()
-    input?.select()
-  })
+  ;(event.target as HTMLInputElement).select()
 }
 
 function isDuplicateName(name: string, excludeId: string): boolean {
@@ -157,24 +158,28 @@ function isDuplicateName(name: string, excludeId: string): boolean {
   )
 }
 
+/** Откат черновика к имени из стора, если инпут этого тега ещё активен. */
+function revertDraft(tag: Tag): void {
+  if (editingNameId.value === tag.id) editName.value = tag.name
+}
+
 /** Enter/blur: применяем; пусто или дубликат — предупреждение и откат. */
 async function saveRename(tag: Tag): Promise<void> {
-  if (editingNameId.value !== tag.id) return
-  editingNameId.value = null
+  // read-only канвас: инпут только для чтения, Enter ничего не делает.
+  if (!canEditCanvas.value) return
+  // Уже идёт запрос по этому тегу (blur во время сохранения).
+  if (busyTagId.value === tag.id) return
   const name = editName.value.trim()
 
-  if (name === tag.name) {
-    focusRowButton('rename', tag.id)
-    return
-  }
+  if (name === tag.name) return
   if (!name) {
     notify({ title: t('tags.renameEmpty'), status: 'warning' })
-    focusRowButton('rename', tag.id)
+    revertDraft(tag)
     return
   }
   if (isDuplicateName(name, tag.id)) {
     notify({ title: t('tags.renameDuplicate'), description: name, status: 'warning' })
-    focusRowButton('rename', tag.id)
+    revertDraft(tag)
     return
   }
 
@@ -183,6 +188,7 @@ async function saveRename(tag: Tag): Promise<void> {
     const updated = await tagsApi.update(tag.id, { name })
     canvasStore.tags = canvasStore.tags.map((item) => (item.id === tag.id ? updated : item))
     notesStore.renameTagInNodes(tag.name, updated.name)
+    if (editingNameId.value === tag.id) editName.value = updated.name
     notify({ title: t('tags.renamed'), status: 'success' })
   } catch (error) {
     notify({
@@ -190,22 +196,51 @@ async function saveRename(tag: Tag): Promise<void> {
       description: error instanceof Error ? error.message : undefined,
       status: 'error',
     })
+    revertDraft(tag)
   } finally {
     busyTagId.value = null
-    focusRowButton('rename', tag.id)
   }
 }
 
-function cancelRename(tag: Tag): void {
+/** Потеря фокуса инпутом имени: черновик закрыт — коммитим. */
+function onNameBlur(tag: Tag): void {
+  // Панель закрыли вручную — черновик уже закоммичен, второй запрос не нужен.
   if (editingNameId.value !== tag.id) return
   editingNameId.value = null
-  focusRowButton('rename', tag.id)
+  void saveRename(tag)
+}
+
+/**
+ * Enter: применить и выйти из фокуса. Коммит делаем здесь и сбрасываем
+ * черновик до вызова — иначе blur отправил бы второй запрос; blur после
+ * этого ничего не делает (editingNameId уже пуст).
+ */
+function onNameEnter(tag: Tag, event: KeyboardEvent): void {
+  const input = event.target as HTMLInputElement
+  if (editingNameId.value === tag.id) {
+    editingNameId.value = null
+    void saveRename(tag)
+  }
+  input.blur()
+}
+
+/**
+ * Esc в инпуте: черновик изменён — откат и остаёмся в поле; чист —
+ * пусть всплывёт к панели и закроет меню тегов.
+ */
+function onNameEsc(tag: Tag, event: KeyboardEvent): void {
+  if (editingNameId.value !== tag.id || editName.value.trim() === tag.name) return
+  event.stopPropagation()
+  editName.value = tag.name
 }
 
 /** Коммит отложенной правки, если меню закрыли до blur. */
 function commitPendingRename(): void {
   const id = editingNameId.value
   if (!id) return
+  // Сбрасываем до вызова: blur при размонтировании инпута не должен
+  // отправить второй запрос.
+  editingNameId.value = null
   const tag = tags.value.find((item) => item.id === id)
   if (tag) void saveRename(tag)
 }
@@ -214,7 +249,6 @@ function commitPendingRename(): void {
 
 function togglePalette(tag: Tag): void {
   if (!canEditCanvas.value) return
-  editingNameId.value = null
   const willOpen = paletteId.value !== tag.id
   paletteId.value = willOpen ? tag.id : null
   if (willOpen) {
@@ -228,14 +262,14 @@ function togglePalette(tag: Tag): void {
 function closePalette(): void {
   const id = paletteId.value
   paletteId.value = null
-  if (id) focusRowButton('palette', id)
+  if (id) focusPaletteButton(id)
 }
 
 async function applyColor(tag: Tag, color: string): Promise<void> {
   paletteId.value = null
   const next = color.trim()
   if (!/^#[0-9a-fA-F]{6}$/.test(next) || next.toLowerCase() === (tag.color || '').toLowerCase()) {
-    focusRowButton('palette', tag.id)
+    focusPaletteButton(tag.id)
     return
   }
   busyTagId.value = tag.id
@@ -251,7 +285,7 @@ async function applyColor(tag: Tag, color: string): Promise<void> {
     })
   } finally {
     busyTagId.value = null
-    focusRowButton('palette', tag.id)
+    focusPaletteButton(tag.id)
   }
 }
 
@@ -313,16 +347,12 @@ function onKeydown(event: KeyboardEvent) {
   if (event.key !== 'Escape' || !isOpen.value) return
   const target = event.target
   if (!(target instanceof Node) || !panelEl.value?.contains(target)) return
-  // Esc сначала закрывает палитру, затем редактирование, затем всё меню.
+  // Esc сначала закрывает палитру, затем всё меню. Esc в инпуте имени
+  // обрабатывается самим инпутом: изменённый черновик откатывается и
+  // событие не всплывает сюда.
   if (paletteId.value) {
     event.stopPropagation()
     closePalette()
-    return
-  }
-  if (editingNameId.value) {
-    event.stopPropagation()
-    const tag = tags.value.find((item) => item.id === editingNameId.value)
-    if (tag) cancelRename(tag)
     return
   }
   event.stopPropagation()
@@ -379,6 +409,14 @@ onBeforeUnmount(() => {
     >
       <div class="tag-menu__header">
         <span class="tag-menu__title">{{ t('tags.title') }}</span>
+        <button
+          type="button"
+          class="tag-menu__reset"
+          :disabled="!notesStore.highlightTagNames.length"
+          @click="notesStore.resetHighlightTags()"
+        >
+          {{ t('tags.reset') }}
+        </button>
       </div>
 
       <p v-if="!tags.length" class="tag-menu__empty">{{ t('tags.empty') }}</p>
@@ -386,35 +424,46 @@ onBeforeUnmount(() => {
       <ul v-else class="tag-menu__list">
         <li v-for="tag in tags" :key="tag.id" class="tag-menu__item">
           <div class="tag-menu__row">
+            <!-- Галочка-подсветка: заметки без отмеченных тегов гаснут
+                 на канвасе (см. useGraph + CanvasBoard). -->
             <input
-              v-if="editingNameId === tag.id"
-              v-model="editName"
+              class="tag-menu__check"
+              type="checkbox"
+              :checked="notesStore.highlightTagNames.includes(tag.name)"
+              :aria-label="t('tags.highlight')"
+              :title="t('tags.highlight')"
+              @change="notesStore.toggleHighlightTag(tag.name)"
+            />
+            <!-- Цвет тега: виден сразу после галочки, hex — нативным title. -->
+            <span
+              class="tag-menu__dot"
+              :style="{ background: tag.color }"
+              :title="tag.color"
+              aria-hidden="true"
+            />
+            <!-- Имя тега — всегда инпут: выглядит как текст, пока в нём
+                 нет фокуса (см. стили ниже). -->
+            <input
               class="tag-menu__name-input"
               type="text"
+              size="1"
               maxlength="40"
+              data-action="rename"
+              :data-tag-id="tag.id"
+              :value="editingNameId === tag.id ? editName : tag.name"
+              :title="`${t('tags.rename')}: ${tag.name}`"
               :aria-label="t('tags.rename')"
-              @keydown.enter.prevent="saveRename(tag)"
-              @keydown.esc.stop="cancelRename(tag)"
-              @blur="saveRename(tag)"
+              :readonly="!canEditCanvas || busyTagId === tag.id"
+              @input="editName = ($event.target as HTMLInputElement).value"
+              @focus="beginEdit(tag, $event)"
+              @blur="onNameBlur(tag)"
+              @keydown.enter.prevent="onNameEnter(tag, $event)"
+              @keydown.esc="onNameEsc(tag, $event)"
             />
-            <span v-else class="tag-menu__name" :title="tag.name">{{ tag.name }}</span>
             <!-- Счётчик виден и во время редактирования имени. -->
             <span class="tag-menu__count">{{ countNotesWithTag(tag.name) }}</span>
 
             <span class="tag-menu__row-actions">
-              <UiTooltip v-if="editingNameId !== tag.id" :label="t('tags.rename')">
-                <button
-                  type="button"
-                  class="tag-menu__icon-btn"
-                  data-action="rename"
-                  :data-tag-id="tag.id"
-                  :disabled="busyTagId === tag.id"
-                  :aria-label="t('tags.rename')"
-                  @click="startRename(tag)"
-                >
-                  <Pencil :size="16" aria-hidden="true" />
-                </button>
-              </UiTooltip>
               <UiTooltip :label="t('tags.color')">
                 <button
                   type="button"
@@ -433,7 +482,11 @@ onBeforeUnmount(() => {
               <!-- Корзина открывает меню подтверждения: триггер — span вне
                    UiTooltip, чтобы обработчики дропдауна и тултип жили на
                    одном элементе, а фокус возвращался на span (tabindex=-1). -->
-              <UiDropdownMenu :items="deleteMenuItems(tag)" :label="deleteMenuLabel(tag)">
+              <UiDropdownMenu
+                :items="deleteMenuItems(tag)"
+                :label="deleteMenuLabel(tag)"
+                layout="row"
+              >
                 <template #trigger>
                   <span class="tag-menu__delete-trigger" tabindex="-1">
                     <UiTooltip :label="t('tags.delete')">
@@ -517,8 +570,11 @@ onBeforeUnmount(() => {
   left: var(--panel-left, 0px);
   top: var(--panel-top, calc(100% + 6px));
   max-height: var(--panel-max-h, none);
-  /* Панель сама скроллится, когда высота ограничена потолком. */
+  /* Панель сама скроллится, когда высота ограничена потолком.
+     overflow-x: hidden — горизонтальной прокрутки в меню тегов быть не должно
+     ни при каких условиях (в т.ч. если строка тега не влезет по min-content). */
   overflow-y: auto;
+  overflow-x: hidden;
   z-index: 40;
   min-width: 320px;
   max-width: 420px;
@@ -542,6 +598,21 @@ onBeforeUnmount(() => {
   font-size: 0.9rem;
 }
 
+/* Кнопка сброса галочек подсветки — как .importance-filter__reset. */
+.tag-menu__reset {
+  border: none;
+  background: transparent;
+  color: var(--color-accent);
+  font-size: 0.8rem;
+  cursor: pointer;
+  padding: 0;
+}
+
+.tag-menu__reset:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
 .tag-menu__empty {
   margin: 0.25rem 0;
   font-size: 0.875rem;
@@ -559,11 +630,14 @@ onBeforeUnmount(() => {
   gap: 0.25rem;
   height: 17.5rem; /* 280px */
   overflow-y: auto;
+  overflow-x: hidden;
   overscroll-behavior: contain;
 }
 
+/* Grid-item не может раздуть колонку шириной своего контента. */
 .tag-menu__item {
   display: block;
+  min-width: 0;
   padding: 0.15rem 0.1rem;
 }
 
@@ -575,36 +649,74 @@ onBeforeUnmount(() => {
   min-height: 36px;
 }
 
-/* Название режется троеточием, если не помещается в строку. */
-.tag-menu__name {
-  flex: 1 1 auto;
-  min-width: 0;
-  font-size: 0.875rem;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
+/* Счётчик заметок — как и раньше, всегда в строке. */
 .tag-menu__count {
   flex: 0 0 auto;
   font-size: 0.75rem;
   color: var(--color-text-muted);
 }
 
-.tag-menu__name-input {
-  flex: 1 1 auto;
-  min-width: 0;
-  border: 1px solid var(--color-border);
-  border-radius: 6px;
-  padding: 0.2rem 0.4rem;
-  font-size: 0.875rem;
-  background: var(--color-surface);
-  color: var(--color-text);
+/* Галочка-подсветка тега: нативный чекбокс, чуть меньше строки. */
+.tag-menu__check {
+  flex: 0 0 auto;
+  width: 14px;
+  height: 14px;
+  margin: 0;
+  accent-color: var(--color-accent);
+  cursor: pointer;
 }
 
+/* Цветовая точка тега между галочкой и именем: смещена вправо — дальше
+   от галочки, ближе к инпуту (зазор задаётся margin, gap строки общий). */
+.tag-menu__dot {
+  flex: 0 0 auto;
+  width: 10px;
+  height: 10px;
+  margin-left: 0.5rem;
+  margin-right: -0.3rem;
+  border-radius: 999px;
+  border: 1px solid rgba(0, 0, 0, 0.08);
+}
+
+/* Имя тега — всегда инпут, но в покое неотличим от текста: без рамки
+   и фона. Вертикальные отступы зеркальные — текст стоит ровно на месте
+   строки, а подсветка hover/focus выходит за него с запасом; горизонтальные
+   положительные — зазор слева от галочки и справа до счётчика. */
+.tag-menu__name-input {
+  flex: 1 1 0;
+  min-width: 0;
+  padding: 0.1rem 0.3rem;
+  margin: -0.1rem 0.2rem;
+  border: none;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--color-text);
+  font-family: inherit;
+  font-size: 0.875rem;
+  line-height: inherit;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.tag-menu__name-input:hover {
+  background: var(--color-surface-alt);
+}
+
+/* Активное поле — тонкий серый контур вместо яркого акцентного. */
 .tag-menu__name-input:focus {
-  outline: 2px solid var(--color-accent);
-  outline-offset: 1px;
+  background: var(--color-surface-alt);
+  outline: 1px solid var(--color-control-border);
+  outline-offset: 0;
+}
+
+/* read-only канвас (и время сохранения): не выдаём за редактируемое. */
+.tag-menu__name-input:read-only {
+  cursor: default;
+}
+
+.tag-menu__name-input:read-only:hover {
+  background: transparent;
 }
 
 /* Иконки-кнопки строки: прижаты к правому краю. */
@@ -739,10 +851,6 @@ onBeforeUnmount(() => {
     font-size: 1rem;
   }
 
-  .tag-menu__name {
-    font-size: 1rem;
-  }
-
   .tag-menu__count {
     font-size: 0.875rem;
   }
@@ -757,6 +865,22 @@ onBeforeUnmount(() => {
     min-height: 44px;
     /* 16px — иначе iOS Safari зумит страницу при фокусе в поле. */
     font-size: 16px;
+  }
+
+  .tag-menu__check {
+    width: 20px;
+    height: 20px;
+  }
+
+  .tag-menu__dot {
+    width: 12px;
+    height: 12px;
+  }
+
+  .tag-menu__reset {
+    min-height: 44px;
+    padding-inline: 0.25rem;
+    font-size: 0.9rem;
   }
 
   .tag-menu__palette {

@@ -451,6 +451,25 @@
   background: color-mix(in srgb, var(--color-danger) 10%, transparent);
 }
 
+/* Раскладка «в одну строку» (подтверждение действия): заголовок-вопрос
+   занимает свою строку, пункты-кнопки идут рядом и делят ширину поровну. */
+.ui-menu__content--row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1) var(--space-2);
+}
+
+.ui-menu__content--row .ui-menu__label {
+  flex: 1 0 100%;
+  padding: 0.35rem 0.5rem 0;
+}
+
+.ui-menu__content--row .ui-menu__item {
+  flex: 1 1 0;
+  justify-content: center;
+  min-width: 0;
+}
+
 /* Подсказка */
 .ui-tooltip__content {
   z-index: var(--z-tooltip);

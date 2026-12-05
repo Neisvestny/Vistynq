@@ -138,7 +138,7 @@ describe('notes store', () => {
     expect(store.getNodeById('b')?.height).toBeNull()
   })
 
-  it('filters by importance and relevance', () => {
+  it('filters by relevance; importance no longer hides nodes', () => {
     const store = useNotesStore()
     store.setNodes([
       node('a', { importance: 1, isRelevant: true }),
@@ -150,13 +150,12 @@ describe('notes store', () => {
     store.setShowIrrelevant(true)
     expect(store.visibleNodes.map((n) => n.id)).toEqual(['a', 'b', 'c'])
 
+    // Важность не прячет ноды — они остаются видимыми (гаснут в useGraph).
     store.setImportanceEnabled(1, false)
-    expect(store.visibleNodes.map((n) => n.id)).toEqual(['b', 'c'])
-    expect(store.visibleNodeIds).toEqual(new Set(['b', 'c']))
+    expect(store.visibleNodes.map((n) => n.id)).toEqual(['a', 'b', 'c'])
+    expect(store.visibleNodeIds).toEqual(new Set(['a', 'b', 'c']))
 
     store.setAllImportances(false)
-    expect(store.visibleNodes).toEqual([])
-    store.setAllImportances(true)
     expect(store.visibleNodes.map((n) => n.id)).toEqual(['a', 'b', 'c'])
 
     store.resetFilters()
@@ -190,5 +189,42 @@ describe('notes store', () => {
     expect(store.selectedId).toBeNull()
     expect(store.showIrrelevant).toBe(false)
     expect(store.importanceFilter[1]).toBe(true)
+  })
+
+  it('highlightTagNames: toggle, rename/delete follow, reset clears', () => {
+    const store = useNotesStore()
+    store.setNodes([node('a', { tags: ['red', 'blue'] }), node('b', { tags: ['blue'] })])
+
+    store.toggleHighlightTag('red')
+    expect(store.highlightTagNames).toEqual(['red'])
+    store.toggleHighlightTag('red')
+    expect(store.highlightTagNames).toEqual([])
+
+    store.toggleHighlightTag('red')
+    store.toggleHighlightTag('blue')
+    expect(store.highlightTagNames).toEqual(['red', 'blue'])
+
+    // Переименование тега обновляет отмеченное имя.
+    store.renameTagInNodes('red', 'krasnoe')
+    expect(store.highlightTagNames).toEqual(['krasnoe', 'blue'])
+
+    // Удаление тега снимает его галочку.
+    store.removeTagFromNodes('krasnoe')
+    expect(store.highlightTagNames).toEqual(['blue'])
+
+    store.resetFilters()
+    expect(store.highlightTagNames).toEqual([])
+
+    // clear() тоже сбрасывает (уход с канваса).
+    store.toggleHighlightTag('blue')
+    store.clear()
+    expect(store.highlightTagNames).toEqual([])
+
+    // Кнопка «Сбросить» в меню тегов снимает только галочки.
+    store.toggleHighlightTag('red')
+    store.setImportanceEnabled(3, false)
+    store.resetHighlightTags()
+    expect(store.highlightTagNames).toEqual([])
+    expect(store.importanceFilter[3]).toBe(false)
   })
 })

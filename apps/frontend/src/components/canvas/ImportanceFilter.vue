@@ -61,13 +61,18 @@ function onToggleLevel(level: number) {
   notesStore.setImportanceEnabled(level, !notesStore.importanceFilter[level])
 }
 
-function onToggleIrrelevant() {
-  notesStore.setShowIrrelevant(!notesStore.showIrrelevant)
-}
-
 function onReset() {
   notesStore.resetFilters()
 }
+
+/** Кнопка «Сбросить» неактивна, пока сбрасывать нечего: фильтр важности
+ *  не меняли, актуальность не скрыта и галочек тегов нет. */
+const canReset = computed(
+  () =>
+    !Object.values(notesStore.importanceFilter).every(Boolean) ||
+    notesStore.showIrrelevant ||
+    notesStore.highlightTagNames.length > 0
+)
 
 function onDocumentPointerDown(event: PointerEvent) {
   if (!isOpen.value) return
@@ -133,7 +138,12 @@ onBeforeUnmount(() => {
     >
       <div class="importance-filter__header">
         <span class="importance-filter__title">{{ t('importance.title') }}</span>
-        <button type="button" class="importance-filter__reset" @click="onReset">
+        <button
+          type="button"
+          class="importance-filter__reset"
+          :disabled="!canReset"
+          @click="onReset"
+        >
           {{ t('importance.reset') }}
         </button>
       </div>
@@ -154,15 +164,6 @@ onBeforeUnmount(() => {
           </label>
         </li>
       </ul>
-
-      <div class="importance-filter__divider" />
-
-      <label class="importance-filter__label importance-filter__label--toggle">
-        <input type="checkbox" :checked="notesStore.showIrrelevant" @change="onToggleIrrelevant" />
-        <span>{{ t('importance.showIrrelevant') }}</span>
-      </label>
-
-      <p class="importance-filter__hint">{{ t('importance.hint') }}</p>
     </div>
   </div>
 </template>
@@ -216,6 +217,11 @@ onBeforeUnmount(() => {
   padding: 0;
 }
 
+.importance-filter__reset:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
 .importance-filter__list {
   list-style: none;
   margin: 0;
@@ -239,18 +245,6 @@ onBeforeUnmount(() => {
   border-radius: 999px;
   border: 1px solid rgba(0, 0, 0, 0.08);
   flex: 0 0 auto;
-}
-
-.importance-filter__divider {
-  height: 1px;
-  background: var(--color-border-subtle, var(--color-border));
-  margin: 0.6rem 0;
-}
-
-.importance-filter__hint {
-  margin: 0.5rem 0 0;
-  font-size: 0.75rem;
-  color: var(--color-text-muted);
 }
 
 /* --- Мобильная раскладка (<768px): пункты под палец, чекбоксы крупнее --- */
@@ -286,10 +280,6 @@ onBeforeUnmount(() => {
   .importance-filter__dot {
     width: 12px;
     height: 12px;
-  }
-
-  .importance-filter__hint {
-    font-size: 0.8125rem;
   }
 }
 </style>

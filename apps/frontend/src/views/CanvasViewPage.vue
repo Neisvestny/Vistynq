@@ -241,10 +241,7 @@ function onNodeResizeEnd(payload: {
 function ensureNodeVisible(nodeId: string) {
   const node = notesStore.getNodeById(nodeId)
   if (!node) return
-  const level = clampImportance(node.importance)
-  if (notesStore.importanceFilter[level] === false) {
-    notesStore.setImportanceEnabled(level, true)
-  }
+  // Важность не прячет ноды (только приглушает) — включать её не нужно.
   if (!node.isRelevant && !notesStore.showIrrelevant) {
     notesStore.setShowIrrelevant(true)
   }

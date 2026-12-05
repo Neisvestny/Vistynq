@@ -5,7 +5,7 @@ import type { Edge, Node } from '@vue-flow/core'
 import type { NoteNodeData } from '@/components/canvas/NoteNode.vue'
 import { useAccessGuard } from '@/composables/useAccessGuard'
 import { useCanvasStore } from '@/stores/canvas'
-import { useNotesStore } from '@/stores/notes'
+import { clampImportance, useNotesStore } from '@/stores/notes'
 
 export interface GhostNodeData {
   kind: 'ghost'
@@ -51,10 +51,15 @@ export function isGhostNodeData(data: unknown): data is GhostNodeData {
   return Boolean(data) && (data as GhostNodeData).kind === 'ghost'
 }
 
-function noteClass(linkingSource: boolean, linkingTarget: boolean): string | undefined {
+function noteClass(
+  linkingSource: boolean,
+  linkingTarget: boolean,
+  dimmed: boolean
+): string | undefined {
   const classes = [
     linkingSource ? 'note-flow-node--link-source' : '',
     linkingTarget ? 'note-flow-node--link-target' : '',
+    dimmed ? 'note-flow-node--dimmed' : '',
   ].filter(Boolean)
   return classes.length ? classes.join(' ') : undefined
 }
@@ -86,6 +91,30 @@ export function useGraph(options: UseGraphOptions = {}) {
   const visibleNodes = computed(() => notesStore.visibleNodes)
   const visibleNodeIds = computed(() => notesStore.visibleNodeIds)
 
+  /**
+   * Заметки, приглушённые локальными фильтрами: галочки тегов (фильтр пуст —
+   * теги не гасят) и/или невыбранный уровень важности. Оба условия дают один
+   * и тот же класс ноды — прозрачность не стакается. Используется и для нод,
+   * и для рёбер, выходящих из таких нод.
+   */
+  const dimmedNodeIds = computed<Set<string>>(() => {
+    const highlight = notesStore.highlightTagNames
+    const dimmingTags = highlight.length > 0
+    const importanceFilter = notesStore.importanceFilter
+    const dimmingImportance = Object.values(importanceFilter).some((on) => !on)
+    if (!dimmingTags && !dimmingImportance) return new Set()
+    return new Set(
+      visibleNodes.value
+        .filter((node) => {
+          const lacksTags = dimmingTags && !highlight.every((name) => node.tags.includes(name))
+          const lacksImportance =
+            dimmingImportance && importanceFilter[clampImportance(node.importance)] === false
+          return lacksTags || lacksImportance
+        })
+        .map((node) => node.id)
+    )
+  })
+
   /** Edges to deleted notes (state=removed) - for header metric. */
   const brokenEdgesCount = computed(() =>
     guard.canEditCanvas.value
@@ -95,10 +124,12 @@ export function useGraph(options: UseGraphOptions = {}) {
 
   const flowNodes = computed<Node<CanvasFlowNodeData>[]>(() => {
     const linkingSource = linkingSourceId.value
+    const dimmedIds = dimmedNodeIds.value
     const nodes: Node<CanvasFlowNodeData>[] = visibleNodes.value.map((node) => {
       const canMove = editableLayout.value && guard.canMoveResizeNode(node)
       const isLinkSource = linkingSource === node.id
       const isLinkTarget = linkingSource !== null && linkingSource !== node.id
+      const dimmed = dimmedIds.has(node.id)
 
       return {
         id: node.id,
@@ -109,7 +140,7 @@ export function useGraph(options: UseGraphOptions = {}) {
         height: node.height ?? undefined,
         draggable: canMove,
         selectable: selectable.value,
-        class: noteClass(isLinkSource, isLinkTarget),
+        class: noteClass(isLinkSource, isLinkTarget, dimmed),
         data: {
           title: node.title,
           importance: node.importance,
@@ -249,6 +280,9 @@ export function useGraph(options: UseGraphOptions = {}) {
         isRemoved ? 'canvas-edge--removed' : '',
         dangling ? 'canvas-edge--dangling' : '',
         isSelected ? 'canvas-edge--selected' : '',
+        // Стрелка, выходящая из приглушённой заметки, гаснет вместе с ней;
+        // выделенная (редактируемая) связь — исключение.
+        dimmedNodeIds.value.has(edge.from) && !isSelected ? 'canvas-edge--dimmed' : '',
         selectedNode && (edge.from === selectedNode || edge.to === selectedNode)
           ? 'canvas-edge--highlighted'
           : '',

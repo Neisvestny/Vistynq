@@ -283,6 +283,12 @@ defineExpose({
   stroke-width: 3;
 }
 
+/* Стрелка из приглушённой заметки (галочка тега) гаснет вместе с ней. */
+.canvas-board :deep(.canvas-edge--dimmed .vue-flow__edge-path) {
+  opacity: 0.35;
+  transition: opacity 0.15s ease;
+}
+
 .canvas-board :deep(.vue-flow__node.dragging .note-node) {
   box-shadow: var(--shadow-lg);
 }
@@ -347,6 +353,13 @@ defineExpose({
   box-shadow:
     0 0 0 2px color-mix(in srgb, var(--color-accent) 55%, transparent),
     var(--shadow-md);
+}
+
+/* Галочка тега в меню тегов: заметки не имеющие всех отмеченных тегов
+   гаснут. Выделенная заметка (`.selected`) остаётся обычной — её видно. */
+.canvas-board :deep(.note-flow-node--dimmed:not(.selected) .note-node) {
+  opacity: 0.35;
+  transition: opacity 0.15s ease;
 }
 
 .canvas-board :deep(.vue-flow__node-note.selected .note-node),

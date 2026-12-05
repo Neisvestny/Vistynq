@@ -20,6 +20,11 @@ const props = defineProps<{
   items: MenuItem[]
   /** Невыделенный заголовок сверху меню (вопрос подтверждения и т.п.). */
   label?: string
+  /**
+   * Раскладка пунктов: 'stack' — столбик (обычное меню), 'row' — в одну
+   * строку (подтверждение действия: вопрос сверху, кнопки рядом).
+   */
+  layout?: 'stack' | 'row'
 }>()
 </script>
 
@@ -30,7 +35,10 @@ const props = defineProps<{
     </DropdownMenuTrigger>
 
     <DropdownMenuPortal>
-      <DropdownMenuContent class="ui-menu__content">
+      <DropdownMenuContent
+        class="ui-menu__content"
+        :class="props.layout === 'row' ? 'ui-menu__content--row' : undefined"
+      >
         <DropdownMenuLabel v-if="props.label" class="ui-menu__label">
           {{ props.label }}
         </DropdownMenuLabel>

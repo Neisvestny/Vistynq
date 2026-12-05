@@ -1758,10 +1758,6 @@
   min-height: var(--control-height-sm);
 }
 
-.importance-filter__label--toggle {
-  cursor: pointer;
-}
-
 .tag-menu {
   display: grid;
   gap: var(--space-3);

@@ -77,17 +77,91 @@ beforeEach(() => {
   // Две заметки с тегом — счётчик в строке показывает 2.
   n.setNodes([graphNode('n1', [TAG.name]), graphNode('n2', [TAG.name])])
   vi.mocked(tagsApi.remove).mockReset().mockResolvedValue(undefined)
+  vi.mocked(tagsApi.update).mockReset()
 })
 
 describe('TagMenu: строка тега', () => {
-  it('счётчик заметок виден, пока имя редактируется в инпуте', async () => {
+  it('имя — всегда инпут, отдельной кнопки «Переименовать» нет', () => {
     const wrapper = mountTagMenu()
 
-    await wrapper.find('[data-action="rename"]').trigger('click')
-
     expect(wrapper.find('.tag-menu__name-input').exists()).toBe(true)
+    expect(wrapper.find('.tag-menu__name-input').attributes('data-tag-id')).toBe(TAG.id)
     expect(wrapper.find('.tag-menu__count').exists()).toBe(true)
     expect(wrapper.find('.tag-menu__count').text()).toBe('2')
+    // Кнопка-карандаш удалена: фокус в инпуте и есть режим редактирования.
+    expect(wrapper.find('button[data-action="rename"]').exists()).toBe(false)
+  })
+
+  it('Enter сохраняет переименование и выходит из фокуса инпута', async () => {
+    vi.mocked(tagsApi.update).mockResolvedValue({ ...TAG, name: 'novoe' })
+    const wrapper = mountTagMenu()
+
+    const input = wrapper.find<HTMLInputElement>('.tag-menu__name-input')
+    await input.trigger('focus')
+    await input.setValue('novoe')
+    const blurSpy = vi.spyOn(input.element, 'blur')
+    await input.trigger('keydown', { key: 'Enter' })
+    await flushPromises()
+
+    // Выход из фокуса — коммит идёт через onNameEnter, запрос ровно один.
+    expect(blurSpy).toHaveBeenCalledTimes(1)
+    expect(tagsApi.update).toHaveBeenCalledTimes(1)
+    expect(tagsApi.update).toHaveBeenCalledWith(TAG.id, { name: 'novoe' })
+    expect(useCanvasStore().tags[0]?.name).toBe('novoe')
+    expect(wrapper.find('.tag-menu__name-input').element.value).toBe('novoe')
+  })
+
+  it('Esc откатывает изменённое имя в инпуте', async () => {
+    const wrapper = mountTagMenu()
+
+    const input = wrapper.find<HTMLInputElement>('.tag-menu__name-input')
+    await input.trigger('focus')
+    await input.setValue('drugoe')
+    await input.trigger('keydown', { key: 'Escape' })
+
+    expect(input.element.value).toBe(TAG.name)
+    expect(wrapper.find('.tag-menu').exists()).toBe(true)
+  })
+
+  it('галочка тега отмечает его в highlightTagNames стора', async () => {
+    const wrapper = mountTagMenu()
+    const notes = useNotesStore()
+
+    const check = wrapper.find<HTMLInputElement>('.tag-menu__check')
+    expect(check.exists()).toBe(true)
+    expect(check.element.checked).toBe(false)
+
+    await check.setValue(true)
+    expect(notes.highlightTagNames).toEqual([TAG.name])
+
+    await check.setValue(false)
+    expect(notes.highlightTagNames).toEqual([])
+  })
+
+  it('цветовая точка рендерится с цветом тега после галочки', () => {
+    const wrapper = mountTagMenu()
+
+    const dot = wrapper.find('.tag-menu__dot')
+    expect(dot.exists()).toBe(true)
+    // jsdom нормализует hex → rgb при сериализации style.
+    expect(dot.element.style.backgroundColor).toBe('rgb(255, 0, 0)')
+
+    // Порядок в строке: галочка → цвет → имя.
+    const row = wrapper.find('.tag-menu__row')
+    expect(row.find('.tag-menu__check').exists()).toBe(true)
+    expect(row.find('.tag-menu__dot').exists()).toBe(true)
+    expect(row.find('.tag-menu__name-input').exists()).toBe(true)
+  })
+
+  it('кнопка «Сбросить» снимает все галочки подсветки', async () => {
+    const wrapper = mountTagMenu()
+    const notes = useNotesStore()
+
+    await wrapper.find('.tag-menu__check').setValue(true)
+    expect(notes.highlightTagNames).toEqual([TAG.name])
+
+    await wrapper.find('.tag-menu__reset').trigger('click')
+    expect(notes.highlightTagNames).toEqual([])
   })
 })
 
@@ -153,5 +227,15 @@ describe('TagMenu: меню удаления вместо window.confirm', () =>
 
     expect(tagsApi.remove).not.toHaveBeenCalled()
     expect(useCanvasStore().tags).toHaveLength(1)
+  })
+
+  it('кнопки подтверждения лежат в одну строку', async () => {
+    const wrapper = mountTagMenu()
+
+    await wrapper.find('[data-action="delete"]').trigger('click')
+    await flushPromises()
+
+    const menu = document.querySelector('.ui-menu__content')
+    expect(menu?.classList.contains('ui-menu__content--row')).toBe(true)
   })
 })

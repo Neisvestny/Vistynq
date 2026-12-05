@@ -23,7 +23,7 @@ export interface NodePatch {
   tags?: string[]
 }
 
-function clampImportance(value: number): number {
+export function clampImportance(value: number): number {
   if (!Number.isFinite(value)) return 3
   return Math.min(5, Math.max(1, Math.round(value)))
 }
@@ -40,12 +40,14 @@ export const useNotesStore = defineStore('notes', () => {
   const importanceFilter = ref<Record<number, boolean>>(allImportanceLevels())
   const showIrrelevant = ref(false)
 
+  /** Имена тегов, отмеченных галочками в меню тегов: заметки без ВСХ
+   *  отмеченных тегов показываются полупрозрачными (локальный фильтр, R27). */
+  const highlightTagNames = ref<string[]>([])
+
+  /** Видимые заметки: неактуальные скрываются полностью, важность не
+   *  прячет ноды — невыбранные уровни приглушаются (см. useGraph). */
   const visibleNodes = computed(() =>
-    nodes.value.filter((node) => {
-      if (!showIrrelevant.value && !node.isRelevant) return false
-      const level = clampImportance(node.importance)
-      return importanceFilter.value[level] !== false
-    })
+    nodes.value.filter((node) => showIrrelevant.value || node.isRelevant)
   )
   /** id vidimykh nod — dlya filtratsii ryober v view. */
   const visibleNodeIds = computed(() => new Set(visibleNodes.value.map((node) => node.id)))
@@ -96,6 +98,12 @@ export const useNotesStore = defineStore('notes', () => {
 
   function renameTagInNodes(fromName: string, toName: string): void {
     if (fromName === toName) return
+    // Галочка-подсветка следует за переименованием тега.
+    if (highlightTagNames.value.includes(fromName)) {
+      highlightTagNames.value = Array.from(
+        new Set(highlightTagNames.value.map((name) => (name === fromName ? toName : name)))
+      )
+    }
     let changed = false
     const copy = nodes.value.map((node) => {
       if (!node.tags.includes(fromName)) return node
@@ -107,6 +115,10 @@ export const useNotesStore = defineStore('notes', () => {
   }
 
   function removeTagFromNodes(tagName: string): void {
+    // Удалённый тег больше не может быть отмечен галочкой.
+    if (highlightTagNames.value.includes(tagName)) {
+      highlightTagNames.value = highlightTagNames.value.filter((name) => name !== tagName)
+    }
     let changed = false
     const copy = nodes.value.map((node) => {
       if (!node.tags.includes(tagName)) return node
@@ -161,9 +173,22 @@ export const useNotesStore = defineStore('notes', () => {
     showIrrelevant.value = value
   }
 
+  /** Отметить/снять галочку тега в меню тегов. */
+  function toggleHighlightTag(name: string): void {
+    highlightTagNames.value = highlightTagNames.value.includes(name)
+      ? highlightTagNames.value.filter((item) => item !== name)
+      : [...highlightTagNames.value, name]
+  }
+
+  /** Снять все галочки тегов (кнопка «Сбросить» в меню тегов). */
+  function resetHighlightTags(): void {
+    highlightTagNames.value = []
+  }
+
   function resetFilters(): void {
     importanceFilter.value = allImportanceLevels()
     showIrrelevant.value = false
+    highlightTagNames.value = []
   }
 
   function select(id: string | null): void {
@@ -181,6 +206,7 @@ export const useNotesStore = defineStore('notes', () => {
     selectedId,
     importanceFilter,
     showIrrelevant,
+    highlightTagNames,
     visibleNodes,
     visibleNodeIds,
     count,
@@ -195,6 +221,8 @@ export const useNotesStore = defineStore('notes', () => {
     setImportanceEnabled,
     setAllImportances,
     setShowIrrelevant,
+    toggleHighlightTag,
+    resetHighlightTags,
     resetFilters,
     select,
     clear,

@@ -90,6 +90,131 @@ describe('useGraph', () => {
     expect(g.brokenEdgesCount.value).toBe(1)
   })
 
+  it('galochka taga: zametki bez vsekh otmechennykh tagov poluprozrachny (AND)', () => {
+    const c = useCanvasStore()
+    const n = useNotesStore()
+    c.canvas = canvas()
+    c.tags = []
+    c.edges = []
+    n.setNodes([
+      node({ id: 'n1', tags: ['red', 'blue'] }),
+      node({ id: 'n2', tags: ['red'] }),
+      node({ id: 'n3', tags: [] }),
+    ])
+
+    // Фильтр пуст — никто не гаснет.
+    let g = useGraph()
+    expect(g.flowNodes.value.every((x) => !x.class?.includes('note-flow-node--dimmed'))).toBe(true)
+
+    // Один отмеченный тег: без него — гаснет.
+    n.toggleHighlightTag('red')
+    g = useGraph()
+    expect(g.flowNodes.value.find((x) => x.id === 'n1')?.class ?? '').not.toContain(
+      'note-flow-node--dimmed'
+    )
+    expect(g.flowNodes.value.find((x) => x.id === 'n2')?.class ?? '').not.toContain(
+      'note-flow-node--dimmed'
+    )
+    expect(g.flowNodes.value.find((x) => x.id === 'n3')?.class ?? '').toContain(
+      'note-flow-node--dimmed'
+    )
+
+    // AND: два отмеченных тега — n2 (только red) тоже гаснет.
+    n.toggleHighlightTag('blue')
+    g = useGraph()
+    expect(g.flowNodes.value.find((x) => x.id === 'n1')?.class ?? '').not.toContain(
+      'note-flow-node--dimmed'
+    )
+    expect(g.flowNodes.value.find((x) => x.id === 'n2')?.class ?? '').toContain(
+      'note-flow-node--dimmed'
+    )
+  })
+
+  it('rebro ot priglushennoy zametki poluchaet canvas-edge--dimmed', () => {
+    const c = useCanvasStore()
+    const n = useNotesStore()
+    c.canvas = canvas()
+    c.tags = []
+    c.edges = [
+      edge({ id: 'e-1', from: 'n1', to: 'n2', state: 'ok', type: 'direct', label: null }),
+      edge({ id: 'e-2', from: 'n2', to: 'n3', state: 'ok', type: 'direct', label: null }),
+    ]
+    n.setNodes([
+      node({ id: 'n1', tags: [] }),
+      node({ id: 'n2', tags: ['red'] }),
+      node({ id: 'n3', tags: ['red'] }),
+    ])
+
+    // Фильтр пуст — ни одно ребро не гаснет.
+    let g = useGraph()
+    expect(g.flowEdges.value.every((x) => !x.class?.includes('canvas-edge--dimmed'))).toBe(true)
+
+    // n1 без отмеченного тега гаснет → e-1 (источник n1) гаснет,
+    // e-2 (источник n2 с тегом) — нет.
+    n.toggleHighlightTag('red')
+    g = useGraph()
+    expect(g.flowEdges.value.find((x) => x.id === 'e-1')?.class ?? '').toContain(
+      'canvas-edge--dimmed'
+    )
+    expect(g.flowEdges.value.find((x) => x.id === 'e-2')?.class ?? '').not.toContain(
+      'canvas-edge--dimmed'
+    )
+  })
+
+  it('vazhnost bez vybrannogo urovnya priglushaet zametku (ne pryachet)', () => {
+    const c = useCanvasStore()
+    const n = useNotesStore()
+    c.canvas = canvas()
+    c.tags = []
+    c.edges = [edge({ id: 'e-1', from: 'n1', to: 'n2', state: 'ok', type: 'direct', label: null })]
+    n.setNodes([node({ id: 'n1', importance: 1 }), node({ id: 'n2', importance: 3 })])
+
+    // Все уровни включены — никто не гаснет.
+    let g = useGraph()
+    expect(g.flowNodes.value.map((x) => x.id)).toEqual(['n1', 'n2'])
+    expect(g.flowNodes.value.every((x) => !x.class?.includes('note-flow-node--dimmed'))).toBe(true)
+
+    // Уровень 1 выключен: n1 гаснет, но остаётся видимой; ребро от неё тоже.
+    n.setImportanceEnabled(1, false)
+    g = useGraph()
+    expect(g.flowNodes.value.map((x) => x.id)).toEqual(['n1', 'n2'])
+    expect(g.flowNodes.value.find((x) => x.id === 'n1')?.class ?? '').toContain(
+      'note-flow-node--dimmed'
+    )
+    expect(g.flowNodes.value.find((x) => x.id === 'n2')?.class ?? '').not.toContain(
+      'note-flow-node--dimmed'
+    )
+    expect(g.flowEdges.value.find((x) => x.id === 'e-1')?.class ?? '').toContain(
+      'canvas-edge--dimmed'
+    )
+  })
+
+  it('priglushenie po tagam i vazhnosti dayot odin klass (ne stakayetsya)', () => {
+    const c = useCanvasStore()
+    const n = useNotesStore()
+    c.canvas = canvas()
+    c.tags = []
+    c.edges = []
+    // n1: важность выключена И тега нет — оба условия гасят сразу.
+    n.setNodes([
+      node({ id: 'n1', importance: 1, tags: [] }),
+      node({ id: 'n2', importance: 3, tags: ['red'] }),
+    ])
+    n.setImportanceEnabled(1, false)
+    n.toggleHighlightTag('red')
+
+    const g = useGraph()
+
+    const n1 = g.flowNodes.value.find((x) => x.id === 'n1')
+    // Ровно один класс гашения — opacity не стакается (0.35, а не 0.1225).
+    expect(n1?.class ?? '').toContain('note-flow-node--dimmed')
+    expect(n1?.class?.match(/note-flow-node--dimmed/g)).toHaveLength(1)
+    // n2: важность 3 включена и тег red отмечен — не гаснет.
+    expect(g.flowNodes.value.find((x) => x.id === 'n2')?.class ?? '').not.toContain(
+      'note-flow-node--dimmed'
+    )
+  })
+
   it('peredaet vysotu nody: fixirovannaya — height + fixedHeight, avto — bez height', () => {
     const c = useCanvasStore()
     const n = useNotesStore()
