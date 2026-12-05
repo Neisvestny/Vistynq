@@ -487,6 +487,10 @@
   border-left-color: var(--color-danger);
 }
 
+.ui-toast__root[data-status='warning'] {
+  border-left-color: var(--color-warning);
+}
+
 .ui-toast__icon {
   flex: 0 0 auto;
   width: 1.25rem;
@@ -501,6 +505,10 @@
 
 .ui-toast__root[data-status='error'] .ui-toast__icon {
   color: var(--color-danger);
+}
+
+.ui-toast__root[data-status='warning'] .ui-toast__icon {
+  color: var(--color-warning);
 }
 
 .ui-toast__title {

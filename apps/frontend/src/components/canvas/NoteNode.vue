@@ -349,7 +349,7 @@ function onResizeEnd(event: { params: { width: number; height: number; x: number
       'note-node--resizing': resizing,
       'note-node--tag-card-open': tagCardVisible,
     }"
-    :style="{ borderColor: `var(--importance-${importance})` }"
+    :style="{ '--note-border': `var(--importance-${importance})` }"
     :title="data.title"
     role="button"
     tabindex="0"

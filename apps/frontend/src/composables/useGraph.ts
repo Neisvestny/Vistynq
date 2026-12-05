@@ -51,10 +51,7 @@ export function isGhostNodeData(data: unknown): data is GhostNodeData {
   return Boolean(data) && (data as GhostNodeData).kind === 'ghost'
 }
 
-function noteClass(
-  linkingSource: boolean,
-  linkingTarget: boolean
-): string | undefined {
+function noteClass(linkingSource: boolean, linkingTarget: boolean): string | undefined {
   const classes = [
     linkingSource ? 'note-flow-node--link-source' : '',
     linkingTarget ? 'note-flow-node--link-target' : '',

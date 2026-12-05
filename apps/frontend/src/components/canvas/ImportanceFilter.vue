@@ -4,6 +4,7 @@ import { Flag } from 'lucide-vue-next'
 import { useI18n } from 'vue-i18n'
 import UiButton from '@/components/ui/UiButton.vue'
 import UiTooltip from '@/components/ui/UiTooltip.vue'
+import { usePopoverPosition } from '@/composables/usePopoverPosition'
 import { useNotesStore } from '@/stores/notes'
 
 const props = withDefaults(
@@ -36,6 +37,16 @@ const levels = computed(
 )
 
 const isOpen = computed(() => props.open)
+
+// Панель не вылезает за экран: зажимается к краям вьюпорта и переворачивается
+// над триггером, если снизу не хватает места (на мобильном — CSS из screens.css).
+const { panelStyle } = usePopoverPosition({
+  open: isOpen,
+  root: rootEl,
+  trigger: triggerEl,
+  panel: panelEl,
+  align: 'end',
+})
 
 function setOpen(value: boolean) {
   emit('update:open', value)
@@ -116,6 +127,7 @@ onBeforeUnmount(() => {
       v-if="isOpen"
       ref="panelEl"
       class="canvas-popover__panel importance-filter"
+      :style="panelStyle"
       role="dialog"
       :aria-label="t('importance.aria')"
     >
@@ -166,10 +178,16 @@ onBeforeUnmount(() => {
 
 .canvas-popover__panel {
   position: absolute;
-  top: calc(100% + 6px);
-  right: 0;
+  /* Координаты считает usePopoverPosition: зажим к краям вьюпорта и
+     переворот над триггером, если снизу не хватает места. */
+  left: var(--panel-left, 0px);
+  top: var(--panel-top, calc(100% + 6px));
+  max-height: var(--panel-max-h, none);
+  /* Панель сама скроллится, когда высота ограничена потолком. */
+  overflow-y: auto;
   z-index: 40;
   min-width: 240px;
+  max-width: 360px;
   padding: 0.75rem;
   border: 1px solid var(--color-border);
   border-radius: var(--radius-md);
@@ -233,5 +251,45 @@ onBeforeUnmount(() => {
   margin: 0.5rem 0 0;
   font-size: 0.75rem;
   color: var(--color-text-muted);
+}
+
+/* --- Мобильная раскладка (<768px): пункты под палец, чекбоксы крупнее --- */
+@media (max-width: 767px) {
+  .importance-filter__header {
+    margin-bottom: 0.25rem;
+  }
+
+  .importance-filter__title {
+    font-size: 1rem;
+  }
+
+  .importance-filter__reset {
+    min-height: 44px;
+    padding-inline: 0.25rem;
+    font-size: 0.9rem;
+  }
+
+  .importance-filter__list {
+    gap: 0.15rem;
+  }
+
+  .importance-filter__label {
+    min-height: 44px;
+    font-size: 1rem;
+  }
+
+  .importance-filter__label input[type='checkbox'] {
+    width: 20px;
+    height: 20px;
+  }
+
+  .importance-filter__dot {
+    width: 12px;
+    height: 12px;
+  }
+
+  .importance-filter__hint {
+    font-size: 0.8125rem;
+  }
 }
 </style>

@@ -892,15 +892,23 @@
     font-size: var(--font-size-lg);
   }
 
-  /* Поповеры нижней панели открываются вверх и прижаты к правому краю
-     (перебивают scoped-стили компонентов по специфичности). */
+  /* Поповеры нижней панели на телефоне: fixed во всю ширину (минус 12px
+     с краёв), правый край под правым краем экрана, встают вверх над рядом
+     кнопок (12px низ + 44px кнопки + 8px зазор) и ограничены по высоте,
+     чтобы не вылезать ни за верх, ни за низ экрана. Перебивают scoped-стили
+     компонентов по специфичности; инлайн-переменные usePopoverPosition
+     здесь не задействованы — на мобильном их расчёт пропускается. */
   .canvas-view__header-end .canvas-view__actions .canvas-popover__panel {
+    position: fixed;
     top: auto;
-    bottom: calc(100% + 6px);
+    bottom: calc(var(--space-3) + 2.75rem + var(--space-2));
     left: auto;
-    right: 0;
-    min-width: min(320px, calc(100vw - 2 * var(--space-3)));
-    max-width: calc(100vw - 2 * var(--space-3));
+    right: var(--space-3);
+    width: min(420px, calc(100vw - 2 * var(--space-3)));
+    min-width: 0;
+    max-width: none;
+    max-height: min(60dvh, calc(100dvh - 7rem));
+    overflow-y: auto;
   }
 
   /* Выпадающий список поиска — по центру экрана, не сжимается со строкой. */
@@ -936,6 +944,8 @@
 }
 
 /* Нода заметки.
+   --note-border задаётся инлайн в NoteNode (цвет важности): вынесен в
+   custom property, чтобы цвет можно было переопределить из CSS.
    --note-pad-x — симметричный горизонтальный отступ: padding ноды и инсет
    ряда точек тегов (docs/ui-ux.md §2). */
 .note-node {
@@ -945,12 +955,15 @@
   flex-direction: column;
   width: 100%;
   padding: 0.55rem var(--note-pad-x);
-  border: 2px solid var(--color-border-strong);
+  border: 2px solid var(--note-border, var(--color-border-strong));
   border-radius: var(--radius-sm);
   background: var(--color-surface);
   box-shadow: var(--shadow-sm);
   cursor: default;
-  transition: box-shadow var(--transition-fast);
+  transition:
+    box-shadow var(--transition-fast),
+    background-color var(--transition-fast),
+    border-color var(--transition-fast);
 }
 
 .note-node:hover,

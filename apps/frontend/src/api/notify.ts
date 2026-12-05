@@ -4,7 +4,7 @@
  * reka-ui useToastManager() rabotaet tolko vnutri ToastProvider; zdes —
  * module-level khendler, kotoryy registriruet ToastBridge.vue (sm. App.vue).
  */
-export type ToastStatus = 'default' | 'success' | 'error'
+export type ToastStatus = 'default' | 'success' | 'error' | 'warning'
 
 export interface NotifyOptions {
   title: string
