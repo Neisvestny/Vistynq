@@ -119,7 +119,6 @@ async function createTag() {
   try {
     const tag = await tagsApi.create(canvasId, { name })
     canvasStore.tags = [...canvasStore.tags, tag].sort((a, b) => a.name.localeCompare(b.name, 'ru'))
-    notify({ title: t('tags.created'), status: 'success' })
   } catch (error) {
     notify({
       title: t('tags.createFailed'),
@@ -189,7 +188,6 @@ async function saveRename(tag: Tag): Promise<void> {
     canvasStore.tags = canvasStore.tags.map((item) => (item.id === tag.id ? updated : item))
     notesStore.renameTagInNodes(tag.name, updated.name)
     if (editingNameId.value === tag.id) editName.value = updated.name
-    notify({ title: t('tags.renamed'), status: 'success' })
   } catch (error) {
     notify({
       title: t('tags.renameFailed'),
@@ -276,7 +274,6 @@ async function applyColor(tag: Tag, color: string): Promise<void> {
   try {
     const updated = await tagsApi.update(tag.id, { color: next })
     canvasStore.tags = canvasStore.tags.map((item) => (item.id === tag.id ? updated : item))
-    notify({ title: t('tags.colorUpdated'), status: 'success' })
   } catch (error) {
     notify({
       title: t('tags.colorFailed'),
@@ -316,7 +313,6 @@ async function performDelete(tag: Tag) {
     canvasStore.tags = canvasStore.tags.filter((item) => item.id !== id)
     notesStore.removeTagFromNodes(name)
     if (paletteId.value === id) paletteId.value = null
-    notify({ title: t('tags.deleted'), status: 'success' })
     void refreshGraph()
   } catch (error) {
     notify({

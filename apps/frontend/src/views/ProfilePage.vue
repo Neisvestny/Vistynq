@@ -84,7 +84,6 @@ async function onAvatarChange(event: Event) {
     })
     if (request !== avatarRequest) return
     auth.setAvatarUrl(response.avatarUrl)
-    notify({ title: t('profile.avatarUpdated'), status: 'success' })
   } catch (error) {
     if (request !== avatarRequest) return
     notify({
@@ -109,7 +108,6 @@ async function onDeleteAvatar() {
     await profileApi.deleteAvatar()
     auth.setAvatarUrl(null)
     confirmDeleteAvatar.value = false
-    notify({ title: t('profile.avatarDeleted'), status: 'success' })
   } catch (error) {
     notify({
       title: t('profile.avatarDeleteError'),
@@ -158,22 +156,11 @@ async function onSubmit() {
     payload.email = form.email.trim().toLowerCase()
   }
 
-  if (Object.keys(payload).length === 0) {
-    notify({ title: t('common.noChanges'), status: 'default' })
-    return
-  }
+  if (Object.keys(payload).length === 0) return
 
   saving.value = true
-  const emailChanged = payload.email !== undefined
   try {
     await auth.updateProfile(payload)
-    notify({
-      title: emailChanged ? t('auth.verifyEmailPending') : t('profile.profileSaved'),
-      description: emailChanged
-        ? t('profile.pendingEmail', { email: auth.user?.pendingEmail ?? payload.email ?? '' })
-        : undefined,
-      status: 'success',
-    })
   } catch (error) {
     formError.value = applyApiError(error, errors.value)
     void focusFirstInvalidField()

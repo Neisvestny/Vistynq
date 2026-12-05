@@ -398,7 +398,6 @@ async function createNoteAt(position: XYPosition) {
     if (!isCurrentGraph(cid, seq)) return
     notesStore.upsertNode(graphNodeFromNote(note))
     notesStore.select(note.id)
-    notify({ title: t('canvas.noteCreatedSimple'), status: 'success' })
   } catch (e) {
     notify({
       title: t('canvas.noteCreateFailed'),
@@ -465,7 +464,6 @@ async function completeLinking(targetNodeId: string) {
         label: null,
       },
     ]
-    notify({ title: t('canvas.linkCreated'), status: 'success' })
     cancelLinking()
   } catch (e) {
     notify({
@@ -504,7 +502,6 @@ async function deriveFromNode(nodeId: string) {
       },
     ]
     notesStore.select(res.note.id)
-    notify({ title: t('canvas.noteCreatedFrom'), status: 'success' })
   } catch (e) {
     notify({
       title: t('canvas.noteCreateFailed'),
@@ -568,7 +565,6 @@ async function restoreGhostNote(noteId: string) {
   try {
     await notesApi.restore(noteId)
     await refreshGraphSilently()
-    notify({ title: t('canvas.noteRestored'), status: 'success' })
   } catch (e) {
     if (e instanceof ApiError && e.status === 410) {
       notify({
@@ -619,7 +615,6 @@ async function deleteNodeSoft(nodeId: string) {
     await notesApi.remove(nodeId)
     // Server keeps removed edges with to=id - authoritative refresh only.
     await refreshGraphSilently()
-    notify({ title: t('canvas.noteDeleted'), status: 'success' })
   } catch (e) {
     notify({
       title: t('canvas.noteDeleteFailed'),
@@ -634,10 +629,6 @@ async function toggleVisibility(node: GraphNode) {
   try {
     await accessApi.setNoteVisibility(node.id, next)
     notesStore.patchNode(node.id, { visibility: next })
-    notify({
-      title: next === 'private' ? t('canvas.visibilityPrivate') : t('canvas.visibilityPublic'),
-      status: 'success',
-    })
   } catch (e) {
     notify({
       title: t('canvas.visibilityFailed'),
@@ -681,7 +672,6 @@ async function createAndAssignTag(node: GraphNode) {
     await notesApi.updateManifest(node.id, { tagIds: ids })
     const names = store.tags.filter((t) => ids.includes(t.id)).map((t) => t.name)
     notesStore.patchNode(node.id, { tags: names })
-    notify({ title: t('canvas.tagCreatedAssigned'), status: 'success' })
   } catch (e) {
     notify({
       title: t('canvas.tagCreateFailed'),
@@ -708,7 +698,6 @@ async function importTextFileAt(file: File, pos: XYPosition | null) {
     })
     notesStore.upsertNode(graphNodeFromNote(note))
     notesStore.select(note.id)
-    notify({ title: t('canvas.fileImported'), status: 'success' })
   } catch (e) {
     notify({
       title: t('canvas.fileImportFailed'),
@@ -790,10 +779,8 @@ async function onCanvasDrop(event: DragEvent) {
       continue
     }
 
-    if (isImage || isAudio) {
-      notify({ title: t('canvas.filesInNote'), status: 'default' })
-      continue
-    }
+    // Изображения и аудио добавляются внутри заметки — молча пропускаем.
+    if (isImage || isAudio) continue
 
     notify({
       title: t('canvas.unsupportedFile'),

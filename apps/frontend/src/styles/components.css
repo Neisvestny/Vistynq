@@ -498,10 +498,6 @@
   box-shadow: var(--shadow-md);
 }
 
-.ui-toast__root[data-status='success'] {
-  border-left-color: var(--color-success);
-}
-
 .ui-toast__root[data-status='error'] {
   border-left-color: var(--color-danger);
 }
@@ -516,10 +512,6 @@
   height: 1.25rem;
   margin-top: 0.125rem;
   color: var(--color-accent);
-}
-
-.ui-toast__root[data-status='success'] .ui-toast__icon {
-  color: var(--color-success);
 }
 
 .ui-toast__root[data-status='error'] .ui-toast__icon {

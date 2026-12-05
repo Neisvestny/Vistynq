@@ -157,7 +157,6 @@ async function createTag(name: string): Promise<void> {
       ...draft.value.manifest,
       tagIds: [...draft.value.manifest.tagIds, tag.id],
     }
-    notify({ title: t('note.tagCreated'), status: 'success' })
   } catch (error) {
     notify({
       title: t('note.tagCreateFailed'),
@@ -195,7 +194,6 @@ async function save(): Promise<void> {
     const saved = last ?? (await notesApi.get(note.id))
     applyDetail(saved)
     emit('saved', saved, plan)
-    notify({ title: t('note.saved'), status: 'success' })
   } catch (error) {
     notify({
       title: t('note.saveFailed'),
@@ -332,9 +330,6 @@ async function uploadAttachmentFile(
 
     if (kind === 'image') {
       insertImageAt(pos, attachment.url, attachment.filename)
-      notify({ title: t('note.imageAdded'), status: 'success' })
-    } else {
-      notify({ title: t('note.audioAdded'), status: 'success' })
     }
   } catch (error) {
     const message = error instanceof ApiError ? error.message : t('note.fileUploadFailed')
@@ -367,7 +362,6 @@ async function handleEditorFilesDrop(payload: {
       try {
         const text = await file.text()
         insertTextAt(payload.pos, text)
-        notify({ title: t('note.textInserted'), status: 'success' })
       } catch {
         notify({ title: t('note.fileReadFailed'), status: 'error' })
       }
@@ -405,7 +399,6 @@ async function onDeleteAttachment(id: string): Promise<void> {
   attachments.value = attachments.value.filter((a) => a.id !== id)
   try {
     await attachmentsApi.remove(id)
-    notify({ title: t('note.fileDeleted'), status: 'success' })
   } catch (error) {
     attachments.value = previous
     notify({

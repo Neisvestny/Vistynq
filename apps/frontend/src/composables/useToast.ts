@@ -6,14 +6,14 @@ export type { ToastStatus } from '@/api/notify'
 interface ToastOptions {
   title: string
   description?: string
-  status?: ToastStatus
+  status: ToastStatus
   duration?: number
 }
 
 export function useToast() {
   const manager = useToastManager()
 
-  function notify({ title, description, status = 'default', duration }: ToastOptions) {
+  function notify({ title, description, status, duration }: ToastOptions) {
     return manager.add({
       title,
       description,

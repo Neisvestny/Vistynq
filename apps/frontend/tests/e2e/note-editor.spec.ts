@@ -186,7 +186,7 @@ test.describe('note editor (R28)', () => {
     await expect(sheet.getByText('Есть несохранённые изменения')).toBeVisible()
     await sheet.getByRole('button', { name: 'Сохранить' }).click()
 
-    await expect(page.getByText('Заметка сохранена', { exact: true })).toBeVisible()
+    await expect(sheet.getByText('Есть несохранённые изменения')).toBeHidden()
     await expect(titleInput).toHaveValue('Заметка после редактирования')
 
     const detail = await request.get(`${API_BASE}/notes/${ids.noteId}`, { headers: authHeaders() })

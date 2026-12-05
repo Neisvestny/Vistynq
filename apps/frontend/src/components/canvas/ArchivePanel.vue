@@ -170,25 +170,21 @@ async function runAction(note: Note, kind: ActionKind): Promise<void> {
       case 'make-relevant': {
         await notesApi.updateManifest(note.id, { isRelevant: true })
         emit('changed', { kind: 'make-relevant', noteId: note.id })
-        notify({ title: t('archive.returned'), status: 'success' })
         break
       }
       case 'soft-delete': {
         await notesApi.remove(note.id)
         emit('changed', { kind: 'soft-delete', noteId: note.id })
-        notify({ title: t('archive.deleted'), status: 'success' })
         break
       }
       case 'restore': {
         const restored = await notesApi.restore(note.id)
         emit('changed', { kind: 'restore', note: restored })
-        notify({ title: t('archive.restored'), status: 'success' })
         break
       }
       case 'purge': {
         await notesApi.purge(note.id)
         emit('changed', { kind: 'purge', noteId: note.id })
-        notify({ title: t('archive.purged'), status: 'success' })
         break
       }
     }

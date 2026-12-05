@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { useI18n } from 'vue-i18n'
-import { CircleAlert, CircleCheck, Info, Info as InfoIcon, TriangleAlert, X } from 'lucide-vue-next'
+import { CircleAlert, Info, TriangleAlert, X } from 'lucide-vue-next'
 import {
   ToastClose,
   ToastDescription,
@@ -14,16 +14,12 @@ const { t } = useI18n()
 const { toasts } = useToastManager()
 
 const statusIcons = {
-  info: Info,
-  success: CircleCheck,
   error: CircleAlert,
   warning: TriangleAlert,
 } as const
 
 function statusIcon(status: string | undefined) {
-  return status && status in statusIcons
-    ? statusIcons[status as keyof typeof statusIcons]
-    : InfoIcon
+  return status && status in statusIcons ? statusIcons[status as keyof typeof statusIcons] : Info
 }
 </script>
 

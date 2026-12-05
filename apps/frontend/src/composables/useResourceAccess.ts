@@ -86,7 +86,6 @@ export function useResourceAccess(adapter: () => ResourceAccessAdapter) {
       } else {
         if (!entry.userId) return false
         await adapter().revokeAccess(entry.userId)
-        notify({ title: tGlobal('access.accessRevoked'), status: 'success' })
       }
       await load()
       return true

@@ -1,12 +1,10 @@
 import { tGlobal } from '@/i18n'
 import { notify } from '@/api/notify'
 
-export async function copyText(text: string, successTitle?: string): Promise<boolean> {
-  const resolvedSuccessTitle = successTitle ?? tGlobal('common.copied')
+export async function copyText(text: string): Promise<boolean> {
   try {
     if (navigator.clipboard?.writeText) {
       await navigator.clipboard.writeText(text)
-      notify({ title: resolvedSuccessTitle, status: 'success' })
       return true
     }
   } catch {
@@ -25,7 +23,6 @@ export async function copyText(text: string, successTitle?: string): Promise<boo
     const ok = document.execCommand('copy')
     document.body.removeChild(textarea)
     if (ok) {
-      notify({ title: resolvedSuccessTitle, status: 'success' })
       return true
     }
   } catch {

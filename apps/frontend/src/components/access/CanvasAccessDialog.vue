@@ -89,7 +89,7 @@ async function onInvite(payload: InviteRequest): Promise<void> {
 
 async function onCopy(): Promise<void> {
   if (!shareUrl.value) return
-  await copyText(shareUrl.value, t('access.linkCopied'))
+  await copyText(shareUrl.value)
 }
 </script>
 

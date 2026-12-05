@@ -93,7 +93,6 @@ async function onDeleteCanvas(canvas: Canvas) {
   try {
     await store.remove(canvas.id)
     deleteTarget.value = null
-    notify({ title: t('dashboard.canvasDeleted', { title: canvas.title }), status: 'success' })
   } catch (error) {
     notify({ title: applyApiError(error, {}), status: 'error' })
   }
@@ -108,10 +107,6 @@ async function onLeaveCanvas() {
   try {
     await store.leave(canvas.id, auth.user.id)
     leaveOpen.value = false
-    notify({
-      title: t('dashboard.canvasAccessRevoked', { title: canvas.title }),
-      status: 'success',
-    })
   } catch (error) {
     notify({
       title: t('dashboard.canvasLeaveError'),
@@ -150,7 +145,6 @@ async function onRenameCanvas() {
   try {
     await store.rename(canvas.id, title)
     renameOpen.value = false
-    notify({ title: t('dashboard.canvasRenamed', { title }), status: 'success' })
   } catch (error) {
     applyApiError(error, renameErrors.value)
   } finally {
@@ -250,10 +244,6 @@ async function onAcceptInvitation(invitation: Invitation) {
   if (invites.busyId) return
   try {
     await invites.accept(invitation.id)
-    notify({
-      title: t('dashboard.inviteAccepted', { title: invitation.title }),
-      status: 'success',
-    })
     await Promise.all([store.load(store.page || 1), invites.load()])
   } catch (error) {
     notify({
@@ -268,7 +258,6 @@ async function onDeclineInvitation(invitation: Invitation) {
   if (invites.busyId) return
   try {
     await invites.decline(invitation.id)
-    notify({ title: t('dashboard.inviteDeclined'), status: 'success' })
     await invites.load()
   } catch (error) {
     notify({
