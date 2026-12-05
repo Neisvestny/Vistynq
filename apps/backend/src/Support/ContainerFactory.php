@@ -17,8 +17,6 @@ use Vistynq\Repositories\CanvasRepository;
 use Vistynq\Repositories\CanvasRepositoryInterface;
 use Vistynq\Repositories\DeletedNoteRepository;
 use Vistynq\Repositories\DeletedNoteRepositoryInterface;
-use Vistynq\Repositories\DirectLinkRepository;
-use Vistynq\Repositories\DirectLinkRepositoryInterface;
 use Vistynq\Repositories\IndirectLinkRepository;
 use Vistynq\Repositories\IndirectLinkRepositoryInterface;
 use Vistynq\Repositories\InvitationRepository;
@@ -70,7 +68,6 @@ final class ContainerFactory
         $container->bind(AuthTokenRepositoryInterface::class, AuthTokenRepository::class);
         $container->bind(RefreshTokenRepositoryInterface::class, RefreshTokenRepository::class);
         $container->bind(DeletedNoteRepositoryInterface::class, DeletedNoteRepository::class);
-        $container->bind(DirectLinkRepositoryInterface::class, DirectLinkRepository::class);
         $container->bind(IndirectLinkRepositoryInterface::class, IndirectLinkRepository::class);
         $container->bind(AccessRepositoryInterface::class, AccessRepository::class);
         $container->bind(InvitationRepositoryInterface::class, InvitationRepository::class);

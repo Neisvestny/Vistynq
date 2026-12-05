@@ -3,7 +3,6 @@ import { computed } from 'vue'
 import { VueFlow, useVueFlow } from '@vue-flow/core'
 import type {
   Edge,
-  EdgeMouseEvent,
   Node,
   NodeChange,
   NodeDragEvent,
@@ -18,23 +17,16 @@ import '@vue-flow/controls/dist/style.css'
 import '@vue-flow/node-resizer/dist/style.css'
 import NoteNode from '@/components/canvas/NoteNode.vue'
 import type { NoteNodeData } from '@/components/canvas/NoteNode.vue'
-import GhostNote from '@/components/canvas/GhostNote.vue'
-import DanglingAnchor from '@/components/canvas/DanglingAnchor.vue'
 import LinkEdge from '@/components/canvas/edges/LinkEdge.vue'
-import type { GhostNodeData } from '@/composables/useGraph'
 
 const props = withDefaults(
   defineProps<{
     nodes: Node[]
     edges: Edge[]
     layoutEditable?: boolean
-    edgesSelectable?: boolean
-    linking?: boolean
   }>(),
   {
     layoutEditable: false,
-    edgesSelectable: false,
-    linking: false,
   }
 )
 
@@ -51,14 +43,9 @@ const emit = defineEmits<{
   'node-context-menu': [payload: { event: MouseEvent; nodeId: string }]
   'node-click': [payload: { event: MouseEvent; nodeId: string }]
   'node-open': [nodeId: string]
-  'edge-click': [payload: { event: MouseEvent; edgeId: string }]
-  'edge-context-menu': [payload: { event: MouseEvent; edgeId: string }]
-  'ghost-restore': [noteId: string]
   'node-focus': [nodeId: string]
   'node-hover': [nodeId: string | null]
   'node-delete': [nodeId: string]
-  'edge-select': [edgeId: string]
-  'edge-delete': [edgeId: string]
 }>()
 
 const { fitView, project, screenToFlowCoordinate } = useVueFlow()
@@ -125,19 +112,6 @@ function onNodeClick(event: NodeMouseEvent) {
   emit('node-click', { event: mouse, nodeId: event.node.id })
 }
 
-function onEdgeClick(event: EdgeMouseEvent) {
-  const mouse = event.event as MouseEvent | undefined
-  if (!mouse || !('clientX' in mouse)) return
-  emit('edge-click', { event: mouse, edgeId: event.edge.id })
-}
-
-function onEdgeContextMenu(event: EdgeMouseEvent) {
-  const mouse = event.event as MouseEvent | undefined
-  if (mouse && typeof mouse.preventDefault === 'function') mouse.preventDefault()
-  if (!mouse || !('clientX' in mouse)) return
-  emit('edge-context-menu', { event: mouse, edgeId: event.edge.id })
-}
-
 function focusNode(
   nodeId: string,
   options?: { duration?: number; padding?: number; maxZoom?: number }
@@ -163,7 +137,7 @@ defineExpose({
 </script>
 
 <template>
-  <div class="canvas-board" :class="{ 'canvas-board--linking': linking }">
+  <div class="canvas-board">
     <VueFlow
       :nodes="flowNodes"
       :edges="edges"
@@ -173,8 +147,8 @@ defineExpose({
       :max-zoom="10"
       :nodes-draggable="layoutEditable"
       :nodes-connectable="false"
-      :elements-selectable="layoutEditable || edgesSelectable"
-      :edges-focusable="true"
+      :elements-selectable="layoutEditable"
+      :edges-focusable="false"
       :nodes-focusable="true"
       :edges-updatable="false"
       :zoom-on-double-click="false"
@@ -193,8 +167,6 @@ defineExpose({
       @pane-context-menu="onPaneContextMenu"
       @node-click="onNodeClick"
       @node-context-menu="onNodeContextMenu"
-      @edge-click="onEdgeClick"
-      @edge-context-menu="onEdgeContextMenu"
     >
       <template #node-note="nodeProps">
         <NoteNode
@@ -212,24 +184,8 @@ defineExpose({
         />
       </template>
 
-      <template #node-ghost="nodeProps">
-        <GhostNote
-          :id="nodeProps.id"
-          :data="nodeProps.data as GhostNodeData"
-          @restore="emit('ghost-restore', $event)"
-        />
-      </template>
-
-      <template #node-dangling-anchor="nodeProps">
-        <DanglingAnchor :id="nodeProps.id" />
-      </template>
-
       <template #edge-linkEdge="edgeProps">
-        <LinkEdge
-          v-bind="edgeProps"
-          @select="emit('edge-select', $event)"
-          @delete="emit('edge-delete', $event)"
-        />
+        <LinkEdge v-bind="edgeProps" />
       </template>
 
       <Background pattern-color="#cdd4e3" :gap="24" />
@@ -248,10 +204,6 @@ defineExpose({
   width: 100%;
 }
 
-.canvas-board--linking :deep(.vue-flow__pane) {
-  cursor: crosshair;
-}
-
 .canvas-board :deep(.vue-flow) {
   background: var(--color-surface-subtle);
 }
@@ -259,19 +211,6 @@ defineExpose({
 .canvas-board :deep(.vue-flow__edge-path) {
   stroke: var(--color-text-soft);
   stroke-width: 2;
-}
-
-.canvas-board :deep(.canvas-edge--indirect .vue-flow__edge-path) {
-  stroke: var(--color-text-faint);
-}
-
-.canvas-board :deep(.canvas-edge--removed .vue-flow__edge-path) {
-  stroke: var(--color-text-faint, #94a3b8);
-}
-
-.canvas-board :deep(.canvas-edge--selected .vue-flow__edge-path) {
-  stroke: var(--color-accent);
-  stroke-width: 2.5;
 }
 
 .canvas-board :deep(.canvas-edge--highlighted .vue-flow__edge-path) {
@@ -337,22 +276,6 @@ defineExpose({
   .canvas-board :deep(.vue-flow__controls) {
     bottom: 56px;
   }
-}
-
-.canvas-board :deep(.note-flow-node--link-source .note-node) {
-  box-shadow:
-    0 0 0 2px var(--color-accent),
-    var(--shadow-md);
-}
-
-.canvas-board :deep(.note-flow-node--link-target .note-node) {
-  cursor: crosshair;
-}
-
-.canvas-board :deep(.note-flow-node--link-target .note-node:hover) {
-  box-shadow:
-    0 0 0 2px color-mix(in srgb, var(--color-accent) 55%, transparent),
-    var(--shadow-md);
 }
 
 /* Галочка тега в меню тегов: заметки не имеющие всех отмеченных тегов

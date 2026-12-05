@@ -63,8 +63,6 @@ final class SharedAccessTest extends IntegrationTestCase
         $this->attachTag($this->notePublicId, $this->tagPublicId);
         $this->attachTag($this->notePrivateId, $this->tagPrivateId);
 
-        $this->insertDirectLink($this->notePublicId, $this->noteSecondId);
-        $this->insertDirectLink($this->notePublicId, $this->notePrivateId);
         $this->insertIndirectLink($this->notePublicId, $this->notePrivateId, '[[Секретная]]', true);
 
         $this->setCanvasAccessLevel($this->canvasId, 'public');
@@ -93,8 +91,11 @@ final class SharedAccessTest extends IntegrationTestCase
         $this->assertSame([$this->tagPublicId], array_column($data['tags'], 'id'), 'теги приватных заметок скрыты');
 
         $direct = array_values(array_filter($data['edges'], static fn (array $e): bool => $e['type'] === 'direct'));
-        $this->assertCount(1, $direct, 'ребро на приватную заметку исключено, removed-рёбра анониму не показываются');
-        $this->assertSame($this->noteSecondId, $direct[0]['to']);
+        $this->assertSame([], $direct, 'прямые связи удалены — рёбер типа direct в графе нет');
+
+        $privateId = $this->notePrivateId;
+        $toPrivate = array_values(array_filter($data['edges'], static fn (array $e): bool => $e['to'] === $privateId));
+        $this->assertSame([], $toPrivate, 'ребро на приватную заметку исключено, removed-рёбра анониму не показываются');
     }
 
     public function testUnknownPrivateAndMalformedSlugsAre404(): void
@@ -205,13 +206,6 @@ final class SharedAccessTest extends IntegrationTestCase
         $this->db->pdo()->prepare(
             'INSERT INTO note_tags (note_id, tag_id) VALUES (:note_id, :tag_id) ON CONFLICT DO NOTHING'
         )->execute(['note_id' => $noteId, 'tag_id' => $tagId]);
-    }
-
-    private function insertDirectLink(string $from, string $to): void
-    {
-        $this->db->pdo()->prepare(
-            'INSERT INTO direct_links (from_note_id, to_note_id, created_by) VALUES (:from, :to, :by)'
-        )->execute(['from' => $from, 'to' => $to, 'by' => $this->ownerId]);
     }
 
     private function insertIndirectLink(string $from, ?string $to, string $rawTarget, bool $resolved): void

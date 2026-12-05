@@ -39,7 +39,7 @@ const graph: GraphResponse = {
     access: { level: 'private', myRole: 'owner', publicSlug: null },
   },
   nodes: [node('n-1'), node('n-2')],
-  edges: [{ id: 'e-1', type: 'direct', from: 'n-1', to: 'n-2', state: 'ok', label: null }],
+  edges: [{ id: 'e-1', type: 'indirect', from: 'n-1', to: 'n-2', state: 'ok', label: null }],
   tags: [{ id: 't-1', name: 'vazhnoe', color: '#ff0000' }],
 }
 

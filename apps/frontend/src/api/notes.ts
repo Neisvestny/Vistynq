@@ -1,5 +1,5 @@
 import { request, type UploadProgress } from './http'
-import type { DirectLink, Note, NoteDetail } from './types'
+import type { Note, NoteDetail } from './types'
 
 export interface CreateNotePayload {
   title?: string
@@ -30,19 +30,6 @@ export interface UpdateNoteBodyPayload {
   bodyMd: string
 }
 
-export interface DeriveNotePayload {
-  parentNoteId: string
-  x?: number
-  y?: number
-  /** Fixed height in px (60..400); omitted = auto height by content. */
-  height?: number
-}
-
-export interface DeriveNoteResult {
-  note: Note
-  link: DirectLink
-}
-
 export const notesApi = {
   /** Sozdat zametku na kanvase (≥editor kanvasa). */
   create(canvasId: string, payload: CreateNotePayload = {}): Promise<Note> {
@@ -61,14 +48,6 @@ export const notesApi = {
       method: 'POST',
       body: form,
       onUploadProgress: payload.onUploadProgress,
-    })
-  },
-
-  /** Sozdat zametku ot roditelskoy s pryamoy ssylkoy. */
-  derive(canvasId: string, payload: DeriveNotePayload): Promise<DeriveNoteResult> {
-    return request<DeriveNoteResult>(`/canvases/${canvasId}/notes/derive`, {
-      method: 'POST',
-      body: payload,
     })
   },
 

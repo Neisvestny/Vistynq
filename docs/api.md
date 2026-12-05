@@ -92,8 +92,8 @@
       "x": 120, "y": 80, "width": 220, "height": null, "deletedAt": null, "tagIds": ["tag-uuid"], "authorId": "..." }
   ],
   "edges": [
-    { "id": "dl-uuid", "type": "direct",   "from": "a", "to": "b", "state": "ok", "label": null },
-    { "id": "il-uuid", "type": "indirect", "from": "a", "to": null, "state": "removed", "label": "[[c]]" }
+    { "id": "il-uuid",   "type": "indirect", "from": "a", "to": "b", "state": "ok", "label": null },
+    { "id": "il-uuid-2", "type": "indirect", "from": "a", "to": null, "state": "removed", "label": "[[c]]" }
   ],
   "tags": [ { "id": "tag-uuid", "name": "ml", "color": "#7c3aed" } ]
 }
@@ -102,11 +102,12 @@
 Правила выдачи:
 - В `nodes` попадают только живые (не soft-deleted) заметки, которые пользователь может читать. `isRelevant=false` приходят, фронт скрывает их без фильтра. `access.publicSlug` виден только владельцу.
 - Ребро `ok` — обе заметки доступны пользователю. Ребро с недоступным концом **исключается из ответа целиком**.
+- Прямых связей note→note в продукте нет — все рёбра `indirect` (`[[wikilink]]` из текста заметки).
 - `state: removed` («ссылка удалена») — только для зрителей, которым это положено:
-  - **цель стёрта навсегда** (косвенная ссылка): `to = null`, `label` — исходный текст `[[...]]`; видно авторизованным пользователям, которые видят заметку-источник;
-  - **цель в soft-delete** (прямая или косвенная): `to` = id цели (чтобы предложить «восстановить»); видно только ≥editor канваса;
-  - у прямых ссылок на стёртую навсегда заметку пометки нет — ссылка удаляется вместе с заметкой.
+  - **цель стёрта навсегда**: `to = null`, `label` — исходный текст `[[...]]`; видно авторизованным пользователям, которые видят заметку-источник;
+  - **цель в soft-delete**: `to` = id цели (чтобы предложить «восстановить»); видно только ≥editor канваса.
 - Для `state: ok` — `label: null`.
+- Фронт рёбра `state: removed` не отрисовывает вовсе (без линии, стрелки и подписи).
 
 ## Заметки
 
@@ -114,7 +115,6 @@
 |---|---|---|---|
 | POST | `/canvases/{id}/notes` | ≥editor канваса | `{title?, x?, y?, height?}` (height 60..400, отсутствует/null — авто по контенту) → 201 Note (автор — вызывающий; `visibility: public`); UI при создании передаёт автоимя «Заметка N» (`note.autoTitle`, макс. номер + 1) и `height: 60`, без `title` на бэкенде — «Без названия» |
 | POST | `/canvases/{id}/notes/from-text` | ≥editor канваса | multipart: `file` (.md/.txt ≤1 МБ), поля `title?`, `x?`, `y?`, `height?` → 201 Note; тело файла → `bodyMd`, заголовок — из поля, иначе из имени файла |
-| POST | `/canvases/{id}/notes/derive` | ≥editor канваса | «создать от этой заметки»: `{parentNoteId, x?, y?, height?}` → 201 `{note, link}`; родитель → новая |
 | GET | `/notes/{id}` | ≥viewer | 200 NoteDetail — плоский объект: Note + `{bodyMd, myRole, attachments}`; `myRole` — роль по доступу к канвасу либо `author` для автора заметки; `attachments` — файлы заметки (image/audio) с актуальным `url` |
 | PATCH | `/notes/{id}` | редактор заметки | манифест: `{title?, importance?, isRelevant?, tagIds?}` → 200 NoteDetail; `isRelevant:false` — в архив «неактуально», `true` — возврат; `tagIds` — только существующие теги этого канваса |
 | PUT | `/notes/{id}/body` | редактор заметки | `{bodyMd}` → 200 NoteDetail; сервер перепарсит `indirect_links` |
@@ -135,13 +135,7 @@
 
 ## Ссылки
 
-| Метод | Путь | Доступ | Описание |
-|---|---|---|---|
-| POST | `/links/direct` | ≥editor канваса | `{fromNoteId, toNoteId}` → 201; 409 на дубль / разные канвасы / from==to |
-| DELETE | `/links/direct/{id}` | ≥editor канваса | → 204 |
-| POST | `/links/direct/{id}/reverse` | ≥editor канваса | разворот стрелки → 200 |
-
-Косвенные ссылки создаются/удаляются только через `PUT /notes/{id}/body` (парсинг), отдельных write-эндпоинтов нет. «Создать от этой заметки» — `POST /canvases/{id}/notes/derive`.
+Отдельных write-эндпоинтов для связей нет: связи создаются/удаляются только через `PUT /notes/{id}/body` — сервер парсит `[[wikilink]]` и пересоздаёт строки `indirect_links` (см. «Заметки»). Прямые связи note→note (`POST /links/direct`, `reverse`, `derive`) удалены из API.
 
 ## Доступ
 

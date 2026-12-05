@@ -7,7 +7,6 @@ use Vistynq\Services\GraphService;
 
 require_once __DIR__ . '/Fakes/FakeNoteRepository.php';
 require_once __DIR__ . '/Fakes/FakeTagRepository.php';
-require_once __DIR__ . '/Fakes/FakeDirectLinkRepository.php';
 require_once __DIR__ . '/Fakes/FakeIndirectLinkRepository.php';
 
 /**
@@ -16,7 +15,7 @@ require_once __DIR__ . '/Fakes/FakeIndirectLinkRepository.php';
  *
  * Контракт (docs/api.md): узлы/рёбра без доступа к концу исключаются,
  * indirect-ссылки получают label «ссылка удалена», кросс-канвасные цели
- * не раскрываются вовсе.
+ * не раскрываются вовсе. Прямые связи удалены — все рёбра индиректные.
  */
 final class GraphServiceTest extends TestCase
 {
@@ -25,7 +24,6 @@ final class GraphServiceTest extends TestCase
 
     private FakeNoteRepository $notes;
     private FakeTagRepository $tags;
-    private FakeDirectLinkRepository $directLinks;
     private FakeIndirectLinkRepository $indirectLinks;
     private GraphService $service;
 
@@ -33,9 +31,8 @@ final class GraphServiceTest extends TestCase
     {
         $this->notes = new FakeNoteRepository();
         $this->tags = new FakeTagRepository();
-        $this->directLinks = new FakeDirectLinkRepository();
         $this->indirectLinks = new FakeIndirectLinkRepository();
-        $this->service = new GraphService($this->notes, $this->tags, $this->directLinks, $this->indirectLinks);
+        $this->service = new GraphService($this->notes, $this->tags, $this->indirectLinks);
 
         foreach (['note-1', 'note-2'] as $id) {
             $row = [
@@ -107,39 +104,6 @@ final class GraphServiceTest extends TestCase
         $this->assertSame(
             [['id' => 'tag-1', 'name' => 'idea', 'color' => '#ff0000']],
             $graph['tags'],
-        );
-    }
-
-    public function testDirectEdgeKeepsOnlyVisibleTargets(): void
-    {
-        $this->directLinks->add([
-            'id' => 'edge-ok',
-            'from_note_id' => 'note-1',
-            'to_note_id' => 'note-2',
-            'target_canvas_id' => self::CANVAS,
-            'target_deleted_at' => null,
-        ]);
-        // цель в другом канвасе — ребро исключается целиком
-        $this->directLinks->add([
-            'id' => 'edge-drop',
-            'from_note_id' => 'note-1',
-            'to_note_id' => 'note-foreign',
-            'target_canvas_id' => self::OTHER_CANVAS,
-            'target_deleted_at' => null,
-        ]);
-
-        $graph = $this->service->build(self::CANVAS, 'user-1', 'owner');
-
-        $this->assertSame(
-            [[
-                'id' => 'edge-ok',
-                'type' => 'direct',
-                'from' => 'note-1',
-                'to' => 'note-2',
-                'state' => 'ok',
-                'label' => null,
-            ]],
-            $graph['edges'],
         );
     }
 
@@ -271,27 +235,6 @@ final class GraphServiceTest extends TestCase
 
             $this->assertSame([], $graph['edges'], 'soft-deleted маркер не показывается роли ' . $role);
         }
-    }
-
-    public function testDirectEdgeToSoftDeletedTargetIsRemovedOnlyForEditor(): void
-    {
-        $this->notes->softDelete('note-2');
-        $this->directLinks->add([
-            'id' => 'edge-soft',
-            'from_note_id' => 'note-1',
-            'to_note_id' => 'note-2',
-            'target_canvas_id' => self::CANVAS,
-            'target_deleted_at' => '2026-11-16 00:00:00+00',
-        ]);
-
-        $editor = $this->service->build(self::CANVAS, 'user-1', 'editor');
-        $this->assertCount(1, $editor['edges']);
-        $this->assertSame('removed', $editor['edges'][0]['state']);
-        $this->assertSame('note-2', $editor['edges'][0]['to']);
-        $this->assertNull($editor['edges'][0]['label'], 'у прямой ссылки нет исходного текста');
-
-        $viewer = $this->service->build(self::CANVAS, 'user-1', 'viewer');
-        $this->assertSame([], $viewer['edges']);
     }
 
     public function testRemovedMarkersAreHiddenFromAnonymousButShownToAnyAuthorizedRole(): void

@@ -35,7 +35,7 @@ function node(partial: Partial<GraphNode> & { id: string }): GraphNode {
 function edge(partial: Partial<GraphEdge> & { id: string; from: string }): GraphEdge {
   return {
     id: partial.id,
-    type: partial.type ?? 'direct',
+    type: partial.type ?? 'indirect',
     from: partial.from,
     to: partial.to === undefined ? null : partial.to,
     state: partial.state ?? 'ok',
@@ -48,7 +48,7 @@ describe('useGraph', () => {
     setActivePinia(createPinia())
   })
 
-  it('mappit vidimye nody, ok-ryobra i removed dangling edge (R30)', () => {
+  it('mappit vidimye nody i ok-ryobra; removed edge ne risuyetsya vovse', () => {
     const c = useCanvasStore()
     const n = useNotesStore()
     const tags: Tag[] = [{ id: 't1', name: 'vazhnoe', color: '#f00' }]
@@ -56,7 +56,7 @@ describe('useGraph', () => {
     c.canvas = canvas()
     c.tags = tags
     c.edges = [
-      edge({ id: 'e-ok', from: 'n1', to: 'n2', state: 'ok', type: 'direct' }),
+      edge({ id: 'e-ok', from: 'n1', to: 'n2', state: 'ok', type: 'indirect' }),
       edge({ id: 'e-ind', from: 'n1', to: 'n2', state: 'ok', type: 'indirect' }),
       edge({
         id: 'e-removed',
@@ -76,18 +76,16 @@ describe('useGraph', () => {
 
     const g = useGraph()
 
-    expect(g.flowNodes.value.map((x) => x.id)).toEqual(['n1', 'n2', 'dangling:e-removed'])
+    expect(g.flowNodes.value.map((x) => x.id)).toEqual(['n1', 'n2'])
     expect(g.flowNodes.value[0]?.draggable).toBe(false)
     expect(g.flowNodes.value[0]?.data).toMatchObject({ tagColors: { vazhnoe: '#f00' } })
-    expect(g.flowEdges.value.map((x) => x.id).sort()).toEqual(['e-ind', 'e-ok', 'e-removed'])
+    // Удалённая/битая связь не рисуется вовсе — ни линии, ни узла-заглушки.
+    expect(g.flowEdges.value.map((x) => x.id).sort()).toEqual(['e-ind', 'e-ok'])
     const indirect = g.flowEdges.value.find((x) => x.id === 'e-ind')
     expect(indirect?.class).toContain('canvas-edge--indirect')
-    expect(indirect?.style).toMatchObject({ strokeDasharray: '6 4' })
-    const removed = g.flowEdges.value.find((x) => x.id === 'e-removed')
-    expect(removed?.class).toContain('canvas-edge--removed')
-    expect(removed?.class).toContain('canvas-edge--dangling')
-    expect(removed?.data).toMatchObject({ dangling: true, state: 'removed', edgeType: 'indirect' })
-    expect(g.brokenEdgesCount.value).toBe(1)
+    // Стрелка сплошная: пунктир больше не задаётся.
+    expect(indirect?.style ?? undefined).toBeUndefined()
+    expect(g.flowEdges.value.find((x) => x.id === 'e-removed')).toBeUndefined()
   })
 
   it('galochka taga: zametki bez vsekh otmechennykh tagov poluprozrachny (AND)', () => {
@@ -136,8 +134,8 @@ describe('useGraph', () => {
     c.canvas = canvas()
     c.tags = []
     c.edges = [
-      edge({ id: 'e-1', from: 'n1', to: 'n2', state: 'ok', type: 'direct', label: null }),
-      edge({ id: 'e-2', from: 'n2', to: 'n3', state: 'ok', type: 'direct', label: null }),
+      edge({ id: 'e-1', from: 'n1', to: 'n2', state: 'ok', type: 'indirect', label: null }),
+      edge({ id: 'e-2', from: 'n2', to: 'n3', state: 'ok', type: 'indirect', label: null }),
     ]
     n.setNodes([
       node({ id: 'n1', tags: [] }),
@@ -166,7 +164,9 @@ describe('useGraph', () => {
     const n = useNotesStore()
     c.canvas = canvas()
     c.tags = []
-    c.edges = [edge({ id: 'e-1', from: 'n1', to: 'n2', state: 'ok', type: 'direct', label: null })]
+    c.edges = [
+      edge({ id: 'e-1', from: 'n1', to: 'n2', state: 'ok', type: 'indirect', label: null }),
+    ]
     n.setNodes([node({ id: 'n1', importance: 1 }), node({ id: 'n2', importance: 3 })])
 
     // Все уровни включены — никто не гаснет.
@@ -234,7 +234,7 @@ describe('useGraph', () => {
     expect(auto?.data).toMatchObject({ fixedHeight: false })
   })
 
-  it('sozdayot ghost node dlya removed edge na soft-deleted target (R30)', () => {
+  it('udalennye ryobra (state=removed) ne sozdayut ni ghost-nody, ni ryober', () => {
     const c = useCanvasStore()
     const n = useNotesStore()
     c.canvas = canvas()
@@ -245,31 +245,24 @@ describe('useGraph', () => {
         from: 'n1',
         to: 'n-deleted',
         state: 'removed',
-        type: 'direct',
+        type: 'indirect',
         label: null,
+      }),
+      edge({
+        id: 'e-dangling',
+        from: 'n1',
+        to: null,
+        state: 'removed',
+        type: 'indirect',
+        label: '[[gone]]',
       }),
     ]
     n.setNodes([node({ id: 'n1', title: 'A', x: 10, y: 20, width: 220 })])
 
     const g = useGraph()
 
-    expect(g.flowNodes.value.map((x) => x.id)).toEqual(['n1', 'ghost:n-deleted'])
-    const ghost = g.flowNodes.value.find((x) => x.id === 'ghost:n-deleted')
-    expect(ghost?.type).toBe('ghost')
-    expect(ghost?.draggable).toBe(false)
-    expect(ghost?.data).toMatchObject({
-      kind: 'ghost',
-      targetNoteId: 'n-deleted',
-      canRestore: true,
-    })
-
-    expect(g.flowEdges.value).toHaveLength(1)
-    expect(g.flowEdges.value[0]).toMatchObject({
-      id: 'e-ghost',
-      source: 'n1',
-      target: 'ghost:n-deleted',
-    })
-    expect(g.flowEdges.value[0]?.class).toContain('canvas-edge--removed')
+    expect(g.flowNodes.value.map((x) => x.id)).toEqual(['n1'])
+    expect(g.flowEdges.value).toHaveLength(0)
   })
 
   it('v rezhime editableLayout delaet nody peretaskivaemymi po pravam (owner kanvasa)', () => {

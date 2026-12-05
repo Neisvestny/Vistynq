@@ -19,7 +19,7 @@ export function tagIdsToNames(tagIds: string[] | undefined, tags: Tag[]): string
   )
 }
 
-/** Base mapping function for create/derive/import/restore responses (Note type). */
+/** Base mapping function for create/import/restore responses (Note type). */
 export function noteToGraphNode(
   note: Pick<
     Note,

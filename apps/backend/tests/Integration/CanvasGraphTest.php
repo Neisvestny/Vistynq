@@ -67,9 +67,6 @@ final class CanvasGraphTest extends IntegrationTestCase
         $this->attachTag($this->noteA, $this->tagId);
         $this->attachTag($this->noteA, $foreignTagId);
 
-        $this->insertDirectLink($this->noteA, $this->noteB, $this->ownerId);
-        $this->insertDirectLink($this->noteA, $this->foreignNote, $this->ownerId);
-
         $this->insertIndirectLink($this->noteA, $this->noteB, '[[Заметка Б]]', true);
         $this->insertIndirectLink($this->noteA, $this->noteC, '[[Заметка С]]', true);
         $this->insertIndirectLink($this->noteA, $this->foreignNote, '[[Чужая заметка]]', true);
@@ -127,16 +124,13 @@ final class CanvasGraphTest extends IntegrationTestCase
         $this->assertSame(180, $node['height']);
     }
 
-    public function testDirectEdgeRequiresBothEndsVisible(): void
+    public function testGraphContainsNoDirectEdges(): void
     {
+        // Прямые связи note→note удалены: в графе только индиректные ([[wikilink]]).
         $data = $this->graphAs($this->ownerId);
 
         $direct = array_values(array_filter($data['edges'], static fn (array $e): bool => $e['type'] === 'direct'));
-        $this->assertCount(1, $direct, 'прямая ссылка на чужую заметку должна исчезнуть целиком');
-        $this->assertSame($this->noteA, $direct[0]['from']);
-        $this->assertSame($this->noteB, $direct[0]['to']);
-        $this->assertSame('ok', $direct[0]['state']);
-        $this->assertNull($direct[0]['label']);
+        $this->assertSame([], $direct, 'рёбер типа direct в графе быть не должно');
     }
 
     public function testIndirectEdgesDistinguishRemovedAndHiddenTargets(): void
@@ -190,37 +184,6 @@ final class CanvasGraphTest extends IntegrationTestCase
         }
     }
 
-    public function testEditorSeesDirectEdgeToSoftDeletedTargetAsRemoved(): void
-    {
-        $this->insertDirectLink($this->noteA, $this->noteC, $this->ownerId);
-
-        $data = $this->graphAs($this->editorId);
-        $direct = array_values(array_filter($data['edges'], static fn (array $e): bool => $e['type'] === 'direct'));
-
-        $removed = array_values(array_filter($direct, static fn (array $e): bool => $e['state'] === 'removed'));
-        $this->assertCount(1, $removed, 'editor видит прямую на soft-deleted цель как removed');
-        $this->assertSame($this->noteC, $removed[0]['to'], 'to = id цели, чтобы предложить «восстановить»');
-        $this->assertNull($removed[0]['label'], 'у прямой ссылки нет исходного текста');
-
-        $ok = array_values(array_filter($direct, static fn (array $e): bool => $e['state'] === 'ok'));
-        $this->assertCount(1, $ok);
-        $this->assertSame($this->noteB, $ok[0]['to']);
-    }
-
-    public function testViewerDoesNotSeeDirectEdgeToSoftDeletedTarget(): void
-    {
-        $viewerId = $this->createUser();
-        $this->grantCanvasAccess($this->canvasId, $viewerId, 'viewer');
-        $this->insertDirectLink($this->noteA, $this->noteC, $this->ownerId);
-
-        $data = $this->graphAs($viewerId);
-        $direct = array_values(array_filter($data['edges'], static fn (array $e): bool => $e['type'] === 'direct'));
-
-        $this->assertCount(1, $direct, 'зритель не видит пометок о soft-deleted цели');
-        $this->assertSame('ok', $direct[0]['state']);
-        $this->assertSame($this->noteB, $direct[0]['to']);
-    }
-
     public function testAnonymousSeesNoRemovedMarkersOnPublicCanvas(): void
     {
         $this->setCanvasAccessLevel($this->canvasId, 'public');
@@ -231,7 +194,7 @@ final class CanvasGraphTest extends IntegrationTestCase
         $this->assertSame([], $removed, 'пометки «ссылка удалена» — только авторизованным (architecture §5)');
 
         $ok = array_values(array_filter($data['edges'], static fn (array $e): bool => $e['state'] === 'ok'));
-        $this->assertCount(2, $ok, 'ok-рёбра живой пары A→B (direct + indirect) остаются');
+        $this->assertCount(1, $ok, 'ok-ребро живой пары A→B (indirect) остаётся');
     }
 
     public function testEditorSeesGraphWithEditorRole(): void
@@ -410,13 +373,6 @@ final class CanvasGraphTest extends IntegrationTestCase
     {
         $this->db->pdo()->prepare('INSERT INTO note_tags (note_id, tag_id) VALUES (:note_id, :tag_id) ON CONFLICT DO NOTHING')
             ->execute(['note_id' => $noteId, 'tag_id' => $tagId]);
-    }
-
-    private function insertDirectLink(string $from, string $to, string $createdBy): void
-    {
-        $this->db->pdo()->prepare(
-            'INSERT INTO direct_links (from_note_id, to_note_id, created_by) VALUES (:from, :to, :by)'
-        )->execute(['from' => $from, 'to' => $to, 'by' => $createdBy]);
     }
 
     private function insertIndirectLink(string $from, ?string $to, string $rawTarget, bool $resolved): void

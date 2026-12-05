@@ -1206,7 +1206,7 @@
   }
 }
 
-/* Рёбра: прямые — сплошные, косвенные — пунктир (задаётся inline-стилем) */
+/* Рёбра канваса: сплошная линия со стрелкой (связи — только [[wikilink]]) */
 .canvas-edge {
   stroke: var(--color-border-strong);
 }
@@ -1771,11 +1771,6 @@
   opacity: 0.5;
   pointer-events: none;
   cursor: not-allowed;
-}
-
-.ghost-flow-node,
-.dangling-flow-node {
-  pointer-events: none;
 }
 
 .auth-form__subtitle,

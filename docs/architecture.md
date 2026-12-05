@@ -52,11 +52,11 @@ flowchart LR
 │   │   │   ├── Http/               # Router, Request, Response, Json
 │   │   │   ├── Middleware/         # RequestId, CorsMiddleware, AuthMiddleware,
 │   │   │   │                       # RefreshCookieMiddleware, RateLimit (auth)
-│   │   │   ├── Controllers/        # Health, Auth, Profile, Canvas, Note, Tag, Link,
+│   │   │   ├── Controllers/        # Health, Auth, Profile, Canvas, Note, Tag,
 │   │   │   │                       # Access (доступ+инвайты), Attachment, Shared
 │   │   │   ├── Services/           # AuthService, JwtService, RefreshTokenService, MailService,
 │   │   │   │                       # AccessService (единая проверка прав),
-│   │   │   │                       # CanvasService, NoteService, TagService, LinkService,
+│   │   │   │                       # CanvasService, NoteService, TagService,
 │   │   │   │                       # LinkParserService, InvitationService,
 │   │   │   │                       # GraphService (сборка /graph), ArchiveService, SearchService,
 │   │   │   │                       # MarkdownRenderer (санитизация),
@@ -83,7 +83,7 @@ flowchart LR
 │           ├── components/
 │           │   ├── canvas/         # CanvasBoard, NoteNode, ContextMenu,
 │           │   │                   # TagMenu, ImportanceFilter, ArchivePanel,
-│           │   │                   # LinkLayer (edge-стилизация)
+│           │   │                   # CanvasSearch, edges/LinkEdge (стрелка связи)
 │           │   ├── note/           # NoteEditorModal, ManifestForm,
 │           │   │                   # AttachmentList, AudioPlayer, DropZone
 │           │   ├── editor/         # Tiptap-обвязка + расширение WikiLink

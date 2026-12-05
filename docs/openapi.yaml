@@ -13,7 +13,6 @@ tags:
   - { name: canvases, description: "Канвасы и их граф (узлы, рёбра, поиск, архив)" }
   - { name: notes, description: "Заметки: создание, манифест, тело, архив, purge" }
   - { name: tags, description: "Пер-канвасные теги" }
-  - { name: links, description: "Прямые ссылки между заметками" }
   - { name: access, description: "Доступы, роли, видимость, приглашения" }
   - { name: attachments, description: "Файлы, прикреплённые к заметкам" }
   - { name: shared, description: "Публичные read-only страницы (анонимный доступ)" }
@@ -158,11 +157,11 @@ components:
       type: object
       properties:
         id: { type: string }
-        type: { type: string, enum: [direct, indirect] }
+        type: { type: string, enum: [indirect], description: "Все рёбра — косвенные ([[wikilink]]); прямые связи удалены" }
         from: { type: string, format: uuid }
         to: { type: [string, "null"], format: uuid, description: "null — цель стёрта навсегда" }
-        state: { type: string, enum: [ok, removed], description: "removed — «ссылка удалена»: цель стёрта (to=null, только косвенные ссылки, только авторизованным) либо в soft-delete (to=id, только ≥editor)" }
-        label: { type: [string, "null"], description: "Для state=removed косвенной ссылки — исходный текст, например [[Заметка Б]]; для прямых ссылок и state=ok — null", example: "[[Заметка Б]]" }
+        state: { type: string, enum: [ok, removed], description: "removed — «ссылка удалена»: цель стёрта (to=null, только авторизованным) либо в soft-delete (to=id, только ≥editor); фронт такие рёбра не отрисовывает" }
+        label: { type: [string, "null"], description: "Для state=removed — исходный текст wikilink, например [[Заметка Б]]; для state=ok — null", example: "[[Заметка Б]]" }
     Canvas:
       type: object
       properties:
@@ -187,12 +186,6 @@ components:
         nodes: { type: array, items: { $ref: '#/components/schemas/GraphNode' } }
         edges: { type: array, items: { $ref: '#/components/schemas/GraphEdge' } }
         tags: { type: array, items: { $ref: '#/components/schemas/Tag' } }
-    DirectLink:
-      type: object
-      properties:
-        id: { type: string, format: uuid }
-        fromNoteId: { type: string, format: uuid }
-        toNoteId: { type: string, format: uuid }
     Attachment:
       type: object
       properties:
@@ -610,21 +603,6 @@ paths:
         '413': { description: "Файл больше 1 МБ", content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
         '415': { description: "Не .md/.txt", content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
         '422': { $ref: '#/components/responses/ValidationError' }
-  /canvases/{id}/notes/derive:
-    parameters: [{ $ref: '#/components/parameters/CanvasId' }]
-    post:
-      summary: Создать заметку от этой (с прямой ссылкой)
-      operationId: postCanvases_id_notes_derive
-      tags: [notes]
-      description: "≥editor канваса. Новая заметка + прямой линк родитель → дочерняя."
-      requestBody:
-        required: true
-        content: { application/json: { schema: { type: object, required: [parentNoteId], properties: { parentNoteId: { type: string, format: uuid }, x: { type: number }, y: { type: number }, height: { type: integer, minimum: 60, maximum: 400, description: "Фиксированная высота ноды; отсутствует — авто по содержимому" } } } } }
-      responses:
-        '201': { description: Создано, content: { application/json: { schema: { type: object, properties: { note: { $ref: '#/components/schemas/Note' }, link: { $ref: '#/components/schemas/DirectLink' } } } } } }
-        '401': { $ref: '#/components/responses/Unauthorized' }
-        '403': { $ref: '#/components/responses/Forbidden' }
-        '404': { $ref: '#/components/responses/NotFound' }
   /notes/{id}:
     parameters: [{ $ref: '#/components/parameters/NoteId' }]
     get:
@@ -753,45 +731,6 @@ paths:
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
-
-  /links/direct:
-    post:
-      summary: Создать прямую ссылку между заметками
-      operationId: postLinks_direct
-      tags: [links]
-      description: "≥editor канваса. Обе заметки — из одного канваса."
-      requestBody:
-        required: true
-        content: { application/json: { schema: { type: object, required: [fromNoteId, toNoteId], properties: { fromNoteId: { type: string, format: uuid }, toNoteId: { type: string, format: uuid } } } } }
-      responses:
-        '201': { description: Создано, content: { application/json: { schema: { $ref: '#/components/schemas/DirectLink' } } } }
-        '401': { $ref: '#/components/responses/Unauthorized' }
-        '403': { $ref: '#/components/responses/Forbidden' }
-        '404': { $ref: '#/components/responses/NotFound' }
-        '409': { $ref: '#/components/responses/Conflict' }
-  /links/direct/{id}:
-    parameters: [{ name: id, in: path, required: true, schema: { type: string, format: uuid } }]
-    delete:
-      summary: Удалить прямую ссылку
-      operationId: deleteLinks_direct_id
-      tags: [links]
-      responses:
-        '204': { description: Удалён }
-        '401': { $ref: '#/components/responses/Unauthorized' }
-        '403': { $ref: '#/components/responses/Forbidden' }
-        '404': { $ref: '#/components/responses/NotFound' }
-  /links/direct/{id}/reverse:
-    parameters: [{ name: id, in: path, required: true, schema: { type: string, format: uuid } }]
-    post:
-      summary: Развернуть направление ссылки
-      operationId: postLinks_direct_id_reverse
-      tags: [links]
-      responses:
-        '200': { description: Успешный ответ, content: { application/json: { schema: { $ref: '#/components/schemas/DirectLink' } } } }
-        '401': { $ref: '#/components/responses/Unauthorized' }
-        '403': { $ref: '#/components/responses/Forbidden' }
-        '404': { $ref: '#/components/responses/NotFound' }
-        '409': { $ref: '#/components/responses/Conflict' }
 
   /canvases/{id}/access:
     parameters: [{ $ref: '#/components/parameters/CanvasId' }]

@@ -11,11 +11,10 @@ import type { NodeChange, XYPosition } from '@vue-flow/core'
 import { accessApi } from '@/api/access'
 import { canvasApi } from '@/api/canvas'
 import { ApiError } from '@/api/http'
-import { linksApi } from '@/api/links'
 import { notesApi } from '@/api/notes'
 import { tagsApi } from '@/api/tags'
 import { notify } from '@/api/notify'
-import type { GraphEdge, GraphNode, Note, NoteDetail, Tag } from '@/api/types'
+import type { GraphNode, Note, NoteDetail, Tag } from '@/api/types'
 import ArchivePanel from '@/components/canvas/ArchivePanel.vue'
 import AppBrand from '@/components/AppBrand.vue'
 import CanvasAccessDialog from '@/components/access/CanvasAccessDialog.vue'
@@ -23,7 +22,6 @@ import CanvasBoard from '@/components/canvas/CanvasBoard.vue'
 import CanvasSearch from '@/components/canvas/CanvasSearch.vue'
 import ContextMenu, { type ContextMenuItem } from '@/components/canvas/ContextMenu.vue'
 import ImportanceFilter from '@/components/canvas/ImportanceFilter.vue'
-import LinkLayer from '@/components/canvas/LinkLayer.vue'
 import TagMenu from '@/components/canvas/TagMenu.vue'
 import UiBadge from '@/components/ui/UiBadge.vue'
 import UiButton from '@/components/ui/UiButton.vue'
@@ -47,8 +45,7 @@ const NoteEditorModal = defineAsyncComponent(() => import('@/components/note/Not
 
 type PaneMenuContext = { kind: 'pane'; flowPosition: XYPosition }
 type NodeMenuContext = { kind: 'node'; nodeId: string }
-type EdgeMenuContext = { kind: 'edge'; edgeId: string }
-type MenuContext = PaneMenuContext | NodeMenuContext | EdgeMenuContext
+type MenuContext = PaneMenuContext | NodeMenuContext
 
 /**
  * Высота новой заметки на канвасе, px: фиксированная (а не авто по контенту),
@@ -86,12 +83,6 @@ const editorNoteId = ref<string | null>(null)
 const archiveOpen = ref(false)
 const canvasAccessOpen = ref(false)
 
-/** Linking mode (R30). */
-const linkingSourceId = ref<string | null>(null)
-const linkingPending = ref(false)
-
-/** Selected edge (R30). */
-const selectedEdgeId = ref<string | null>(null)
 /** Selected node (R34 hotkeys). */
 const selectedNodeId = ref<string | null>(null)
 const hoveredNodeId = ref<string | null>(null)
@@ -99,10 +90,8 @@ const hoveredNodeId = ref<string | null>(null)
 const { flowNodes, flowEdges, visibleNodes } = useGraph({
   editableLayout: true,
   selectable: true,
-  selectedEdgeId,
   selectedNodeId,
   hoveredNodeId,
-  linkingSourceId,
 })
 
 const boardRef = ref<InstanceType<typeof CanvasBoard> | null>(null)
@@ -174,10 +163,8 @@ function isCurrentGraph(canvasIdAtStart: string | null | undefined, seq: number)
 async function loadGraph() {
   const id = route.params.id
   const sequence = ++graphLoadSeq
-  selectedEdgeId.value = null
   selectedNodeId.value = null
   hoveredNodeId.value = null
-  cancelLinking()
   await store.load(typeof id === 'string' ? id : '')
   if (sequence !== graphLoadSeq || (typeof id === 'string' && canvasId.value !== id)) return
   positionSync.syncFromNodes()
@@ -364,7 +351,7 @@ async function onArchiveChange(change: ArchiveChange): Promise<void> {
       break
 
     case 'purge':
-      // Edges get to=null + deleted-link label, brokenEdgesCount changes.
+      // Edges to a purged note are dropped server-side; removed edges are not rendered.
       await refreshGraphSilently()
       break
   }
@@ -407,180 +394,11 @@ async function createNoteAt(position: XYPosition) {
   }
 }
 
-function cancelLinking() {
-  linkingSourceId.value = null
-  linkingPending.value = false
-}
-
-function startLinking(nodeId: string) {
-  if (!canEditCanvas.value) return
-  selectedEdgeId.value = null
-  linkingSourceId.value = nodeId
-  linkingPending.value = false
-}
-
-const linkingSourceTitle = computed(() => {
-  const id = linkingSourceId.value
-  return id ? (notesStore.getNodeById(id)?.title ?? null) : null
-})
-
-async function completeLinking(targetNodeId: string) {
-  const sourceId = linkingSourceId.value
-  if (!sourceId || linkingPending.value) return
-  if (targetNodeId.startsWith('ghost:') || targetNodeId.startsWith('dangling:')) {
-    notify({ title: t('canvas.cannotLinkTarget'), status: 'error' })
-    cancelLinking()
-    return
-  }
-  if (!notesStore.getNodeById(targetNodeId)) return
-  if (sourceId === targetNodeId) {
-    notify({ title: t('canvas.cannotLinkSelf'), status: 'error' })
-    return
-  }
-
-  const exists = store.edges.some(
-    (e) => e.type === 'direct' && e.state === 'ok' && e.from === sourceId && e.to === targetNodeId
-  )
-  if (exists) {
-    notify({ title: t('canvas.linkExists'), status: 'error' })
-    cancelLinking()
-    return
-  }
-
-  const cid = store.canvas?.id
-  const seq = graphLoadSeq
-  linkingPending.value = true
-  try {
-    const link = await linksApi.createDirect({ fromNoteId: sourceId, toNoteId: targetNodeId })
-    if (!isCurrentGraph(cid, seq)) return
-    store.edges = [
-      ...store.edges,
-      {
-        id: link.id,
-        type: 'direct',
-        from: link.fromNoteId,
-        to: link.toNoteId,
-        state: 'ok',
-        label: null,
-      },
-    ]
-    cancelLinking()
-  } catch (e) {
-    notify({
-      title: t('canvas.linkCreateFailed'),
-      description: e instanceof ApiError ? e.message : undefined,
-      status: 'error',
-    })
-  } finally {
-    linkingPending.value = false
-  }
-}
-
-async function deriveFromNode(nodeId: string) {
-  const cid = store.canvas?.id
-  const seq = graphLoadSeq
-  const parent = notesStore.getNodeById(nodeId)
-  if (!cid || !parent) return
-  try {
-    const res = await notesApi.derive(cid, {
-      parentNoteId: nodeId,
-      x: Math.round(parent.x + 40),
-      y: Math.round(parent.y + 40),
-      height: NEW_NOTE_HEIGHT_PX,
-    })
-    if (!isCurrentGraph(cid, seq)) return
-    notesStore.upsertNode(graphNodeFromNote(res.note))
-    store.edges = [
-      ...store.edges,
-      {
-        id: res.link.id,
-        type: 'direct',
-        from: res.link.fromNoteId,
-        to: res.link.toNoteId,
-        state: 'ok',
-        label: null,
-      },
-    ]
-    notesStore.select(res.note.id)
-  } catch (e) {
-    notify({
-      title: t('canvas.noteCreateFailed'),
-      description: e instanceof ApiError ? e.message : undefined,
-      status: 'error',
-    })
-  }
-}
-
-const selectedEdge = computed<GraphEdge | null>(
-  () => store.edges.find((edge) => edge.id === selectedEdgeId.value) ?? null
-)
-
 function isTypingTarget(target: EventTarget | null): boolean {
   if (!(target instanceof HTMLElement)) return false
   if (target.isContentEditable) return true
   const tag = target.tagName.toLowerCase()
   return tag === 'input' || tag === 'textarea' || tag === 'select'
-}
-
-async function reverseSelectedEdge(edgeId: string) {
-  if (!canEditCanvas.value) return
-  const cid = store.canvas?.id
-  const seq = graphLoadSeq
-  try {
-    const link = await linksApi.reverseDirect(edgeId)
-    if (!isCurrentGraph(cid, seq)) return
-    store.edges = store.edges.map((edge) =>
-      edge.id === edgeId ? { ...edge, from: link.fromNoteId, to: link.toNoteId } : edge
-    )
-    selectedEdgeId.value = edgeId
-  } catch (e) {
-    notify({
-      title: t('canvas.linkReverseFailed'),
-      description: e instanceof ApiError ? e.message : undefined,
-      status: 'error',
-    })
-  }
-}
-
-async function deleteSelectedEdge(edgeId: string) {
-  if (!canEditCanvas.value) return
-  const cid = store.canvas?.id
-  const seq = graphLoadSeq
-  try {
-    await linksApi.removeDirect(edgeId)
-    if (!isCurrentGraph(cid, seq)) return
-    store.edges = store.edges.filter((edge) => edge.id !== edgeId)
-    if (selectedEdgeId.value === edgeId) selectedEdgeId.value = null
-  } catch (e) {
-    notify({
-      title: t('canvas.linkDeleteFailed'),
-      description: e instanceof ApiError ? e.message : undefined,
-      status: 'error',
-    })
-  }
-}
-
-async function restoreGhostNote(noteId: string) {
-  if (!canEditCanvas.value) return
-  try {
-    await notesApi.restore(noteId)
-    await refreshGraphSilently()
-  } catch (e) {
-    if (e instanceof ApiError && e.status === 410) {
-      notify({
-        title: t('canvas.notePurged'),
-        description: t('canvas.notePurgedDescription'),
-        status: 'error',
-      })
-      await refreshGraphSilently()
-      return
-    }
-    notify({
-      title: t('canvas.noteRestoreFailed'),
-      description: e instanceof ApiError ? e.message : undefined,
-      status: 'error',
-    })
-  }
 }
 
 async function setImportance(nodeId: string, importance: number) {
@@ -828,12 +646,6 @@ function buildNodeMenu(node: GraphNode): ContextMenuItem[] {
       label: t('common.open'),
       onSelect: () => openEditor(node.id),
     },
-    { id: 'derive', label: t('canvas.deriveFromNote'), onSelect: () => deriveFromNode(node.id) },
-    {
-      id: 'link',
-      label: t('canvas.linkToAnother'),
-      onSelect: () => startLinking(node.id),
-    },
     { id: 'tags', label: t('tags.title'), children: tagChildren },
     { id: 'importance', label: t('importance.title'), children: importanceChildren },
   ]
@@ -861,23 +673,6 @@ function buildNodeMenu(node: GraphNode): ContextMenuItem[] {
   return items
 }
 
-function buildEdgeMenu(edge: GraphEdge): ContextMenuItem[] {
-  if (!canEditCanvas.value || edge.type !== 'direct' || edge.state !== 'ok') return []
-  return [
-    {
-      id: 'reverse',
-      label: t('canvas.reverseDirection'),
-      onSelect: () => reverseSelectedEdge(edge.id),
-    },
-    {
-      id: 'delete-link',
-      label: t('canvas.deleteLink'),
-      danger: true,
-      onSelect: () => deleteSelectedEdge(edge.id),
-    },
-  ]
-}
-
 function buildPaneMenu(flowPosition: XYPosition): ContextMenuItem[] {
   const items: ContextMenuItem[] = []
   if (canEditCanvas.value) {
@@ -898,10 +693,6 @@ const menuItems = computed<ContextMenuItem[]>(() => {
   const ctx = contextMenu.context.value
   if (!ctx) return []
   if (ctx.kind === 'pane') return buildPaneMenu(ctx.flowPosition)
-  if (ctx.kind === 'edge') {
-    const edge = store.edges.find((e) => e.id === ctx.edgeId)
-    return edge ? buildEdgeMenu(edge) : []
-  }
   const node = notesStore.getNodeById(ctx.nodeId)
   if (!node) return []
   return buildNodeMenu(node)
@@ -928,8 +719,6 @@ watch(
 )
 
 function onPaneContextMenu(payload: { event: MouseEvent; flowPosition: XYPosition }) {
-  cancelLinking()
-  selectedEdgeId.value = null
   selectedNodeId.value = null
   const items = buildPaneMenu(payload.flowPosition)
   if (items.length === 0) return
@@ -937,46 +726,19 @@ function onPaneContextMenu(payload: { event: MouseEvent; flowPosition: XYPositio
 }
 
 function onPaneClick() {
-  selectedEdgeId.value = null
   selectedNodeId.value = null
-  if (linkingSourceId.value) cancelLinking()
 }
 
 function onNodeContextMenu(payload: { event: MouseEvent; nodeId: string }) {
-  selectedEdgeId.value = null
   selectedNodeId.value = payload.nodeId
   contextMenu.open(payload.event, { kind: 'node', nodeId: payload.nodeId })
 }
 
 function onNodeClick(payload: { event: MouseEvent; nodeId: string }) {
-  selectedEdgeId.value = null
   selectedNodeId.value = payload.nodeId
-  if (linkingSourceId.value) {
-    void completeLinking(payload.nodeId)
-  }
-}
-
-function onEdgeClick(payload: { event: MouseEvent; edgeId: string }) {
-  if (linkingSourceId.value) return
-  const edge = store.edges.find((e) => e.id === payload.edgeId)
-  if (!edge || edge.type !== 'direct' || edge.state !== 'ok') {
-    selectedEdgeId.value = null
-    return
-  }
-  selectedEdgeId.value = edge.id
-}
-
-function onEdgeContextMenu(payload: { event: MouseEvent; edgeId: string }) {
-  if (linkingSourceId.value) return
-  const edge = store.edges.find((e) => e.id === payload.edgeId)
-  if (!edge) return
-  selectedEdgeId.value = edge.type === 'direct' && edge.state === 'ok' ? edge.id : null
-  if (edge.type !== 'direct' || edge.state !== 'ok' || !canEditCanvas.value) return
-  contextMenu.open(payload.event, { kind: 'edge', edgeId: payload.edgeId })
 }
 
 function onNodeFocus(nodeId: string) {
-  selectedEdgeId.value = null
   selectedNodeId.value = nodeId || null
 }
 
@@ -989,20 +751,6 @@ function onNodeDelete(nodeId: string) {
   void deleteNodeSoft(nodeId)
 }
 
-function onEdgeSelected(edgeId: string) {
-  selectedEdgeId.value = edgeId
-  selectedNodeId.value = null
-}
-
-function onEdgeDeleted(edgeId: string) {
-  if (!canEditCanvas.value) return
-  void deleteSelectedEdge(edgeId)
-}
-
-function onGhostRestore(noteId: string) {
-  void restoreGhostNote(noteId)
-}
-
 function onGlobalKeydown(event: KeyboardEvent) {
   const typing = isTypingTarget(event.target) || isTypingTarget(document.activeElement)
   const inCanvasSearch = Boolean(canvasSearchRef.value?.rootEl?.contains(event.target as Node))
@@ -1010,10 +758,6 @@ function onGlobalKeydown(event: KeyboardEvent) {
 
   if (event.key === 'Escape') {
     if (contextMenu.state.open) contextMenu.close()
-    if (linkingSourceId.value) {
-      event.preventDefault()
-      cancelLinking()
-    }
     return
   }
 
@@ -1031,13 +775,6 @@ function onGlobalKeydown(event: KeyboardEvent) {
   if (!canEditCanvas.value) return
   if (contextMenu.state.open) return
   if (typing) return
-
-  const edge = selectedEdge.value
-  if (edge && edge.type === 'direct' && edge.state === 'ok') {
-    event.preventDefault()
-    void deleteSelectedEdge(edge.id)
-    return
-  }
 
   if (selectedNodeId.value) {
     event.preventDefault()
@@ -1203,8 +940,6 @@ onBeforeUnmount(() => {
         :nodes="flowNodes"
         :edges="flowEdges"
         :layout-editable="canLayoutInteract"
-        :edges-selectable="canEditCanvas"
-        :linking="Boolean(linkingSourceId)"
         @nodes-change="onNodesChange"
         @node-drag-start="onNodeDragStart"
         @node-drag="onNodeDrag"
@@ -1218,18 +953,7 @@ onBeforeUnmount(() => {
         @node-focus="onNodeFocus"
         @node-hover="onNodeHover"
         @node-delete="onNodeDelete"
-        @edge-click="onEdgeClick"
-        @edge-select="onEdgeSelected"
-        @edge-delete="onEdgeDeleted"
-        @edge-context-menu="onEdgeContextMenu"
-        @ghost-restore="onGhostRestore"
       >
-        <LinkLayer
-          :linking="Boolean(linkingSourceId)"
-          :source-title="linkingSourceTitle"
-          @cancel="cancelLinking"
-        />
-
         <!-- Empty canvas -->
         <div v-if="visibleNodes.length === 0" class="canvas-view__empty">
           <p class="canvas-view__empty-title">{{ t('canvas.emptyTitle') }}</p>

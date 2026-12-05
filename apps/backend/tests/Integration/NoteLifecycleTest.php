@@ -142,34 +142,6 @@ final class NoteLifecycleTest extends IntegrationTestCase
         );
     }
 
-    public function testDeriveAcceptsExplicitHeight(): void
-    {
-        $response = $this->noteController->derive($this->request(
-            'POST',
-            "/api/v1/canvases/{$this->canvasId}/notes/derive",
-            ['id' => $this->canvasId],
-            ['parentNoteId' => $this->noteId, 'x' => 10, 'y' => 20, 'height' => 60],
-            [],
-            [],
-            $this->ownerId,
-        ));
-
-        $this->assertSame(201, $response->status());
-        $payload = $this->json($response);
-        $this->assertSame(60, $payload['note']['height'], 'derive принимает height дочерней заметки');
-        $this->assertNotEmpty($payload['link']['id'], 'derive создаёт прямой линк');
-
-        $this->assertApiStatus(422, fn (): Response => $this->noteController->derive($this->request(
-            'POST',
-            "/api/v1/canvases/{$this->canvasId}/notes/derive",
-            ['id' => $this->canvasId],
-            ['parentNoteId' => $this->noteId, 'height' => 59],
-            [],
-            [],
-            $this->ownerId,
-        )), 'derive height вне 60..400');
-    }
-
     public function testGetReturnsFlatNoteDetail(): void
     {
         $response = $this->noteController->show($this->request(
@@ -501,8 +473,6 @@ final class NoteLifecycleTest extends IntegrationTestCase
         $targetId = $this->createNote($this->canvasId, $this->ownerId, 'Цель purge');
         $sourceId = $this->createNote($this->canvasId, $this->ownerId, 'Источник');
         $linkId = $this->insertIndirectLink($sourceId, $targetId, '[[Цель purge]]', true);
-        // Прямая ссылка на ту же цель: каскад FK ON DELETE CASCADE (0002)
-        $directId = $this->insertDirectLink($sourceId, $targetId, $this->ownerId);
         // Опечатка: не разрешалась и не стиралась — purge её не трогает
         $typoId = $this->insertIndirectLink($sourceId, $targetId, '[[Опечатка]]', false);
         $this->db->pdo()->prepare('UPDATE indirect_links SET to_note_id = NULL WHERE id = :id')
@@ -533,13 +503,6 @@ final class NoteLifecycleTest extends IntegrationTestCase
         $this->assertNull($indirect[0]['to_note_id'], 'to_note_id = NULL после purge');
         $this->assertSame($targetId, $indirect[0]['deleted_target_id'], 'deleted_target_id указывает на стёртую цель');
         $this->assertFalse($this->pdoBool($indirect[0]['resolved']), 'resolved = false после purge');
-
-        // Прямая ссылка уходит каскадом вместе с заметкой
-        $this->assertSame(
-            0,
-            $this->countRows('SELECT count(*) FROM direct_links WHERE id = :id', ['id' => $directId]),
-            'прямая ссылка удаляется каскадом FK ON DELETE CASCADE',
-        );
 
         // Опечатка не получает deleted_target_id: у неё ребра на графе не будет
         $typo = $this->rows('SELECT * FROM indirect_links WHERE id = :id', ['id' => $typoId]);
@@ -663,17 +626,6 @@ final class NoteLifecycleTest extends IntegrationTestCase
             'raw' => $rawTarget,
             'resolved' => $resolved ? 'true' : 'false',
         ]);
-
-        return (string) $stmt->fetchColumn();
-    }
-
-    private function insertDirectLink(string $from, string $to, string $createdBy): string
-    {
-        $stmt = $this->db->pdo()->prepare(
-            'INSERT INTO direct_links (from_note_id, to_note_id, created_by)
-             VALUES (:from, :to, :by) RETURNING id'
-        );
-        $stmt->execute(['from' => $from, 'to' => $to, 'by' => $createdBy]);
 
         return (string) $stmt->fetchColumn();
     }

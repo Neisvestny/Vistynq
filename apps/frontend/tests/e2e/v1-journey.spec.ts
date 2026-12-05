@@ -7,7 +7,8 @@ import type { APIRequestContext, BrowserContext } from '@playwright/test'
  *
  * Включён в R16: работающие шаги идут подряд (workers=1, fullyParallel=false —
  * делят module-state accessToken/canvasId). Остаются пропущенными:
- *   - «link» — POST /links/direct ещё нет в routes.php (R18/R29);
+ *   - «link» — связь создаётся только через [[wikilink]] в теле заметки
+ *     (прямые связи note→note удалены из продукта);
  *   - «public-link» — PUT /canvases/{id}/access-level ещё нет (R31).
  *
  * Verify: без подтверждённого email login отвечает 403 EMAIL_NOT_VERIFIED
@@ -259,16 +260,15 @@ test.describe('v1 journey: register → verify → canvas → note → link → 
     await ensureNotes(request)
   })
 
-  // R18/R29: связь создаётся через wikilink-разметку в теле заметки —
-  // парсинг/POST /links/direct ещё не реализованы, шаг включим после них.
+  // Связи создаются только через wikilink-разметку в теле заметки:
+  // прямые связи (POST /links/direct) удалены из API и UI.
   test.skip('create a link between notes (wikilink)', async () => {
     expect(accessToken).toBeTruthy()
     expect(canvasId).toBeTruthy()
 
-    // Для R18/R29 (включить вместо этого комментария):
+    // Шаг включим, когда будет готов сценарий:
     //   1) POST /canvases/{id}/notes/{noteId}/body с wikilink `[[Заметка B]]`,
-    //   2) или POST /links/direct { fromNoteId, toNoteId } — когда появится в routes.php.
-    // Затем проверить, что ребро появилось в GET /canvases/{id}/graph.
+    //   2) проверить, что рёбра появились в GET /canvases/{id}/graph.
   })
 
   test('graph renders nodes (R25 replaces read-only board)', async ({ page, context }) => {

@@ -12,7 +12,6 @@ import CanvasBoard from '@/components/canvas/CanvasBoard.vue'
 import UiButton from '@/components/ui/UiButton.vue'
 import UiCard from '@/components/ui/UiCard.vue'
 import type { NoteNodeData } from '@/components/canvas/NoteNode.vue'
-import type { LinkEdgeData } from '@/composables/useGraph'
 
 const { t } = useI18n()
 const route = useRoute()
@@ -67,12 +66,11 @@ const flowNodes = computed<Node<NoteNodeData>[]>(() =>
   }))
 )
 
-const flowEdges = computed<Edge<LinkEdgeData>[]>(() => {
+const flowEdges = computed<Edge[]>(() => {
   const visibleIds = new Set((graph.value?.nodes ?? []).map((n) => n.id))
   return (graph.value?.edges ?? []).flatMap((edge) => {
     if (edge.state === 'removed') return []
     if (!edge.to || !visibleIds.has(edge.from) || !visibleIds.has(edge.to)) return []
-    const isIndirect = edge.type === 'indirect'
     return [
       {
         id: edge.id,
@@ -83,23 +81,8 @@ const flowEdges = computed<Edge<LinkEdgeData>[]>(() => {
         focusable: false,
         deletable: false,
         markerEnd: MarkerType.ArrowClosed,
-        class: ['canvas-edge', isIndirect ? 'canvas-edge--indirect' : 'canvas-edge--direct']
-          .filter(Boolean)
-          .join(' '),
-        ...(isIndirect
-          ? { style: { strokeDasharray: '6 4', strokeWidth: 1.5, opacity: 0.7 } }
-          : {}),
-        data: {
-          edgeId: edge.id,
-          edgeType: edge.type,
-          state: edge.state,
-          from: edge.from,
-          to: edge.to,
-          label: edge.label,
-          dangling: false,
-          canRestore: false,
-        },
-      } as Edge<LinkEdgeData>,
+        class: 'canvas-edge',
+      } as Edge,
     ]
   })
 })
@@ -161,8 +144,6 @@ watch(() => route.params.slug, load)
             :nodes="flowNodes"
             :edges="flowEdges"
             :layout-editable="false"
-            :edges-selectable="false"
-            :linking="false"
             @node-click="onNodeClick"
             @node-open="onNodeOpen"
           >

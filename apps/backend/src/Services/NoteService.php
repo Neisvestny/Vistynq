@@ -8,7 +8,6 @@ use Vistynq\Models\Attachment;
 use Vistynq\Models\Note;
 use Vistynq\Repositories\AttachmentRepositoryInterface;
 use Vistynq\Repositories\DeletedNoteRepositoryInterface;
-use Vistynq\Repositories\DirectLinkRepositoryInterface;
 use Vistynq\Repositories\IndirectLinkRepositoryInterface;
 use Vistynq\Repositories\NoteRepositoryInterface;
 use Vistynq\Repositories\TagRepositoryInterface;
@@ -31,7 +30,6 @@ final class NoteService
         private readonly DeletedNoteRepositoryInterface $deletedNotes,
         private readonly TagRepositoryInterface $tags,
         private readonly IndirectLinkRepositoryInterface $indirectLinks,
-        private readonly DirectLinkRepositoryInterface $directLinks,
         private readonly AccessService $access,
         private readonly LinkParserService $parser,
         private readonly Database $db,
@@ -135,61 +133,6 @@ final class NoteService
         }
 
         return Note::fromRow($row, [])->toArray();
-    }
-
-    /**
-     * POST /canvases/{id}/notes/derive: «создать от этой заметки» — новая
-     * заметка + прямой линк parent → дочерняя, одной транзакцией
-     * (docs/api.md §Заметки, openapi: 201 {note, link}).
-     *
-     * @param array<string, mixed> $data {parentNoteId, x?, y?, height?}
-     *
-     * @return array<string, mixed> {note: Note, link: DirectLink}
-     */
-    public function derive(string $canvasId, string $userId, array $data): array
-    {
-        $this->access->assertVerified($userId);
-        $this->access->requireCanvasEdit($canvasId, $userId);
-
-        Validator::assert($data, [
-            'parentNoteId' => 'required|uuid',
-            'x' => 'numeric',
-            'y' => 'numeric',
-            'height' => 'int|min:60|max:400',
-        ]);
-
-        $parentId = (string) $data['parentNoteId'];
-        $parent = $this->notes->findById($parentId);
-        if ($parent === null || $parent['canvas_id'] !== $canvasId) {
-            throw ApiException::notFound();
-        }
-
-        $x = self::numericField($data, 'x') ?? 0.0;
-        $y = self::numericField($data, 'y') ?? 0.0;
-        $height = self::intField($data, 'height');
-
-        // Заметка и линк — одной транзакцией: не остаётся ни дочерней
-        // заметки без родителя, ни линка без заметки.
-        $childId = null;
-        $link = null;
-        $this->db->transaction(function () use ($canvasId, $userId, $parentId, $x, $y, $height, &$childId, &$link): void {
-            $childId = $this->notes->create($canvasId, $userId, 'Без названия', $x, $y, $height);
-            $link = $this->directLinks->insert($parentId, $childId, $userId);
-        });
-
-        $row = $childId === null ? null : $this->notes->findById($childId);
-        if ($row === null || $link === null) {
-            throw ApiException::notFound();
-        }
-
-        return [
-            'note' => Note::fromRow($row, [])->toArray(),
-            'link' => [
-                'id' => (string) $link['id'],
-                'fromNoteId' => (string) $link['from_note_id'],
-                'toNoteId' => (string) $link['to_note_id'],
-            ],
-        ];
     }
 
     /**
@@ -393,8 +336,7 @@ final class NoteService
                 $userId,
             );
             // До hardDelete: косвенные ссылки отвязываются и получают
-            // deleted_target_id (docs/data-model.md:148); прямые уйдут
-            // каскадом FK ON DELETE CASCADE.
+            // deleted_target_id (docs/data-model.md:148).
             $this->indirectLinks->unlinkTarget($noteId);
             $this->attachments->deleteByNoteId($noteId);
             $this->notes->hardDelete($noteId);

@@ -34,7 +34,8 @@ export type AccessLevel = 'private' | 'public'
 export type AccessRole = 'owner' | 'editor' | 'viewer'
 export type NoteVisibility = 'public' | 'private'
 export type EdgeState = 'ok' | 'removed'
-export type EdgeType = 'direct' | 'indirect'
+/** Прямые связи удалены (0010_drop_direct_links) — в графе только косвенные. */
+export type EdgeType = 'indirect'
 export type InviteStatus = 'pending'
 export type ArchiveSection = 'notRelevant' | 'deleted'
 export type AttachmentKind = 'image' | 'audio' | 'avatar'
@@ -144,14 +145,7 @@ export interface SearchHit {
   matchedTag: string | null
 }
 
-/** docs/openapi.yaml → DirectLink */
-export interface DirectLink {
-  id: string
-  fromNoteId: string
-  toNoteId: string
-}
-
-/** docs/openapi.yaml → Attachment */
+/** docs/openapi.yaml -> Attachment */
 export interface Attachment {
   id: string
   noteId: string | null

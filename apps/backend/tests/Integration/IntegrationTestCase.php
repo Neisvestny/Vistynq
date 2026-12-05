@@ -130,8 +130,8 @@ abstract class IntegrationTestCase extends TestCase
             )->execute($this->createdCanvasIds);
         }
 
-        // notes.author_id и direct_links.created_by без ON DELETE, поэтому
-        // сначала канвасы (каскад уносит notes/links/tags/access), потом юзеры.
+        // notes.author_id без ON DELETE, поэтому сначала канвасы
+        // (каскад уносит notes/links/tags/access), потом юзеры.
         foreach ($this->createdCanvasIds as $canvasId) {
             $this->canvases->delete($canvasId);
         }

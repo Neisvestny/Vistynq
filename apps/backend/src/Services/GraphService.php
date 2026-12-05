@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace Vistynq\Services;
 
-use Vistynq\Repositories\DirectLinkRepositoryInterface;
 use Vistynq\Repositories\IndirectLinkRepositoryInterface;
 use Vistynq\Repositories\NoteRepositoryInterface;
 use Vistynq\Repositories\TagRepositoryInterface;
@@ -16,13 +15,14 @@ use Vistynq\Repositories\TagRepositoryInterface;
  * Вынесена из CanvasController (roadmap R17 — тонкие контроллеры):
  * здесь только свёртка выборок репозиториев в публикуемую форму, без
  * Request/Response и без доступа к PDO.
+ *
+ * Прямые связи note→note удалены; все рёбра — индиректные ([[wikilink]]).
  */
 final class GraphService
 {
     public function __construct(
         private readonly NoteRepositoryInterface $notes,
         private readonly TagRepositoryInterface $tags,
-        private readonly DirectLinkRepositoryInterface $directLinks,
         private readonly IndirectLinkRepositoryInterface $indirectLinks,
     ) {
     }
@@ -69,53 +69,6 @@ final class GraphService
         }
 
         $edges = [];
-        foreach ($this->directLinks->findEdgesBySource($noteIds) as $row) {
-            if ($row['to_note_id'] === null) {
-                continue;
-            }
-            $to = (string) $row['to_note_id'];
-            $targetCanvasId = $row['target_canvas_id'] ?? null;
-            $targetDeleted = ($row['target_deleted_at'] ?? null) !== null;
-
-            // Кросс-канвасная цель не раскрывается вовсе (прямые всегда того
-            // же канваса — но защищаемся от строк, созданных в обход API).
-            if ($targetCanvasId !== null && $targetCanvasId !== $canvasId) {
-                continue;
-            }
-
-            if (!$targetDeleted) {
-                // Оба конца должны быть видимы, иначе ребро исключается целиком
-                // (docs/api.md: «Узлы/рёбра без доступа к концу исключаются»).
-                if (!isset($visible[$to])) {
-                    continue;
-                }
-                $edges[] = [
-                    'id' => (string) $row['id'],
-                    'type' => 'direct',
-                    'from' => (string) $row['from_note_id'],
-                    'to' => $to,
-                    'state' => 'ok',
-                    'label' => null,
-                ];
-                continue;
-            }
-
-            // Прямая ссылка на soft-deleted цель: маркер «ссылка удалена»
-            // с to = id (чтобы предложить «восстановить») — только авторизованным
-            // и ≥editor (docs/api.md §graph, R12).
-            if ($userId === null || !$this->maySeeSoftDeletedTarget($role)) {
-                continue;
-            }
-            $edges[] = [
-                'id' => (string) $row['id'],
-                'type' => 'direct',
-                'from' => (string) $row['from_note_id'],
-                'to' => $to,
-                'state' => 'removed',
-                'label' => null,
-            ];
-        }
-
         foreach ($this->indirectLinks->findEdgesBySource($noteIds) as $row) {
             $edge = $this->describeIndirectEdge($row, $canvasId, $visible, $userId, $role);
             if ($edge !== null) {
