@@ -26,6 +26,7 @@ export interface CanvasSearchParams {
 export interface CanvasArchiveParams {
   page?: number
   perPage?: number
+  q?: string
 }
 
 export interface PatchNodePositionPayload {
@@ -85,7 +86,7 @@ export const canvasApi = {
   /** Arkhiv kanvasa: arkhivirovannye zametki (≥editor). */
   archive(id: string, params: CanvasArchiveParams = {}): Promise<Paginated<Note>> {
     return request<Paginated<Note>>(`/canvases/${id}/archive`, {
-      query: { page: params.page, perPage: params.perPage },
+      query: { page: params.page, perPage: params.perPage, q: params.q },
     })
   },
 }

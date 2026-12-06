@@ -50,9 +50,10 @@ interface NoteRepositoryInterface
      * Visibility predicate inside: private-заметки видны только автору
      * и владельцу канваса.
      *
+     * @param string|null $search Optional title search query (case-insensitive, literal LIKE)
      * @return array{items: list<array<string,mixed>>, total: int}
      */
-    public function findNotRelevant(string $canvasId, string $userId, int $limit, int $offset): array;
+    public function findNotRelevant(string $canvasId, string $userId, int $limit, int $offset, ?string $search = null): array;
 
     /**
      * Legacy soft-deleted notes. No longer exposed by the archive API; kept

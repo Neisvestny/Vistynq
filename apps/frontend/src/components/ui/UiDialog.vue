@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, getCurrentInstance, ref, watch } from 'vue'
+import { computed, getCurrentInstance, ref, useSlots, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { X } from '@lucide/vue'
 import {
@@ -20,6 +20,8 @@ const props = defineProps<{
   open?: boolean
   /** Keep the dialog open during an in-flight submit. */
   busy?: boolean
+  /** Additional CSS classes for DialogContent (e.g., for min-height). */
+  contentClass?: string
 }>()
 
 const emit = defineEmits<{
@@ -27,6 +29,10 @@ const emit = defineEmits<{
 }>()
 
 const { t } = useI18n()
+
+const slots = useSlots()
+/** Reka.UI подставляет aria-describedby на несуществующий id без описания. */
+const hasDescription = computed(() => Boolean(props.description || slots.description))
 
 /**
  * Vue castira otsutstvuyushchiy Boolean-prop v false, poetomu `props.open !== undefined`
@@ -77,8 +83,9 @@ function onCloseAutoFocus(event: Event) {
     <DialogPortal>
       <DialogOverlay class="ui-dialog__overlay" />
       <DialogContent
-        class="ui-dialog__content"
+        :class="['ui-dialog__content', props.contentClass]"
         :aria-busy="busy || undefined"
+        v-bind="hasDescription ? {} : { 'aria-describedby': undefined }"
         @escape-key-down="onDismiss"
         @pointer-down-outside="onDismiss"
         @close-auto-focus="onCloseAutoFocus"

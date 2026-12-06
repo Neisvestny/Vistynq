@@ -164,8 +164,135 @@ final class ArchiveSearchTest extends IntegrationTestCase
 
     public function testArchiveRequiresEditor(): void
     {
-        $this->assertApiStatus(403, fn (): Response => $this->archiveAs($this->viewerId));
-        $this->assertApiStatus(404, fn (): Response => $this->archiveAs($this->strangerId));
+        $this->assertApiStatus(403, fn (): Response => $this->noteController->archive($this->request(
+            'GET',
+            "/api/v1/canvases/{$this->canvasId}/archive",
+            ['id' => $this->canvasId],
+            null,
+            [],
+            [],
+            $this->viewerId,
+        )));
+        $this->assertApiStatus(404, fn (): Response => $this->noteController->archive($this->request(
+            'GET',
+            "/api/v1/canvases/{$this->canvasId}/archive",
+            ['id' => $this->canvasId],
+            null,
+            [],
+            [],
+            $this->strangerId,
+        )));
+    }
+
+    public function testArchiveSearchByTitle(): void
+    {
+        // Create additional archived notes with different titles
+        $pdo = $this->db->pdo();
+        $id1 = $this->createNote($this->canvasId, $this->ownerId, 'Alpha Task');
+        $pdo->prepare('UPDATE notes SET is_relevant = false WHERE id = :id')->execute(['id' => $id1]);
+        $id2 = $this->createNote($this->canvasId, $this->ownerId, 'Beta Task');
+        $pdo->prepare('UPDATE notes SET is_relevant = false WHERE id = :id')->execute(['id' => $id2]);
+        $id3 = $this->createNote($this->canvasId, $this->ownerId, 'Gamma Report');
+        $pdo->prepare('UPDATE notes SET is_relevant = false WHERE id = :id')->execute(['id' => $id3]);
+
+        // Search by partial title (case-insensitive)
+        $found = $this->archiveAs($this->ownerId, ['q' => 'task']);
+        $ids = array_column($found['items'], 'id');
+        $this->assertCount(2, $ids);
+        $this->assertContains($id1, $ids);
+        $this->assertContains($id2, $ids);
+        $this->assertNotContains($id3, $ids);
+
+        // Search with different case
+        $found = $this->archiveAs($this->ownerId, ['q' => 'TASK']);
+        $this->assertCount(2, $found['items']);
+
+        // Search with no matches
+        $found = $this->archiveAs($this->ownerId, ['q' => 'xyzzy']);
+        $this->assertCount(0, $found['items']);
+
+        // Empty query returns all archived notes
+        $all = $this->archiveAs($this->ownerId);
+        $found = $this->archiveAs($this->ownerId, ['q' => '']);
+        $this->assertSame($all['total'], $found['total']);
+        $this->assertSame(count($all['items']), count($found['items']));
+
+        // Whitespace-only query treated as empty
+        $found = $this->archiveAs($this->ownerId, ['q' => '   ']);
+        $this->assertSame($all['total'], $found['total']);
+    }
+
+    public function testArchiveSearchPagination(): void
+    {
+        // Create many archived notes
+        $pdo = $this->db->pdo();
+        foreach (['Searchable 1', 'Searchable 2', 'Searchable 3', 'Other 1'] as $title) {
+            $id = $this->createNote($this->canvasId, $this->ownerId, $title);
+            $pdo->prepare('UPDATE notes SET is_relevant = false WHERE id = :id')->execute(['id' => $id]);
+        }
+
+        // Page 1 with search
+        $first = $this->archiveAs($this->ownerId, ['page' => '1', 'perPage' => '2', 'q' => 'Searchable']);
+        $this->assertSame(1, $first['page']);
+        $this->assertSame(2, $first['perPage']);
+        $this->assertSame(3, $first['total']);
+        $this->assertCount(2, $first['items']);
+
+        // Page 2 with search
+        $second = $this->archiveAs($this->ownerId, ['page' => '2', 'perPage' => '2', 'q' => 'Searchable']);
+        $this->assertSame(3, $second['total']);
+        $this->assertCount(1, $second['items']);
+        $this->assertSame(
+            [],
+            array_intersect(
+                array_column($first['items'], 'id'),
+                array_column($second['items'], 'id'),
+            ),
+            'страницы архива с поиском не пересекаются',
+        );
+    }
+
+    public function testArchiveSearchTreatsWildcardsLiterally(): void
+    {
+        // Create archived note with wildcard in title
+        $pdo = $this->db->pdo();
+        $id = $this->createNote($this->canvasId, $this->ownerId, '100% done');
+        $pdo->prepare('UPDATE notes SET is_relevant = false WHERE id = :id')->execute(['id' => $id]);
+
+        // Search with literal %
+        $found = $this->archiveAs($this->ownerId, ['q' => '100%']);
+        $this->assertCount(1, $found['items']);
+        $this->assertSame('100% done', $found['items'][0]['title']);
+    }
+
+    public function testArchiveSearchWithAccessControl(): void
+    {
+        // Editor can search archive
+        $found = $this->archiveAs($this->editorId, ['q' => 'рутина']);
+        $this->assertCount(1, $found['items']);
+        $this->assertSame('Рутина', $found['items'][0]['title']);
+
+        // Viewer cannot access archive
+        $this->assertApiStatus(403, fn (): Response => $this->noteController->archive($this->request(
+            'GET',
+            "/api/v1/canvases/{$this->canvasId}/archive",
+            ['id' => $this->canvasId],
+            null,
+            ['q' => 'рутина'],
+            [],
+            $this->viewerId,
+        )));
+
+        // Stranger cannot access archive
+        $this->assertApiStatus(404, fn (): Response => $this->noteController->archive($this->request(
+            'GET',
+            "/api/v1/canvases/{$this->canvasId}/archive",
+            ['id' => $this->canvasId],
+            null,
+            ['q' => 'рутина'],
+            [],
+            $this->strangerId,
+        )));
     }
 
     public function testSearchMatchesTitleCaseInsensitively(): void

@@ -25,9 +25,10 @@ final class ArchiveService
     }
 
     /**
+     * @param string|null $search Optional title search query
      * @return array{items: list<array<string, mixed>>, page: int, perPage: int, total: int}
      */
-    public function get(string $canvasId, string $userId, Pagination $pagination): array
+    public function get(string $canvasId, string $userId, Pagination $pagination, ?string $search = null): array
     {
         // Сначала права (404/403 не подтверждают существование канваса).
         // ≥editor (docs/api.md): viewer видит канвас, но не архив → 403, не 404.
@@ -38,6 +39,7 @@ final class ArchiveService
             $userId,
             $pagination->limit(),
             $pagination->offset(),
+            $search,
         );
 
         $items = array_map(

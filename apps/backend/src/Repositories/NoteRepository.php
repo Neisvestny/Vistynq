@@ -20,7 +20,11 @@ final class NoteRepository implements NoteRepositoryInterface
      */
     public function findById(string $id): ?array
     {
-        $stmt = $this->db->pdo()->prepare('SELECT * FROM notes WHERE id = :id');
+        $stmt = $this->db->pdo()->prepare(
+            'SELECT n.*, u.display_name AS author_display_name'
+            . ' FROM notes n LEFT JOIN users u ON u.id = n.author_id'
+            . ' WHERE n.id = :id'
+        );
         $stmt->execute(['id' => $id]);
         $row = $stmt->fetch(PDO::FETCH_ASSOC);
 
@@ -213,13 +217,20 @@ final class NoteRepository implements NoteRepositoryInterface
     /**
      * Archived notes (docs/data-model.md: is_relevant = false, живые).
      *
+     * @param string|null $search Optional title search query (case-insensitive, literal LIKE)
      * @return array{items: list<array<string,mixed>>, total: int}
      */
-    public function findNotRelevant(string $canvasId, string $userId, int $limit, int $offset): array
+    public function findNotRelevant(string $canvasId, string $userId, int $limit, int $offset, ?string $search = null): array
     {
         [$visible, $visParams] = $this->visibilityCondition($userId);
         $condition = 'n.canvas_id = :canvasId AND n.deleted_at IS NULL AND n.is_relevant = false AND ' . $visible;
         $params = array_merge(['canvasId' => $canvasId], $visParams);
+
+        if ($search !== null && $search !== '') {
+            $like = '%' . self::escapeLike($search) . '%';
+            $condition .= " AND lower(n.title) LIKE lower(:search) ESCAPE '\\'";
+            $params['search'] = $like;
+        }
 
         return [
             'items' => $this->findNotesBy($condition, $params, 'n.updated_at DESC, n.id DESC', $limit, $offset),

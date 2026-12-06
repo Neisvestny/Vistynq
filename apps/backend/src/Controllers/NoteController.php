@@ -126,8 +126,10 @@ final class NoteController
         $userId = AuthMiddleware::userId($request);
         $canvasId = (string) $request->routeParam('id');
         $pagination = Pagination::fromRequest($request);
+        $search = $request->query('q') !== null ? trim((string) $request->query('q')) : null;
+        $search = $search !== '' ? $search : null;
 
-        return Response::json($this->archive->get($canvasId, $userId, $pagination));
+        return Response::json($this->archive->get($canvasId, $userId, $pagination, $search));
     }
 
     public function search(Request $request): Response

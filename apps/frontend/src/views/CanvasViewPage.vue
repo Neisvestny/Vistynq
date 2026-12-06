@@ -15,7 +15,7 @@ import { notesApi } from '@/api/notes'
 import { tagsApi } from '@/api/tags'
 import { notify } from '@/api/notify'
 import type { GraphNode, Note, NoteDetail, Tag } from '@/api/types'
-import ArchivePanel from '@/components/canvas/ArchivePanel.vue'
+import ArchiveDialog from '@/components/canvas/ArchiveDialog.vue'
 import AppBrand from '@/components/AppBrand.vue'
 import CanvasAccessDialog from '@/components/access/CanvasAccessDialog.vue'
 import CanvasBoard from '@/components/canvas/CanvasBoard.vue'
@@ -80,7 +80,8 @@ const userMenuItems = useUserMenuItems()
 const tagMenuOpen = ref(false)
 const importanceMenuOpen = ref(false)
 
-/** Note editor panel (R28). */
+/** Note editor panel (R28). Kept mounted after the first open for close animations. */
+const editorMounted = ref(false)
 const editorOpen = ref(false)
 const editorRef = ref<{ requestClose: (after?: () => void) => boolean } | null>(null)
 const deleteTargetId = ref<string | null>(null)
@@ -241,6 +242,7 @@ function openEditor(nodeId: string) {
     archiveOpen.value = false
     notesStore.select(nodeId)
     editorNoteId.value = nodeId
+    editorMounted.value = true
     editorOpen.value = true
   }
   if (editorOpen.value && !editorRef.value) return
@@ -900,9 +902,9 @@ onBeforeUnmount(() => {
         @close="contextMenu.close()"
       />
 
-      <!-- R28: note editor panel (read-only determined inside) -->
+      <!-- R28: note editor dialog (read-only determined inside) -->
       <NoteEditorModal
-        v-if="editorOpen"
+        v-if="editorMounted"
         ref="editorRef"
         v-model:open="editorOpen"
         :note-id="editorNoteId"
@@ -910,7 +912,7 @@ onBeforeUnmount(() => {
       />
 
       <!-- R29: archive of not relevant/deleted notes (>=editor) -->
-      <ArchivePanel
+      <ArchiveDialog
         v-if="canEditCanvas && archiveOpen"
         v-model:open="archiveOpen"
         :canvas-id="canvasId"

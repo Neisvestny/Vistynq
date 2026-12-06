@@ -96,14 +96,15 @@ final class FakeNoteRepository implements NoteRepositoryInterface
         return $rows;
     }
 
-    public function findNotRelevant(string $canvasId, string $userId, int $limit, int $offset): array
+    public function findNotRelevant(string $canvasId, string $userId, int $limit, int $offset, ?string $search = null): array
     {
         $rows = array_values(array_filter(
             $this->notes,
             fn (array $n): bool => $n['canvas_id'] === $canvasId
                 && ($n['deleted_at'] ?? null) === null
                 && empty($n['is_relevant'])
-                && $this->canSee($n, $userId),
+                && $this->canSee($n, $userId)
+                && ($search === null || $search === '' || str_contains(mb_strtolower((string) $n['title']), mb_strtolower($search))),
         ));
 
         return ['items' => array_slice($rows, $offset, $limit), 'total' => count($rows)];
