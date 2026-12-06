@@ -108,7 +108,7 @@ final class NoteLifecycleTest extends IntegrationTestCase
             'y массив' => ['y' => []],
             'x NAN' => ['x' => NAN],
             'title длиннее 200' => ['title' => str_repeat('з', 201)],
-            'height 59' => ['height' => 59],
+            'height 39' => ['height' => 39],
             'height 401' => ['height' => 401],
             'height 900' => ['height' => 900],
             'height дробное' => ['height' => 120.5],
@@ -126,7 +126,7 @@ final class NoteLifecycleTest extends IntegrationTestCase
 
     /**
      * UI создаёт заметку с фикс-высотой 60 (NEW_NOTE_HEIGHT_PX) — она обязана
-     * пройти валидацию 60..400 и персиститься в notes.height (0007).
+     * пройти валидацию 40..400 и персиститься в notes.height (0007).
      */
     public function testCreateAcceptsExplicitHeight(): void
     {
@@ -380,17 +380,17 @@ final class NoteLifecycleTest extends IntegrationTestCase
 
         $this->assertApiStatus(422, fn (): Response => $this->patchPosition(['x' => 'abc']));
         $this->assertApiStatus(422, fn (): Response => $this->patchPosition(['y' => []]));
-        $this->assertApiStatus(422, fn (): Response => $this->patchPosition(['width' => 59]));
+        $this->assertApiStatus(422, fn (): Response => $this->patchPosition(['width' => 39]));
         $this->assertApiStatus(422, fn (): Response => $this->patchPosition(['width' => 401]));
         $this->assertApiStatus(422, fn (): Response => $this->patchPosition(['width' => 900]));
         $this->assertApiStatus(422, fn (): Response => $this->patchPosition(['width' => 300.5]));
-        $this->assertApiStatus(422, fn (): Response => $this->patchPosition(['height' => 59]));
+        $this->assertApiStatus(422, fn (): Response => $this->patchPosition(['height' => 39]));
         $this->assertApiStatus(422, fn (): Response => $this->patchPosition(['height' => 401]));
         $this->assertApiStatus(422, fn (): Response => $this->patchPosition(['height' => 900]));
         $this->assertApiStatus(422, fn (): Response => $this->patchPosition(['height' => 120.5]));
 
-        // Границы 60..400 валидны (0008_note_size_limits, 0009_note_min_size_60).
-        $boundary = $this->patchPosition(['width' => 60, 'height' => 400], $this->editorId);
+        // Границы 40..400 валидны (0008_note_size_limits, 0009_note_min_size_60, 0012_note_min_size_40).
+        $boundary = $this->patchPosition(['width' => 40, 'height' => 400], $this->editorId);
         $this->assertSame(204, $boundary->status());
 
         $response = $this->patchPosition(['x' => 42.5, 'y' => 10, 'width' => 400, 'height' => 160], $this->editorId);

@@ -5,7 +5,7 @@ export interface CreateNotePayload {
   title?: string
   x?: number
   y?: number
-  /** Fixed height in px (60..400); omitted = auto height by content. */
+  /** Fixed height in px (40..400); omitted = auto height by content. */
   height?: number
 }
 
@@ -14,7 +14,7 @@ export interface CreateNoteFromTextPayload {
   title?: string
   x?: number
   y?: number
-  /** Fixed height in px (60..400); omitted = auto height by content. */
+  /** Fixed height in px (40..400); omitted = auto height by content. */
   height?: number
   onUploadProgress?: (progress: UploadProgress) => void
 }

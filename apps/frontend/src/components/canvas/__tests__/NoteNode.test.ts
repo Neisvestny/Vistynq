@@ -72,7 +72,7 @@ describe('NoteNode resize handles (как рамка выделения в Пе�
     expect(wrapper.findAll('.vue-flow__resize-control')).toHaveLength(8)
   })
 
-  it('resize-end клампит ширину 60..400 и высоту 60..400', async () => {
+  it('resize-end клампит ширину 40..400 и высоту 40..400', async () => {
     const wrapper = mountNode({ canMove: true }, { selected: true })
     const control = wrapper.findComponent(NodeResizeControl)
     expect(control.exists()).toBe(true)
@@ -84,7 +84,7 @@ describe('NoteNode resize handles (как рамка выделения в Пе�
     expect(wrapper.emitted('resize-end')?.[0]?.[0]).toEqual({
       id: 'n1',
       width: 400,
-      height: 60,
+      height: 40,
       x: 10,
       y: 20,
     })
@@ -229,15 +229,15 @@ describe('NoteNode динамический кегль заголовка', () =
     expect(title.style.webkitLineClamp).toBe('unset')
   })
 
-  it('если текст не влезает и на минимуме (12px) — обрезка по строкам + …', async () => {
+  it('если текст не влезает и на минимуме (9px) — обрезка по строкам + …', async () => {
     const wrapper = mountNode()
-    // Даже в 12px текст в 2 строки высотой больше бокса.
+    // Даже в 9px текст в 2 строки высотой больше бокса.
     const title = stubLayout(wrapper, 10, (size) => Math.ceil(size * 1.35 * 2))
 
     await wrapper.setProps({ data: makeData({ fixedHeight: true }) })
     await flushPromises()
 
-    expect(title.style.fontSize).toBe('12px')
+    expect(title.style.fontSize).toBe('9px')
     // влезает 1 строка → line-clamp: 1 (плюс многоточие из CSS)
     expect(title.style.webkitLineClamp).toBe('1')
     // line-clamp требует display: -webkit-box из CSS
@@ -252,9 +252,9 @@ describe('NoteNode динамический кегль заголовка', () =
     await wrapper.setProps({ data: makeData({ fixedHeight: true }) })
     await flushPromises()
 
-    expect(title.style.fontSize).toBe('12px')
+    expect(title.style.fontSize).toBe('9px')
     expect(title.style.display).toBe('')
-    expect(title.style.webkitLineClamp).toBe('6')
+    expect(title.style.webkitLineClamp).toBe('8')
   })
 
   it('авто-высота: кегль базовый — размер заметки меняет только пользователь', async () => {

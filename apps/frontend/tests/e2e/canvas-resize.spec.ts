@@ -8,7 +8,7 @@ import type { BrowserContext, Page } from '@playwright/test'
  * теги — точки по верхней грани + карточка со списком по выделению.
  * Второй сценарий: автоимя «Заметка N» при создании, фикс-высота новой
  * заметки 60 (NEW_NOTE_HEIGHT_PX), кегль заголовка, заполняющий бокс
- * (min 12px + line-clamp), лимиты размера 60..400 (0008, 0009) и режим
+ * (min 9px + line-clamp), лимиты размера 40..400 (0008, 0009, 0012) и режим
  * ресайза (текст скрыт, бокс полупрозрачен).
  * Третий сценарий: на узкой заметке невлезающие точки тегов заменяются
  * счётчиком «+N» (fitDots в NoteNode, docs/ui-ux.md §2).
@@ -254,7 +254,7 @@ test.describe('canvas: note resize handles', () => {
     ).toBeLessThan(5)
   })
 
-  test('автоимя «Заметка N», новая заметка 60px, кегль заполняет бокс, размеры 60..400', async ({
+  test('автоимя «Заметка N», новая заметка 60px, кегль заполняет бокс, размеры 40..400', async ({
     page,
     context,
   }) => {
@@ -419,7 +419,7 @@ test.describe('canvas: note resize handles', () => {
     const grown = growPatchRes.request().postDataJSON() as { width: number; height: number }
     expect(grown.width, 'ширина упёрлась в максимум 400').toBeLessThanOrEqual(400)
     expect(Math.abs(grown.width - 400), 'width = ровно 400 на упоре').toBeLessThan(3)
-    expect(grown.height, 'высота в пределах 60..400').toBeLessThanOrEqual(400)
+    expect(grown.height, 'высота в пределах 40..400').toBeLessThanOrEqual(400)
 
     // Фикс-высота + большой бокс: кегль вырос выше базовых 0.9rem (≈14.4px) —
     // заголовок заполняет бокс. fit срабатывает на конце жеста ресайза.
@@ -442,7 +442,7 @@ test.describe('canvas: note resize handles', () => {
       'контент после fit не вылезает за бокс'
     ).toBeLessThanOrEqual(0)
 
-    // --- Сжимаем до минимума 60×60: кегль упирается в минимум, лишние
+    // --- Сжимаем до минимума 40×40: кегль упирается в минимум, лишние
     // строки обрезаются line-clamp; прокрутки внутри бокса не появляется. ---
     const shrinkPatch = page.waitForResponse(
       (r) => r.request().method() === 'PATCH' && r.url().includes('/nodes/')
@@ -475,8 +475,8 @@ test.describe('canvas: note resize handles', () => {
 
     const shrinkPatchRes = await shrinkPatch
     const shrunk = shrinkPatchRes.request().postDataJSON() as { width: number; height: number }
-    expect(shrunk.width, 'минимум по ширине — 60').toBe(60)
-    expect(shrunk.height, 'минимум по высоте — 60').toBe(60)
+    expect(shrunk.width, 'минимум по ширине — 40').toBe(40)
+    expect(shrunk.height, 'минимум по высоте — 40').toBe(40)
 
     // Кегль доведён до бокса: не ниже минимума, текст либо влез целиком,
     // либо обрезан line-clamp — и в том, и в другом случае контент не вылезает
@@ -486,7 +486,7 @@ test.describe('canvas: note resize handles', () => {
         () => title.evaluate((el) => Number.parseFloat((el as HTMLElement).style.fontSize || '0')),
         { timeout: 5000 }
       )
-      .toBeGreaterThanOrEqual(12)
+      .toBeGreaterThanOrEqual(9)
 
     const fitState = await title.evaluate((el) => ({
       display: (el as HTMLElement).style.display,
@@ -538,7 +538,7 @@ test.describe('canvas: note resize handles', () => {
     })
     expect(patchTags.status(), 'PATCH /notes/… (5 tagIds)').toBe(200)
 
-    // Заметка на минимуме (60px): ряд из пять точек с счётчиком не влезает.
+    // Заметка узкая (60px): ряд из пять точек с счётчиком не влезает.
     const patchNode = await context.request.patch(
       `${API_BASE}/canvases/${canvasId}/nodes/${noteId}`,
       {

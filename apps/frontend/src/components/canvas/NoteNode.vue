@@ -77,14 +77,14 @@ const importance = computed(() => Math.min(5, Math.max(1, props.data.importance)
 const canResize = computed(() => props.draggable || props.data.canMove === true)
 
 /** Geometry limits: width matches notes_width_check, height - notes_height_check (R26). */
-const MIN_WIDTH = 60
+const MIN_WIDTH = 40
 const MAX_WIDTH = 400
-const MIN_HEIGHT = 60
+const MIN_HEIGHT = 40
 const MAX_HEIGHT = 400
 
-/** Кегль заголовка: база из .note-node__title (0.9rem), минимум 0.75rem. */
+/** Кегль заголовка: база из .note-node__title (0.9rem), минимум 9px. */
 const BASE_FONT_PX = 14.4
-const MIN_FONT_PX = 12
+const MIN_FONT_PX = 9
 const TITLE_LINE_HEIGHT = 1.35
 
 const RESIZE_HANDLES: ControlPosition[] = [

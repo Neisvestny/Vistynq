@@ -55,7 +55,7 @@ type MenuContext = PaneMenuContext | NodeMenuContext
 
 /**
  * Высота новой заметки на канвасе, px: фиксированная (а не авто по контенту),
- * нижняя граница диапазона ресайза 60..400 (0009_note_min_size_60).
+ * нижняя граница диапазона ресайза 40..400 (0012_note_min_size_40).
  */
 const NEW_NOTE_HEIGHT_PX = 60
 

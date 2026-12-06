@@ -180,7 +180,7 @@ final class NoteFromTextTest extends IntegrationTestCase
         $this->assertApiStatus(
             422,
             fn (): Response => $this->fromText(
-                ['height' => '59'],
+                ['height' => '39'],
                 $this->upload('h.md', 'текст'),
                 $this->ownerId,
             ),

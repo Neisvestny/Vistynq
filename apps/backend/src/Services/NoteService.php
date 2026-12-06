@@ -51,7 +51,7 @@ final class NoteService
             'title' => 'string|maxLength:200',
             'x' => 'numeric',
             'y' => 'numeric',
-            'height' => 'int|min:60|max:400',
+            'height' => 'int|min:40|max:400',
         ]);
 
         $title = isset($data['title']) && is_string($data['title']) ? trim($data['title']) : '';
@@ -108,7 +108,7 @@ final class NoteService
             'title' => 'string|maxLength:200',
             'x' => 'numeric',
             'y' => 'numeric',
-            'height' => 'int|min:60|max:400',
+            'height' => 'int|min:40|max:400',
         ]);
 
         $title = self::importTitle($fields, (string) ($file['name'] ?? ''));
@@ -225,7 +225,7 @@ final class NoteService
 
     /**
      * PATCH /canvases/{id}/nodes/{noteId}: {x?, y?, width?, height?} (≥editor канваса).
-     * width: целое 60..400; height: целое 60..400, отсутствует/null — высота
+     * width: целое 40..400; height: целое 40..400, отсутствует/null — высота
      * остаётся прежней (сброс в "авто" через API не предусмотрен, docs/api.md).
      *
      * @param array<string, mixed> $data
@@ -238,8 +238,8 @@ final class NoteService
         Validator::assert($data, [
             'x' => 'numeric',
             'y' => 'numeric',
-            'width' => 'int|min:60|max:400',
-            'height' => 'int|min:60|max:400',
+            'width' => 'int|min:40|max:400',
+            'height' => 'int|min:40|max:400',
         ]);
 
         $note = $this->notes->findById($noteId);
