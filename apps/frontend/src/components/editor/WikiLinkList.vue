@@ -29,7 +29,11 @@ watch(
 
 function selectItem(index: number) {
   const item = props.items[index]
-  if (item) props.command(item)
+  try {
+    if (item && typeof props.command === 'function') props.command(item)
+  } catch (error) {
+    console.error('[wikiLink] selectItem failed:', error)
+  }
 }
 
 function onKeyDown(event: KeyboardEvent): boolean {
@@ -46,6 +50,10 @@ function onKeyDown(event: KeyboardEvent): boolean {
     selectItem(selectedIndex.value)
     return true
   }
+  if (event.key === 'Tab') {
+    selectItem(selectedIndex.value)
+    return true
+  }
   return false
 }
 
@@ -55,7 +63,14 @@ defineExpose({ onKeyDown })
 </script>
 
 <template>
-  <div class="wiki-link-list" role="listbox" :aria-label="t('editor.wikiLinkListAria')">
+  <div
+    class="wiki-link-list"
+    role="listbox"
+    :aria-label="t('editor.wikiLinkListAria')"
+    @mouseleave="selectedIndex = 0"
+    @mousedown.stop
+    @pointerdown.stop
+  >
     <button
       v-for="(item, index) in items"
       :key="item.id"
@@ -64,7 +79,9 @@ defineExpose({ onKeyDown })
       :class="{ 'wiki-link-list__item--selected': index === selectedIndex }"
       role="option"
       :aria-selected="index === selectedIndex"
-      @click="selectItem(index)"
+      @mousedown.prevent.stop="selectItem(index)"
+      @click.stop="selectItem(index)"
+      @pointerdown.stop
       @mouseenter="selectedIndex = index"
     >
       <span class="wiki-link-list__title">{{ item.title || t('note.untitled') }}</span>
@@ -99,11 +116,13 @@ defineExpose({ onKeyDown })
   font-size: 0.875rem;
   text-align: left;
   cursor: pointer;
+  position: relative;
+  pointer-events: auto;
 }
 
 .wiki-link-list__item:hover,
 .wiki-link-list__item--selected {
-  background: var(--color-accent-soft, rgba(59, 130, 246, 0.1));
+  background: var(--color-accent-soft, #eaeefc);
   color: var(--color-accent);
 }
 

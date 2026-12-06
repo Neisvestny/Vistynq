@@ -101,13 +101,22 @@ final class Note
      *
      * @return array<string, mixed>
      */
-    public function toDetailArray(string $bodyMd, string $myRole, array $attachments = []): array
-    {
-        return array_merge($this->toArray(), [
+    public function toDetailArray(
+        string $bodyMd,
+        string $myRole,
+        array $attachments = [],
+        ?string $authorDisplayName = null,
+    ): array {
+        $detail = array_merge($this->toArray(), [
             'bodyMd' => $bodyMd,
             'myRole' => $myRole,
             'attachments' => array_values($attachments),
         ]);
+        if ($authorDisplayName !== null && $authorDisplayName !== '') {
+            $detail['authorDisplayName'] = $authorDisplayName;
+        }
+
+        return $detail;
     }
 
     /**

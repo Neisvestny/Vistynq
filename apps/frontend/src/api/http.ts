@@ -5,7 +5,8 @@
  * - 401 -> single-flight refresh (one inflight promise for all parallel
  *   requests) -> one retry of original request; repeated 401 -> logout+redirect;
  * - network error on GET -> one automatic retry;
- * - optional AbortSignal + default 30s timeout; aborted requests do not expire session.
+ * - optional AbortSignal + default 30s timeout; caller aborts surface as
+ *   ABORTED, timeouts as NETWORK, and neither expires the session.
  */
 import { tGlobal } from '@/i18n'
 import type { AccessTokenResponse, ApiErrorBody } from './types'

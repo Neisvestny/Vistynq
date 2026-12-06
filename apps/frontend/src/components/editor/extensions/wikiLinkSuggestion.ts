@@ -43,6 +43,12 @@ function renderSuggestion(): SuggestionRenderer {
     onStart(props) {
       if (!props.clientRect) return
 
+      console.debug('[wikiLinkSuggestion] onStart', {
+        itemsCount: props.items?.length ?? 0,
+        hasCommand: typeof props.command === 'function',
+        query: props.query,
+      })
+
       component = new VueRenderer(WikiLinkList, {
         props,
         editor: props.editor,
@@ -85,7 +91,12 @@ function renderSuggestion(): SuggestionRenderer {
         return true
       }
       const ref = component?.ref as { onKeyDown?: (event: KeyboardEvent) => boolean } | undefined
-      return ref?.onKeyDown?.(props.event) ?? false
+      try {
+        return ref?.onKeyDown?.(props.event) ?? false
+      } catch (error) {
+        console.error('[wikiLinkSuggestion] onKeyDown failed:', error)
+        return false
+      }
     },
     onExit() {
       destroy()

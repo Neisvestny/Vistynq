@@ -1,12 +1,17 @@
 <script setup lang="ts">
 /**
- * Note editor panel (R28): load NoteDetail, manifest/body draft,
+ * Note editor (R28): load NoteDetail, manifest/body draft,
  * Tiptap, save PATCH -> PUT body -> PUT visibility,
  * read-only mode (R32).
+ *
+ * The editor lives in a centered modal dialog. Business logic (draft diff,
+ * validation, requests, unsaved guard, attachments) is unchanged; only the
+ * presentation and the real save-status indicator are new.
  */
-import { computed, ref, watch } from 'vue'
+import { computed, nextTick, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import type { Editor } from '@tiptap/vue-3'
+import { AlertCircle, Check, Loader2 } from '@lucide/vue'
 import { accessApi } from '@/api/access'
 import { attachmentsApi } from '@/api/attachments'
 import { ApiError } from '@/api/http'
@@ -16,11 +21,11 @@ import { tagsApi } from '@/api/tags'
 import type { Attachment, NoteDetail, Tag } from '@/api/types'
 import MarkdownEditor from '@/components/editor/MarkdownEditor.vue'
 import ManifestForm from '@/components/note/ManifestForm.vue'
+import NoteEditorDialog from '@/components/note/NoteEditorDialog.vue'
 import NoteFilesSection, { type PendingUpload } from '@/components/note/NoteFilesSection.vue'
 import UiBadge from '@/components/ui/UiBadge.vue'
 import UiButton from '@/components/ui/UiButton.vue'
 import UiDialog from '@/components/ui/UiDialog.vue'
-import UiSheet from '@/components/ui/UiSheet.vue'
 import {
   buildSavePlan,
   draftFromDetail,
@@ -32,17 +37,12 @@ import {
 import { useAccessGuard } from '@/composables/useAccessGuard'
 import { useCanvasStore } from '@/stores/canvas'
 import { useNotesStore } from '@/stores/notes'
-import { useUiStore, type NoteEditorSide } from '@/stores/ui'
 import { matchesImageMime } from '@/lib/fileType'
 
-const props = withDefaults(
-  defineProps<{
-    open: boolean
-    noteId: string | null
-    side?: NoteEditorSide
-  }>(),
-  { side: undefined }
-)
+const props = defineProps<{
+  open: boolean
+  noteId: string | null
+}>()
 
 const emit = defineEmits<{
   'update:open': [value: boolean]
@@ -51,7 +51,6 @@ const emit = defineEmits<{
 
 const canvasStore = useCanvasStore()
 const notesStore = useNotesStore()
-const uiStore = useUiStore()
 const { t } = useI18n()
 
 const detail = ref<NoteDetail | null>(null)
@@ -60,9 +59,11 @@ const baseline = ref<NoteDraft>(emptyDraft())
 const loading = ref(false)
 const saving = ref(false)
 const loadError = ref<ApiError | null>(null)
+const saveError = ref(false)
 const attachments = ref<Attachment[]>([])
 const pendingUploads = ref<PendingUpload[]>([])
 const editorRef = ref<Editor | null>(null)
+const titleInputRef = ref<HTMLInputElement | null>(null)
 const imageInputRef = ref<HTMLInputElement | null>(null)
 let requestSeq = 0
 const discardOpen = ref(false)
@@ -75,7 +76,8 @@ const IMAGE_EXTS = ['png', 'jpg', 'jpeg', 'gif', 'webp']
 const AUDIO_EXTS = ['mp3', 'ogg', 'wav']
 const TEXT_EXTS = ['md', 'txt']
 
-const side = computed<NoteEditorSide>(() => props.side ?? uiStore.noteEditorSide)
+type SaveStatus = 'loading' | 'load-error' | 'saving' | 'save-error' | 'dirty' | 'saved'
+
 const dirty = computed(() => isDraftDirty(baseline.value, draft.value))
 
 const guard = useAccessGuard(
@@ -93,6 +95,41 @@ const graphTags = computed<Tag[]>(() => canvasStore.tags)
 const noteCandidates = computed(() =>
   notesStore.nodes.map((node) => ({ id: node.id, title: node.title }))
 )
+
+const headerTitle = computed(() => draft.value.manifest.title.trim() || t('note.untitled'))
+
+const titleError = computed(() => {
+  const error = validateManifest(draft.value.manifest).find(
+    (message) => message === t('note.titleRequired') || message === t('note.titleTooLong')
+  )
+  return error ?? null
+})
+
+const saveStatus = computed<SaveStatus>(() => {
+  if (loading.value) return 'loading'
+  if (loadError.value) return 'load-error'
+  if (saving.value) return 'saving'
+  if (saveError.value) return 'save-error'
+  if (dirty.value) return 'dirty'
+  return 'saved'
+})
+
+const statusLabel = computed(() => {
+  switch (saveStatus.value) {
+    case 'loading':
+      return t('note.statusLoading')
+    case 'load-error':
+      return t('note.statusLoadError')
+    case 'saving':
+      return t('note.statusSaving')
+    case 'save-error':
+      return t('note.statusSaveError')
+    case 'dirty':
+      return t('note.statusUnsaved')
+    default:
+      return t('note.statusSaved')
+  }
+})
 
 function emptyDraft(): NoteDraft {
   return {
@@ -122,6 +159,7 @@ async function loadNote(noteId: string): Promise<void> {
   const current = ++requestSeq
   loading.value = true
   loadError.value = null
+  saveError.value = false
   try {
     const loaded = await notesApi.get(noteId)
     if (current !== requestSeq) return
@@ -132,23 +170,52 @@ async function loadNote(noteId: string): Promise<void> {
   } finally {
     if (current === requestSeq) loading.value = false
   }
+
+  if (current === requestSeq && detail.value && !readOnly.value) {
+    await nextTick()
+    titleInputRef.value?.focus({ preventScroll: true })
+  }
 }
 
 watch(
   [() => props.open, () => props.noteId],
   ([open, noteId]) => {
     if (!open || !noteId) {
-      detail.value = null
-      loadError.value = null
-      attachments.value = []
+      // Keep detail/attachments through the leave animation; the dialog is
+      // hidden immediately and the next open resets them before loading.
+      requestSeq++
+      loading.value = false
       pendingUploads.value = []
       editorRef.value = null
       return
     }
+    detail.value = null
+    draft.value = emptyDraft()
+    baseline.value = emptyDraft()
+    attachments.value = []
+    pendingUploads.value = []
+    loadError.value = null
+    saveError.value = false
+    editorRef.value = null
     void loadNote(noteId)
   },
   { immediate: true }
 )
+
+watch(
+  draft,
+  () => {
+    if (!saving.value && saveError.value) saveError.value = false
+  },
+  { deep: true }
+)
+
+function onTitleInput(event: Event): void {
+  draft.value.manifest = {
+    ...draft.value.manifest,
+    title: (event.target as HTMLInputElement).value,
+  }
+}
 
 async function createTag(name: string): Promise<void> {
   const canvasId = canvasStore.canvas?.id
@@ -181,6 +248,7 @@ async function save(): Promise<void> {
 
   const plan = buildSavePlan(baseline.value, draft.value)
   saving.value = true
+  saveError.value = false
   try {
     let last: NoteDetail | undefined
     if (plan.manifestPatch) {
@@ -198,6 +266,7 @@ async function save(): Promise<void> {
     applyDetail(saved)
     emit('saved', saved, plan)
   } catch (error) {
+    saveError.value = true
     notify({
       title: t('note.saveFailed'),
       description: error instanceof ApiError ? error.message : undefined,
@@ -205,6 +274,9 @@ async function save(): Promise<void> {
     })
   } finally {
     saving.value = false
+    if (!saveError.value) {
+      requestClose()
+    }
   }
 }
 
@@ -244,7 +316,7 @@ watch(discardOpen, (open) => {
 
 defineExpose({ requestClose })
 
-function onSheetOpenChange(value: boolean): void {
+function onDialogOpenChange(value: boolean): void {
   if (value) {
     emit('update:open', true)
     return
@@ -449,30 +521,37 @@ async function onMediaError(attachment: Attachment): Promise<void> {
 </script>
 
 <template>
-  <UiSheet
+  <NoteEditorDialog
     :open="open && noteId !== null"
-    :side="side"
-    :wide="true"
-    :prevent-close="dirty"
-    @update:open="onSheetOpenChange"
+    :prevent-close="dirty || saving"
+    @update:open="onDialogOpenChange"
     @close-request="requestClose"
   >
-    <template #title>
-      <span class="note-editor__heading">
-        <span class="note-editor__title" :title="detail?.title || t('note.untitled')">
-          {{ detail?.title || t('note.untitled') }}
-        </span>
-        <UiBadge v-if="readOnly && detail">{{ t('note.readOnly') }}</UiBadge>
-        <button
-          type="button"
-          class="note-editor__side-toggle"
-          :title="side === 'right' ? t('note.movePanelLeft') : t('note.movePanelRight')"
-          :aria-label="side === 'right' ? t('note.movePanelLeft') : t('note.movePanelRight')"
-          @click="uiStore.toggleNoteEditorSide()"
-        >
-          {{ side === 'right' ? '⇤' : '⇥' }}
-        </button>
+    <template #title>{{ headerTitle }}</template>
+
+    <template #status>
+      <span
+        class="note-editor__status"
+        :class="`note-editor__status--${saveStatus}`"
+        role="status"
+        aria-live="polite"
+      >
+        <Loader2
+          v-if="saveStatus === 'loading' || saveStatus === 'saving'"
+          :size="14"
+          class="note-editor__spin"
+          aria-hidden="true"
+        />
+        <AlertCircle
+          v-else-if="saveStatus === 'save-error' || saveStatus === 'load-error'"
+          :size="14"
+          aria-hidden="true"
+        />
+        <Check v-else-if="saveStatus === 'saved'" :size="14" aria-hidden="true" />
+        <span v-else class="note-editor__status-dot" aria-hidden="true" />
+        {{ statusLabel }}
       </span>
+      <UiBadge v-if="readOnly && detail">{{ t('note.readOnly') }}</UiBadge>
     </template>
 
     <div v-if="loading" class="note-editor__state" aria-busy="true">{{ t('note.loading') }}</div>
@@ -491,67 +570,109 @@ async function onMediaError(attachment: Attachment): Promise<void> {
       </UiButton>
     </div>
 
-    <template v-else-if="detail">
-      <ManifestForm
-        :model-value="draft.manifest"
-        :tags="graphTags"
-        :can-edit="canEdit"
-        :can-manage-visibility="canManageVisibility && !readOnly"
-        :can-create-tags="canCreateTags"
-        :author-id="detail.authorId"
-        @update:model-value="draft.manifest = $event"
-        @create-tag="createTag"
-      />
+    <div v-else-if="detail" class="note-editor">
+      <div class="note-editor__main">
+        <section class="note-editor__title-block">
+          <label class="note-editor__title-label" for="note-editor-title">
+            {{ t('note.titleLabel') }}
+          </label>
+          <input
+            id="note-editor-title"
+            ref="titleInputRef"
+            class="note-editor__title-input"
+            :value="draft.manifest.title"
+            :disabled="readOnly"
+            :placeholder="t('note.titlePlaceholder')"
+            :maxlength="200"
+            :aria-invalid="titleError ? 'true' : undefined"
+            :aria-describedby="titleError ? 'note-editor-title-error' : undefined"
+            @input="onTitleInput"
+          />
+          <p
+            v-if="titleError"
+            id="note-editor-title-error"
+            class="note-editor__title-error"
+            role="alert"
+          >
+            {{ titleError }}
+          </p>
+        </section>
 
-      <section class="note-editor__body">
-        <h3 class="note-editor__section-title">{{ t('note.content') }}</h3>
-        <MarkdownEditor
-          v-model="draft.bodyMd"
-          :editable="!readOnly"
-          :note-candidates="noteCandidates"
-          :current-note-id="detail.id"
-          :can-upload-files="!readOnly"
-          @ready="onEditorReady"
-          @files-drop="handleEditorFilesDrop"
-          @pick-image="onPickImage"
-        />
-        <input
-          ref="imageInputRef"
-          type="file"
-          accept="image/png,image/jpeg,image/gif,image/webp"
-          class="note-editor__file-input"
-          multiple
-          @change="onImageInputChange"
-        />
-      </section>
+        <section class="note-editor__content">
+          <MarkdownEditor
+            v-model="draft.bodyMd"
+            :editable="!readOnly"
+            :note-candidates="noteCandidates"
+            :current-note-id="detail.id"
+            :can-upload-files="!readOnly"
+            @ready="onEditorReady"
+            @files-drop="handleEditorFilesDrop"
+            @pick-image="onPickImage"
+          />
+          <input
+            ref="imageInputRef"
+            type="file"
+            accept="image/png,image/jpeg,image/gif,image/webp"
+            class="note-editor__file-input"
+            multiple
+            @change="onImageInputChange"
+          />
+        </section>
 
-      <NoteFilesSection
-        :attachments="attachments"
-        :pending-uploads="pendingUploads"
-        :can-edit="!readOnly"
-        @delete="onDeleteAttachment"
-        @dismiss-upload="dismissPendingUpload"
-        @media-error="onMediaError"
-      />
-    </template>
+        <NoteFilesSection
+          :attachments="attachments"
+          :pending-uploads="pendingUploads"
+          :can-edit="!readOnly"
+          @delete="onDeleteAttachment"
+          @dismiss-upload="dismissPendingUpload"
+          @media-error="onMediaError"
+        />
+      </div>
+
+      <aside class="note-editor__properties" :aria-label="t('note.properties')">
+        <h3 class="note-editor__properties-title">{{ t('note.properties') }}</h3>
+        <ManifestForm
+          :model-value="draft.manifest"
+          :tags="graphTags"
+          :can-edit="canEdit"
+          :can-manage-visibility="canManageVisibility && !readOnly"
+          :can-create-tags="canCreateTags"
+          :author-id="detail.authorId"
+          :author-name="detail.authorDisplayName ?? null"
+          @update:model-value="draft.manifest = $event"
+          @create-tag="createTag"
+        />
+      </aside>
+    </div>
 
     <template #footer>
-      <div v-if="detail && !readOnly" class="note-editor__footer">
-        <UiButton type="button" variant="primary" :disabled="!dirty || saving" @click="save">
-          {{ saving ? t('note.saving') : t('note.save') }}
-        </UiButton>
-        <UiButton type="button" variant="ghost" :disabled="saving" @click="requestClose()">
-          {{ t('note.close') }}
-        </UiButton>
-        <span v-if="dirty" class="note-editor__dirty">{{ t('note.unsavedChanges') }}</span>
-      </div>
-      <div v-else-if="detail" class="note-editor__footer">
-        <UiButton type="button" variant="ghost" @click="requestClose()">{{
-          t('note.close')
-        }}</UiButton>
+      <div v-if="detail" class="note-editor__footer">
+        <span
+          class="note-editor__footer-hint"
+          :class="{ 'note-editor__footer-hint--error': saveStatus === 'save-error' }"
+        >
+          <template v-if="saveStatus === 'save-error'">{{ t('note.saveFailed') }}</template>
+          <template v-else-if="saveStatus === 'dirty'">{{ t('note.unsavedChanges') }}</template>
+        </span>
+        <div class="note-editor__footer-actions">
+          <UiButton type="button" variant="ghost" :disabled="saving" @click="requestClose()">
+            {{ t('note.close') }}
+          </UiButton>
+          <UiButton
+            v-if="!readOnly"
+            type="button"
+            variant="primary"
+            :disabled="!dirty || saving || Boolean(titleError)"
+            :aria-busy="saving || undefined"
+            @click="save"
+          >
+            <Loader2 v-if="saving" :size="16" class="note-editor__spin" aria-hidden="true" />
+            {{ saving ? t('note.saving') : t('note.save') }}
+          </UiButton>
+        </div>
       </div>
     </template>
-  </UiSheet>
+  </NoteEditorDialog>
 
   <UiDialog
     v-model:open="discardOpen"
@@ -570,79 +691,227 @@ async function onMediaError(attachment: Attachment): Promise<void> {
 </template>
 
 <style scoped>
+.note-editor {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 300px;
+  gap: var(--space-5);
+  align-items: start;
+}
+
+.note-editor__main {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-5);
+  min-width: 0;
+}
+
+.note-editor__title-block {
+  display: grid;
+  gap: var(--space-1);
+}
+
+.note-editor__title-label {
+  color: var(--color-text-muted);
+  font-size: var(--font-size-xs);
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.note-editor__title-input {
+  width: 100%;
+  padding: 0.15rem 0 0.35rem;
+  border: 0;
+  border-bottom: 2px solid var(--color-border);
+  border-radius: 0;
+  background: transparent;
+  color: var(--color-text);
+  font-size: clamp(1.5rem, 2.4vw, 2rem);
+  font-weight: 700;
+  line-height: 1.2;
+  letter-spacing: -0.02em;
+  transition: border-color var(--transition-fast);
+}
+
+.note-editor__title-input::placeholder {
+  color: var(--color-text-faint);
+  font-weight: 600;
+}
+
+.note-editor__title-input:focus {
+  outline: none;
+  border-bottom-color: var(--color-accent);
+}
+
+.note-editor__title-input:focus-visible {
+  outline: none;
+}
+
+.note-editor__title-input:disabled {
+  border-bottom-color: transparent;
+  color: var(--color-text-muted);
+}
+
+.note-editor__title-error {
+  margin: 0;
+  color: var(--color-danger);
+  font-size: var(--font-size-xs);
+}
+
+.note-editor__content {
+  min-width: 0;
+}
+
+.note-editor__properties {
+  min-width: 0;
+  padding: var(--space-4);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--color-surface-alt);
+}
+
+.note-editor__properties-title {
+  margin: 0 0 var(--space-3);
+  color: var(--color-text-muted);
+  font-size: var(--font-size-xs);
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.note-editor__status {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 0.3rem;
+  padding: 0.25rem 0.55rem;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-full);
+  background: var(--color-surface-alt);
+  color: var(--color-text-muted);
+  font-size: var(--font-size-xs);
+  font-weight: 600;
+  line-height: 1;
+  white-space: nowrap;
+}
+
+.note-editor__status--saved {
+  color: var(--color-success);
+}
+
+.note-editor__status--dirty {
+  color: var(--color-warning);
+}
+
+.note-editor__status--saving,
+.note-editor__status--loading {
+  color: var(--color-accent);
+}
+
+.note-editor__status--save-error,
+.note-editor__status--load-error {
+  color: var(--color-danger);
+}
+
+.note-editor__status-dot {
+  width: 0.4rem;
+  height: 0.4rem;
+  border-radius: 50%;
+  background: currentColor;
+}
+
+.note-editor__spin {
+  animation: note-editor-spin 0.8s linear infinite;
+}
+
+@keyframes note-editor-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.note-editor__state {
+  padding: var(--space-4) 0;
+  color: var(--color-text-muted);
+  font-size: var(--font-size-sm);
+}
+
+.note-editor__state-detail {
+  margin: 0.25rem 0 0.75rem;
+  font-size: var(--font-size-xs);
+}
+
+.note-editor__footer {
+  display: flex;
+  flex: 1 1 auto;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  width: 100%;
+}
+
+.note-editor__footer-hint {
+  color: var(--color-text-muted);
+  font-size: var(--font-size-xs);
+}
+
+.note-editor__footer-hint--error {
+  color: var(--color-danger);
+}
+
+.note-editor__footer-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin-left: auto;
+}
+
 .note-editor__discard-actions {
   display: flex;
   flex-wrap: wrap;
   gap: var(--space-2);
 }
 
-.note-editor__heading {
-  display: flex;
-  align-items: center;
-  gap: var(--space-2);
-  width: 100%;
-  min-width: 0;
-}
-
-.note-editor__title {
-  min-width: 0;
-  overflow: hidden;
-  white-space: nowrap;
-  text-overflow: ellipsis;
-}
-
-.note-editor__heading :deep(.ui-badge) {
-  flex: 0 0 auto;
-}
-
-.note-editor__side-toggle {
-  flex: 0 0 auto;
-  margin-left: auto;
-  padding: 0.1rem 0.4rem;
-  border: 1px solid var(--color-border);
-  border-radius: 6px;
-  background: transparent;
-  color: var(--color-text);
-  cursor: pointer;
-}
-
-.note-editor__state {
-  padding: 1rem;
-  color: var(--color-text-muted);
-  font-size: 0.9rem;
-}
-
-.note-editor__state-detail {
-  margin: 0.25rem 0 0.75rem;
-  font-size: 0.85rem;
-}
-
-.note-editor__body {
-  padding: 0 1rem 1rem;
-}
-
-.note-editor__section-title {
-  margin: 0 0 0.5rem;
-  color: var(--color-text-muted);
-  font-size: 0.8rem;
-  font-weight: 600;
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
-}
-
-.note-editor__footer {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 0.5rem;
-}
-
-.note-editor__dirty {
-  color: var(--color-text-muted);
-  font-size: 0.8rem;
-}
-
 .note-editor__file-input {
   display: none;
+}
+
+@media (max-width: 1024px) {
+  .note-editor {
+    grid-template-columns: minmax(0, 1fr) 260px;
+    gap: var(--space-4);
+  }
+}
+
+@media (max-width: 820px) {
+  .note-editor {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .note-editor__properties {
+    padding: var(--space-4);
+  }
+}
+
+@media (max-width: 375px) {
+  .note-editor__main {
+    gap: var(--space-4);
+  }
+
+  .note-editor__footer-actions {
+    width: 100%;
+    margin-left: 0;
+  }
+
+  .note-editor__footer-actions :deep(.ui-btn) {
+    flex: 1 1 auto;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .note-editor__spin {
+    animation: none;
+  }
 }
 </style>

@@ -145,6 +145,7 @@ final class NoteService
             (string) $ctx['note']['body_md'],
             $this->access->describeNoteRole($ctx),
             $this->attachmentPayloads($noteId),
+            self::authorDisplayName($ctx['note']),
         );
     }
 
@@ -422,7 +423,21 @@ final class NoteService
             (string) $ctx['note']['body_md'],
             $this->access->describeNoteRole($ctx),
             $this->attachmentPayloads($noteId),
+            self::authorDisplayName($ctx['note']),
         );
+    }
+
+    /**
+     * Display name of the note author, read from the users join in
+     * NoteRepository::findById. Null when the account no longer exists.
+     *
+     * @param array<string, mixed> $note
+     */
+    private static function authorDisplayName(array $note): ?string
+    {
+        $name = $note['author_display_name'] ?? null;
+
+        return is_string($name) && $name !== '' ? $name : null;
     }
 
     /**

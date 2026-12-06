@@ -158,7 +158,8 @@ function isAudio(attachment: Attachment): boolean {
 
 <style scoped>
 .note-files {
-  padding: 0 1rem 1rem;
+  padding: var(--space-4) 0 0;
+  border-top: 1px solid var(--color-border);
 }
 
 .note-files__header {

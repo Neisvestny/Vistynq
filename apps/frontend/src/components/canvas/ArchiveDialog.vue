@@ -161,10 +161,7 @@ watch(
   }
 )
 
-watch(
-  () => searchQuery.value,
-  onSearchChange
-)
+watch(() => searchQuery.value, onSearchChange)
 </script>
 
 <template>
@@ -176,7 +173,9 @@ watch(
   >
     <div class="archive-dialog">
       <div class="archive-dialog__search">
-        <label for="archive-search" class="archive-dialog__search-label">{{ t('archive.searchLabel') }}</label>
+        <label for="archive-search" class="archive-dialog__search-label">{{
+          t('archive.searchLabel')
+        }}</label>
         <input
           id="archive-search"
           v-model="searchQuery"
@@ -188,12 +187,7 @@ watch(
         />
       </div>
 
-      <div
-        id="archive-list"
-        class="archive-dialog__list"
-        role="list"
-        :aria-busy="loading"
-      >
+      <div id="archive-list" class="archive-dialog__list" role="list" :aria-busy="loading">
         <div v-if="loading" class="archive-dialog__skeleton" aria-busy="true">
           <div v-for="row in 3" :key="row" class="archive-dialog__skeleton-row" />
         </div>
@@ -207,12 +201,7 @@ watch(
           {{ t('archive.empty') }}
         </p>
 
-        <article
-          v-for="note in items"
-          :key="note.id"
-          class="archive-dialog__item"
-          role="listitem"
-        >
+        <article v-for="note in items" :key="note.id" class="archive-dialog__item" role="listitem">
           <div class="archive-dialog__item-main">
             <p class="archive-dialog__item-title" :title="noteTitle(note)">{{ noteTitle(note) }}</p>
             <div v-if="tagNames(note).length" class="archive-dialog__tags">
@@ -331,8 +320,12 @@ watch(
 }
 
 @keyframes skeleton-shimmer {
-  0% { background-position: 200% 0; }
-  100% { background-position: -200% 0; }
+  0% {
+    background-position: 200% 0;
+  }
+  100% {
+    background-position: -200% 0;
+  }
 }
 
 .archive-dialog__error {

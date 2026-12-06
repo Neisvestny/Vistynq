@@ -131,6 +131,8 @@ export interface NoteDetail extends Note {
   bodyMd: string
   myRole: 'owner' | 'editor' | 'viewer' | 'author'
   attachments: Attachment[]
+  /** Author display name; absent/null when the account no longer exists. */
+  authorDisplayName?: string | null
 }
 
 /** docs/openapi.yaml → SearchHit */

@@ -180,7 +180,6 @@ watch(
   border: 1px solid var(--color-border);
   border-radius: var(--radius-md, 10px);
   background: var(--color-surface);
-  overflow: hidden;
 }
 
 .markdown-editor--readonly {
@@ -188,10 +187,14 @@ watch(
 }
 
 .markdown-editor__content {
-  min-height: 260px;
-  max-height: 60vh;
-  overflow: auto;
+  min-height: 340px;
   padding: 0.9rem 1rem;
+}
+
+@media (max-width: 600px) {
+  .markdown-editor__content {
+    min-height: 240px;
+  }
 }
 
 .markdown-editor__readonly {

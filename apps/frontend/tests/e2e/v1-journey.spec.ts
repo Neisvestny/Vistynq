@@ -6,10 +6,9 @@ import type { APIRequestContext, BrowserContext } from '@playwright/test'
  * note → link → public-link.
  *
  * Включён в R16: работающие шаги идут подряд (workers=1, fullyParallel=false —
- * делят module-state accessToken/canvasId). Остаются пропущенными:
- *   - «link» — связь создаётся только через [[wikilink]] в теле заметки
- *     (прямые связи note→note удалены из продукта);
- *   - «public-link» — PUT /canvases/{id}/access-level ещё нет (R31).
+ * делят module-state accessToken/canvasId/noteIds). Связи создаются только
+ * через [[wikilink]] в теле заметки (прямые связи note→note удалены), а
+ * публичный доступ включается через PUT /canvases/{id}/access-level.
  *
  * Verify: без подтверждённого email login отвечает 403 EMAIL_NOT_VERIFIED
  * (R21/R35) — токен берётся из письма в Mailpit API (:8025).
@@ -46,6 +45,8 @@ test.describe('v1 journey: register → verify → canvas → note → link → 
   let accessToken: string | null = null
   let canvasId: string | null = null
   let notesCreated = false
+  /** title → id, заполняется ensureNotes; нужен для wikilink/public шагов. */
+  const noteIds: Record<string, string> = {}
 
   function credentials(): { email: string; password: string } {
     return { email: uniqueEmail, password }
@@ -158,6 +159,13 @@ test.describe('v1 journey: register → verify → canvas → note → link → 
         data: note,
       })
       expect(res.status(), `POST /canvases/…/notes (${note.title}) → ${res.status()}`).toBe(201)
+
+      const created = (await res.json()) as { id?: string }
+      expect(
+        created.id,
+        `POST /canvases/…/notes (${note.title}) вернул заметку без id`
+      ).toBeTruthy()
+      noteIds[note.title] = created.id as string
     }
 
     notesCreated = true
@@ -262,13 +270,33 @@ test.describe('v1 journey: register → verify → canvas → note → link → 
 
   // Связи создаются только через wikilink-разметку в теле заметки:
   // прямые связи (POST /links/direct) удалены из API и UI.
-  test.skip('create a link between notes (wikilink)', async () => {
-    expect(accessToken).toBeTruthy()
-    expect(canvasId).toBeTruthy()
+  test('create a link between notes (wikilink)', async ({ request }) => {
+    await ensureNotes(request)
 
-    // Шаг включим, когда будет готов сценарий:
-    //   1) POST /canvases/{id}/notes/{noteId}/body с wikilink `[[Заметка B]]`,
-    //   2) проверить, что рёбра появились в GET /canvases/{id}/graph.
+    const canvas = await ensureCanvas(request)
+    const token = await ensureToken(request)
+    const headers = { Authorization: `Bearer ${token}` }
+
+    const sourceId = noteIds['Заметка A']
+    const targetId = noteIds['Заметка B']
+    expect(sourceId, 'ensureNotes должен помнить id заметки A').toBeTruthy()
+    expect(targetId, 'ensureNotes должен помнить id заметки B').toBeTruthy()
+
+    const body = await request.put(`${API_BASE}/notes/${sourceId}/body`, {
+      headers,
+      data: { bodyMd: 'См. [[Заметка B]]' },
+    })
+    expect(body.status(), 'PUT /notes/{id}/body').toBe(200)
+
+    const graph = await request.get(`${API_BASE}/canvases/${canvas}/graph`, { headers })
+    expect(graph.status(), 'GET /canvases/{id}/graph').toBe(200)
+
+    const payload = (await graph.json()) as {
+      edges: Array<{ from: string; to: string; type: string }>
+    }
+    expect(payload.edges).toEqual(
+      expect.arrayContaining([expect.objectContaining({ from: sourceId, to: targetId })])
+    )
   })
 
   test('graph renders nodes (R25 replaces read-only board)', async ({ page, context }) => {
@@ -279,28 +307,29 @@ test.describe('v1 journey: register → verify → canvas → note → link → 
     await page.goto(`/canvas/${canvasId}`)
     await expect(page.getByText('Заметка A')).toBeVisible()
     await expect(page.getByText('Заметка B')).toBeVisible()
-    // рёбра появятся в DOM после R18/R25 (сейчас read-only борд рисует только ноды)
-    // await expect(page.locator('.vue-flow__edge')).toHaveCount(1)
+    // Само ребро проверяется через API в тесте wikilink выше: борд рисует
+    // только то, что вернул GET /canvases/{id}/graph.
   })
 
-  // R31: PUT /canvases/{id}/access-level {level:'public'} ещё нет
-  // в routes.php, slug ниже — заглушка; включим после публичного доступа.
-  test.skip('public link opens shared view without login', async ({ browser }) => {
-    expect(accessToken).toBeTruthy()
+  test('public link opens shared view without login', async ({ browser, request }) => {
+    const canvas = await ensureCanvas(request)
+    const token = await ensureToken(request)
 
-    // Для R31:
-    // const res = await request.put(`${API_BASE}/canvases/${canvasId}/access-level`, {
-    //   headers: { Authorization: `Bearer ${accessToken}` },
-    //   data: { level: 'public' },
-    // })
-    // const slug = (await res.json()).publicSlug
-    const slug = 'todo-public-slug'
+    const res = await request.put(`${API_BASE}/canvases/${canvas}/access-level`, {
+      headers: { Authorization: `Bearer ${token}` },
+      data: { level: 'public' },
+    })
+    expect(res.status(), 'PUT /canvases/{id}/access-level').toBe(200)
+
+    const { publicSlug } = (await res.json()) as { publicSlug?: string }
+    expect(publicSlug, 'public access-level должен вернуть publicSlug').toBeTruthy()
 
     // чистый контекст без кук/токенов — анонимный доступ
     const anonContext = await browser.newContext()
     const anonPage = await anonContext.newPage()
-    await anonPage.goto(`http://localhost:5173/shared/canvas/${slug}`)
+    await anonPage.goto(`http://localhost:5173/shared/canvas/${publicSlug}`)
     await expect(anonPage.locator('.shared-banner')).toBeVisible()
+    await expect(anonPage.getByRole('heading', { name: CANVAS_TITLE })).toBeVisible()
     await anonContext.close()
   })
 })

@@ -87,7 +87,7 @@ flowchart LR
 │           │   ├── note/           # NoteEditorModal, ManifestForm,
 │           │   │                   # AttachmentList, AudioPlayer, DropZone
 │           │   ├── editor/         # Tiptap-обвязка + расширение WikiLink
-│           │   ├── share/          # AccessDialog, InviteForm
+│           │   ├── access/         # CanvasAccessDialog, ResourceAccessPanel
 │           │   └── ui/             # Button, Modal, Toast, Dropdown… (свой CSS)
 │           ├── composables/        # useGraph, useDropFiles, useDebounce,
 │           │                       # useAccessGuard, useContextMenu

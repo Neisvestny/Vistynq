@@ -134,7 +134,10 @@ test.describe('archive dialog', () => {
     // Dialog should be centered modal (not side panel)
     await expect(dialog).toHaveClass(/ui-dialog__content/)
     await expect(dialog.locator('#archive-search')).toBeVisible()
-    await expect(dialog.locator('#archive-search')).toHaveAttribute('placeholder', 'Поиск по названию…')
+    await expect(dialog.locator('#archive-search')).toHaveAttribute(
+      'placeholder',
+      'Поиск по названию…'
+    )
 
     // All 5 notes visible initially
     await expect(dialog.locator('.archive-dialog__item')).toHaveCount(5)
@@ -291,7 +294,11 @@ test.describe('archive dialog', () => {
     expect(edges.some((e) => e.to === noteId)).toBe(false)
   })
 
-  test('закрывается по Escape и возвращает фокус на кнопку Архив', async ({ page, context, request }) => {
+  test('закрывается по Escape и возвращает фокус на кнопку Архив', async ({
+    page,
+    context,
+    request,
+  }) => {
     await loginViaApi(context)
     const canvasId = await createCanvas(request, 'E2E Archive Close')
 
@@ -331,6 +338,8 @@ test.describe('archive dialog', () => {
     await page.goto(`/canvas/${canvasId}`)
     const dialog = await openArchive(page)
 
-    await expect(item(dialog, 'Tagged Note').locator('.archive-dialog__tag')).toContainText('important')
+    await expect(item(dialog, 'Tagged Note').locator('.archive-dialog__tag')).toContainText(
+      'important'
+    )
   })
 })
