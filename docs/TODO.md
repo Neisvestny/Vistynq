@@ -314,11 +314,13 @@
 
 ### R36 · Продакшн (P3, ← R01, R35)
 
-- [ ] `apps/backend/Dockerfile` — частично: dev-сборка (сборка vendor на старте контейнера, без multi-stage/`--no-dev`)
-- [ ] статика SPA за nginx
-- [ ] nginx `limit_req` + CORS, healthcheck
+- [x] `apps/backend/Dockerfile` — multi-stage: Composer `--no-dev` + PHP-FPM runtime
+- [x] статика SPA за nginx (`docker/nginx/app.conf`, медиа-прокси `media.conf`)
+- [x] healthcheck (`/healthz`), security headers, real-IP от Cloudflare
+- [x] прод-параметры (домен, S3 public endpoint, SMTP) — только в серверном `.env.production`
+- [x] документация: [deployment.md](deployment.md)
+- [ ] nginx `limit_req` на edge (rate limiting сейчас в приложении)
 - [ ] тег-релизы и CD-workflow
-- [ ] прод-параметры (домен, S3-region, SMTP)
 
 ---
 

@@ -72,7 +72,7 @@
 | R33 | P2 | Vitest + @vue/test-utils: парсер `[[...]]`, stores, guard-логика | Ключевая клиентская логика | `apps/frontend/src/**/__tests__`, `vitest.config.*` | R24, R30 | S-M |
 | R34 | P3 | i18n RU/EN (vue-i18n), горячие клавиши, полировка состояний | Локализация, DX | `locales/*`, `views`, `styles/tokens.css` | R29, R30, R31, R32 | M |
 | R35 | P1 | CI-2: phpunit, vitest, playwright (test-postgres), gitleaks secret-scan, openapi-check + e2e `register→verify→canvas→note→link→public` | Защита продакшн-путей | `.github/workflows/ci.yml`, `apps/frontend/e2e/*` | R22, R32, R33 | L |
-| R36 | P3 | Продакшн: Dockerfile backend, статика SPA, healthcheck, тег-релизы, nginx limit_req+CORS; прод-параметры (домен, S3-region, SMTP) | Деплой вне dev-машин | `apps/backend/Dockerfile`, `docker/nginx.conf`, CD-workflow | R01, R35 | M |
+| R36 | P3 | Продакшн: Dockerfile backend, статика SPA, healthcheck, тег-релизы, nginx limit_req+CORS; прод-параметры (домен, S3-region, SMTP) | Деплой вне dev-машин | `apps/backend/Dockerfile`, `apps/frontend/Dockerfile`, `docker/nginx/*.conf`, `docker-compose.prod.yml`, CD-workflow | R01, R35 | M |
 | R37 | P3 | Документация разработчика: CONTRIBUTING, env-справочник, ADR, Makefile, turbo `test` | DX и онбординг | `CONTRIBUTING.md`, `docs/ADR`, `Makefile`, `package.json` | R06 | S |
 
 > Примечания:

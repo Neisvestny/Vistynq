@@ -203,7 +203,7 @@ flowchart TD
 | `S3_ENDPOINT`, `S3_PUBLIC_ENDPOINT` | внутренний (Put/Delete) и браузерный (presign) адрес S3/MinIO |
 | `S3_REGION`, `S3_BUCKET`, `S3_ACCESS_KEY`, `S3_SECRET_KEY`, `S3_USE_PATH_STYLE=true`, `S3_PRESIGN_TTL=3600` | S3/MinIO и TTL ссылок |
 | `STORAGE_DRIVER=s3`, `LOCAL_STORAGE_PATH=storage` | адаптер хранилища; `local` — dev/test fallback |
-| `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`, `MAIL_FROM` | почта |
+| `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`, `SMTP_ENCRYPTION`, `SMTP_TIMEOUT`, `MAIL_FROM` | почта (`SMTP_ENCRYPTION`: `starttls`/`ssl`, пусто — авто) |
 | `COOKIE_DOMAIN` (опц.), `COOKIE_SECURE` | refresh-кука `vistynq_refresh` |
 
 ## XSS и рендер shared

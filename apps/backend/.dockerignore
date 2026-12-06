@@ -1,3 +1,10 @@
-vendor
+.git
+.gitignore
+.env
+.env.*
+vendor/
+storage/
+tests/
+.phpunit.cache/
 .php-cs-fixer.cache
-*.local
+*.log

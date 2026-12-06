@@ -80,5 +80,6 @@ DB_HOST=127.0.0.1 DB_PORT=5433 DB_NAME=vistynq_test composer test
 
 - **Функциональные требования** — [`docs/requirements.md`](docs/requirements.md)
 - **Технологический стек** — [`docs/README.md#стек`](docs/README.md#стек)
+- **Продакшн-развёртывание** — [`docs/deployment.md`](docs/deployment.md) (Docker Compose, Cloudflare Tunnel, `.env.production`)
 
 Полное описание продукта, архитектуры, модели данных, API и UI — в [`docs/`](docs/README.md): архитектура, ER-модель, API reference + OpenAPI, UI/UX-спецификация, гайд пользователя.

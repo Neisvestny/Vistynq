@@ -1,15 +1,37 @@
-FROM node:22-alpine
+# Production image for the Vistynq SPA and edge nginx.
+# Build context: repository root
 
-RUN apk add --no-cache git \
-    && git config --global --add safe.directory /app
+FROM node:22-alpine AS build
 
+WORKDIR /repo
+
+# npm is more predictable than corepack signature verification in CI images.
 RUN npm install -g pnpm@12.23.0
 
-COPY apps/frontend/docker-entrypoint.sh /usr/local/bin/docker-entrypoint.sh
-RUN chmod +x /usr/local/bin/docker-entrypoint.sh
+COPY package.json pnpm-lock.yaml pnpm-workspace.yaml turbo.json ./
+COPY apps/frontend/package.json apps/frontend/package.json
+# Keep every workspace importer in the lockfile valid, even though only the
+# frontend workspace is installed.
+COPY apps/backend/package.json apps/backend/package.json
 
-WORKDIR /app
+# --ignore-scripts skips the root "prepare" hook (it needs .git, which is not
+# part of the build context). vue-demi already ships a Vue 3 entrypoint, so no
+# postinstall is required for this workspace.
+RUN pnpm install --frozen-lockfile --filter frontend... --ignore-scripts
 
-EXPOSE 5173
+COPY apps/frontend apps/frontend
 
-ENTRYPOINT ["docker-entrypoint.sh"]
+RUN pnpm --filter frontend build
+
+
+FROM nginx:1.27-alpine AS runtime
+
+COPY docker/nginx/security-headers.conf /etc/nginx/snippets/security-headers.conf
+COPY docker/nginx/app.conf /etc/nginx/conf.d/default.conf
+COPY docker/nginx/media.conf /etc/nginx/conf.d/media.conf
+COPY --from=build /repo/apps/frontend/dist /usr/share/nginx/html
+
+EXPOSE 8080 8081
+
+HEALTHCHECK --interval=15s --timeout=5s --start-period=30s --retries=8 \
+    CMD wget -qO- http://127.0.0.1:8080/healthz >/dev/null || exit 1

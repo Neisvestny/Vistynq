@@ -117,6 +117,14 @@ final class MailService implements MailServiceInterface
         $mail->Host = $this->config->smtpHost();
         $mail->Port = $this->config->smtpPort();
         $mail->CharSet = 'UTF-8';
+        $mail->Timeout = $this->config->smtpTimeout();
+
+        $encryption = $this->config->smtpEncryption();
+        if ($encryption === 'starttls' || $encryption === 'tls') {
+            $mail->SMTPSecure = PHPMailer::ENCRYPTION_STARTTLS;
+        } elseif ($encryption === 'ssl' || $encryption === 'smtps') {
+            $mail->SMTPSecure = PHPMailer::ENCRYPTION_SMTPS;
+        }
 
         if ($this->config->smtpUser() !== '') {
             $mail->SMTPAuth = true;

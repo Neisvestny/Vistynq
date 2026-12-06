@@ -12,7 +12,7 @@ final class ConfigTest extends TestCase
 
     protected function setUp(): void
     {
-        foreach (['APP_ENV', 'APP_URL', 'FRONTEND_URL', 'DB_HOST', 'DB_PORT', 'DB_NAME', 'DB_USER', 'DB_PASS', 'JWT_SECRET', 'ACCESS_TTL', 'REFRESH_TTL', 'TRUSTED_PROXIES', 'COOKIE_SECURE', 'CORS_ORIGINS', 'SMTP_HOST', 'SMTP_PORT', 'STORAGE_DRIVER', 'LOCAL_STORAGE_PATH', 'S3_ENDPOINT', 'S3_PUBLIC_ENDPOINT', 'S3_PRESIGN_TTL', 'S3_REGION', 'S3_BUCKET', 'S3_ACCESS_KEY', 'S3_SECRET_KEY', 'S3_USE_PATH_STYLE', 'LOG_LEVEL'] as $key) {
+        foreach (['APP_ENV', 'APP_URL', 'FRONTEND_URL', 'DB_HOST', 'DB_PORT', 'DB_NAME', 'DB_USER', 'DB_PASS', 'JWT_SECRET', 'ACCESS_TTL', 'REFRESH_TTL', 'TRUSTED_PROXIES', 'COOKIE_SECURE', 'CORS_ORIGINS', 'SMTP_HOST', 'SMTP_PORT', 'SMTP_ENCRYPTION', 'SMTP_TIMEOUT', 'STORAGE_DRIVER', 'LOCAL_STORAGE_PATH', 'S3_ENDPOINT', 'S3_PUBLIC_ENDPOINT', 'S3_PRESIGN_TTL', 'S3_REGION', 'S3_BUCKET', 'S3_ACCESS_KEY', 'S3_SECRET_KEY', 'S3_USE_PATH_STYLE', 'LOG_LEVEL'] as $key) {
             $this->savedEnv[$key] = getenv($key);
             putenv($key);
         }
@@ -61,6 +61,8 @@ final class ConfigTest extends TestCase
         $this->assertSame(1025, $config->smtpPort());
         $this->assertSame('', $config->smtpUser());
         $this->assertSame('', $config->smtpPass());
+        $this->assertSame('', $config->smtpEncryption());
+        $this->assertSame(300, $config->smtpTimeout());
         $this->assertSame('no-reply@vistynq.local', $config->mailFrom());
         $this->assertSame('', $config->cookieDomain());
         $this->assertFalse($config->cookieSecure());
@@ -77,6 +79,8 @@ final class ConfigTest extends TestCase
         putenv('DB_NAME=testdb');
         putenv('JWT_SECRET=ci-secret-key-that-is-long-enough-for-hs256');
         putenv('ACCESS_TTL=300');
+        putenv('SMTP_ENCRYPTION=starttls');
+        putenv('SMTP_TIMEOUT=15');
         putenv('TRUSTED_PROXIES=10.0.0.1,10.0.0.2');
         putenv('COOKIE_SECURE=true');
         putenv('STORAGE_DRIVER=local');
@@ -92,6 +96,8 @@ final class ConfigTest extends TestCase
         $_ENV['DB_NAME'] = 'testdb';
         $_ENV['JWT_SECRET'] = 'ci-secret-key-that-is-long-enough-for-hs256';
         $_ENV['ACCESS_TTL'] = '300';
+        $_ENV['SMTP_ENCRYPTION'] = 'starttls';
+        $_ENV['SMTP_TIMEOUT'] = '15';
         $_ENV['TRUSTED_PROXIES'] = '10.0.0.1,10.0.0.2';
         $_ENV['COOKIE_SECURE'] = 'true';
 
@@ -106,6 +112,8 @@ final class ConfigTest extends TestCase
         $this->assertSame('pgsql:host=db.internal;port=5433;dbname=testdb', $config->dbDsn());
         $this->assertSame('ci-secret-key-that-is-long-enough-for-hs256', $config->jwtSecret());
         $this->assertSame(300, $config->accessTtl());
+        $this->assertSame('starttls', $config->smtpEncryption());
+        $this->assertSame(15, $config->smtpTimeout());
         $this->assertSame(['10.0.0.1', '10.0.0.2'], $config->trustedProxies());
         $this->assertTrue($config->cookieSecure());
         $this->assertSame('local', $config->storageDriver());

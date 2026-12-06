@@ -185,6 +185,19 @@ final class Config
         return self::str('SMTP_PASS', '');
     }
 
+    /**
+     * SMTP encryption mode: empty (PHPMailer auto), "starttls"/"tls", or "ssl"/"smtps".
+     */
+    public function smtpEncryption(): string
+    {
+        return strtolower(self::str('SMTP_ENCRYPTION', ''));
+    }
+
+    public function smtpTimeout(): int
+    {
+        return self::int('SMTP_TIMEOUT', 300);
+    }
+
     public function mailFrom(): string
     {
         return self::str('MAIL_FROM', 'no-reply@vistynq.local');
