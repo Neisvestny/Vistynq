@@ -1,4 +1,10 @@
 <script lang="ts">
+/** Inline-vvod vnutri menyu (naprimer, sozdanie novogo tega bez prompta). */
+export interface ContextMenuInput {
+  placeholder?: string
+  onSubmit: (value: string) => void | Promise<void>
+}
+
 export interface ContextMenuItem {
   id: string
   label: string
@@ -9,6 +15,8 @@ export interface ContextMenuItem {
   separator?: boolean
   children?: ContextMenuItem[]
   onSelect?: () => void | Promise<void>
+  /** Polchennost' etogo punkta: vmesto knopki otrisovivaetsya polye voda. */
+  input?: ContextMenuInput
 }
 </script>
 
@@ -31,6 +39,9 @@ const emit = defineEmits<{
 
 const menuRef = ref<HTMLElement | null>(null)
 const openSubmenuId = ref<string | null>(null)
+/** Id punkta, v kotorom seychas otkryt inline-vvod. */
+const editingItemId = ref<string | null>(null)
+const editingValue = ref('')
 let returnFocusTo: HTMLElement | null = null
 
 function menuButtons(scope: HTMLElement | null = menuRef.value): HTMLButtonElement[] {
@@ -46,6 +57,8 @@ function focusFirstButton(): void {
 
 function onMenuKeydown(event: KeyboardEvent): void {
   const target = event.target as HTMLElement
+  // Vvod teksta: strelki/Home/End dolzhny rabotat' kak v polye voda.
+  if (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA') return
   const buttons = menuButtons(
     (target.closest('.canvas-context-menu__submenu') as HTMLElement | null) ?? menuRef.value
   )
@@ -109,15 +122,82 @@ watch(
       return
     }
     openSubmenuId.value = null
+    resetEditing()
     if (returnFocusTo?.isConnected) returnFocusTo.focus()
     returnFocusTo = null
   }
 )
 
+function findItemById(id: string | null): ContextMenuItem | null {
+  if (!id) return null
+  const stack = [...props.items]
+  while (stack.length) {
+    const item = stack.pop()
+    if (!item) break
+    if (item.id === id) return item
+    if (item.children?.length) stack.push(...item.children)
+  }
+  return null
+}
+
+function resetEditing(): void {
+  editingItemId.value = null
+  editingValue.value = ''
+}
+
+function startEditing(item: ContextMenuItem): void {
+  editingItemId.value = item.id
+  editingValue.value = ''
+  void nextTick(() => {
+    menuRef.value?.querySelector<HTMLInputElement>('.canvas-context-menu__input')?.focus()
+  })
+}
+
+function submitEditing(): void {
+  const item = findItemById(editingItemId.value)
+  const value = editingValue.value.trim()
+  resetEditing()
+  if (!item?.input || !value) return
+  emit('close')
+  void item.input.onSubmit(value)
+}
+
+function cancelEditing(): void {
+  resetEditing()
+}
+
+function onInputKeydown(event: KeyboardEvent): void {
+  if (event.key === 'Enter') {
+    event.preventDefault()
+    event.stopPropagation()
+    submitEditing()
+    return
+  }
+  if (event.key === 'Escape') {
+    // Otmenyaem tol'ko vvod: propagaciya ostanovlena, chtoby global'nyy
+    // Esc ne zakryl vse menyu.
+    event.preventDefault()
+    event.stopPropagation()
+    cancelEditing()
+  }
+}
+
+function onInputBlur(): void {
+  // Pri zakrytii menyu editingItemId sbrositsya ran'she (pre-watcher),
+  // poetomu zdes' net riska sozdat' tag posle zakrytiya.
+  if (!editingItemId.value) return
+  if (editingValue.value.trim()) submitEditing()
+  else cancelEditing()
+}
+
 function onItemClick(item: ContextMenuItem) {
   if (item.disabled || item.separator) return
   if (item.children && item.children.length) {
     openSubmenuId.value = openSubmenuId.value === item.id ? null : item.id
+    return
+  }
+  if (item.input) {
+    startEditing(item)
     return
   }
   void item.onSelect?.()
@@ -126,6 +206,10 @@ function onItemClick(item: ContextMenuItem) {
 
 function onSubItemClick(item: ContextMenuItem) {
   if (item.disabled || item.separator) return
+  if (item.input) {
+    startEditing(item)
+    return
+  }
   void item.onSelect?.()
   emit('close')
 }
@@ -137,6 +221,11 @@ function onMouseEnter(item: ContextMenuItem) {
     openSubmenuId.value = null
   }
 }
+
+// Skrytie podmenyu unichtazhaet otkrytyy v nem vvod.
+watch(openSubmenuId, () => {
+  if (editingItemId.value) resetEditing()
+})
 
 defineExpose({ menuRef })
 </script>
@@ -168,7 +257,19 @@ defineExpose({ menuRef })
             role="none"
             @mouseenter="onMouseEnter(item)"
           >
+            <input
+              v-if="item.input && editingItemId === item.id"
+              v-model="editingValue"
+              type="text"
+              class="canvas-context-menu__input"
+              :placeholder="item.input.placeholder"
+              :aria-label="item.input.placeholder ?? item.label"
+              autocomplete="off"
+              @keydown="onInputKeydown"
+              @blur="onInputBlur"
+            />
             <button
+              v-else
               type="button"
               class="canvas-context-menu__button"
               role="menuitem"
@@ -208,7 +309,19 @@ defineExpose({ menuRef })
                     }"
                     role="none"
                   >
+                    <input
+                      v-if="child.input && editingItemId === child.id"
+                      v-model="editingValue"
+                      type="text"
+                      class="canvas-context-menu__input"
+                      :placeholder="child.input.placeholder"
+                      :aria-label="child.input.placeholder ?? child.label"
+                      autocomplete="off"
+                      @keydown="onInputKeydown"
+                      @blur="onInputBlur"
+                    />
                     <button
+                      v-else
                       type="button"
                       class="canvas-context-menu__button"
                       role="menuitem"
@@ -291,6 +404,22 @@ defineExpose({ menuRef })
 .canvas-context-menu__button:hover:not(:disabled),
 .canvas-context-menu__item--open > .canvas-context-menu__button {
   background: var(--color-surface-alt, rgba(0, 0, 0, 0.04));
+}
+
+.canvas-context-menu__input {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 0.4rem 0.55rem;
+  border: 1px solid var(--color-border);
+  border-radius: 8px;
+  background: var(--color-surface, transparent);
+  color: var(--color-text);
+  font-size: 0.875rem;
+  outline: none;
+}
+
+.canvas-context-menu__input:focus {
+  border-color: var(--color-accent, var(--color-border));
 }
 
 .canvas-context-menu__button:disabled {

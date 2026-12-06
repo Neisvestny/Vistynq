@@ -64,6 +64,30 @@ describe('useCanvasCommands', () => {
     ])
   })
 
+  it('new tag item uses inline input instead of prompt', () => {
+    const createAndAssignTag = vi.fn()
+    const items = buildCanvasNodeMenu(node, {
+      canEditCanvas: true,
+      canManageVisibility: false,
+      tags,
+      t: (key) => key,
+      openEditor: vi.fn(),
+      toggleNodeTag: vi.fn(),
+      createAndAssignTag,
+      setImportance: vi.fn(),
+      toggleVisibility: vi.fn(),
+      archiveNode: vi.fn(),
+      deleteNode: vi.fn(),
+    })
+    const newTag = items
+      .find((item) => item.id === 'tags')
+      ?.children?.find((child) => child.id === 'tag-new')
+    expect(newTag?.onSelect).toBeUndefined()
+    expect(newTag?.input?.placeholder).toBe('canvas.newTagPrompt')
+    newTag?.input?.onSubmit('  beta  ')
+    expect(createAndAssignTag).toHaveBeenCalledWith(node, '  beta  ')
+  })
+
   it('pane menu adds create/import only when editable', () => {
     const createNoteAt = vi.fn()
     const editable = buildCanvasPaneMenu(

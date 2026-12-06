@@ -24,7 +24,7 @@ export interface CanvasNodeMenuActions {
   t: CanvasTranslate
   openEditor: (nodeId: string) => void
   toggleNodeTag: (node: GraphNode, tag: Tag, assigned: boolean) => void | Promise<void>
-  createAndAssignTag: (node: GraphNode) => void | Promise<void>
+  createAndAssignTag: (node: GraphNode, name: string) => void | Promise<void>
   setImportance: (nodeId: string, importance: number) => void | Promise<void>
   toggleVisibility: (node: GraphNode) => void | Promise<void>
   archiveNode: (nodeId: string) => void | Promise<void>
@@ -57,7 +57,11 @@ export function buildCanvasNodeMenu(
     {
       id: 'tag-new',
       label: actions.t('canvas.newTagMenu'),
-      onSelect: () => actions.createAndAssignTag(node),
+      // Vvod v samom podmenyu vmesto window.prompt.
+      input: {
+        placeholder: actions.t('canvas.newTagPrompt'),
+        onSubmit: (name) => actions.createAndAssignTag(node, name),
+      },
     },
   ]
 

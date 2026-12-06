@@ -26,8 +26,9 @@ function toPoint(target: MouseEvent | ContextMenuPoint): ContextMenuPoint {
 
 /**
  * Sostoyanie kontekstnogo menyu (koordinaty + proizvolnyy kontekst).
- * Zakryvaetsya po Esc, kliku vne, skrollu/resize. Dlya klikov vnutri menyu
- * peredayte konteyner cherez menuEl.
+ * Zakryvaetsya po Esc, kliku vne, skrollu/vne menyu i resize. Skroll vnutri
+ * menyu (naprimer, podmenyu s dlinnym spiskom) ne zakryvaet menyu:
+ * dlya klikov i skrolla vnutri peredayte konteyner cherez menuEl.
  */
 export function useContextMenu<T = unknown>() {
   const state = reactive<ContextMenuState>({
@@ -68,8 +69,18 @@ export function useContextMenu<T = unknown>() {
   }
 
   function onPointerDown(event: PointerEvent): void {
+    if (isInsideMenu(event.target)) return
+    close()
+  }
+
+  function isInsideMenu(target: EventTarget | null): boolean {
     const el = menuEl.value
-    if (el && event.target instanceof Node && el.contains(event.target)) return
+    return Boolean(el && target instanceof Node && el.contains(target))
+  }
+
+  /** Skroll fona zakryvaet menyu; skroll vnutri menyu (podmenyu) — net. */
+  function onScroll(event: Event): void {
+    if (isInsideMenu(event.target)) return
     close()
   }
 
@@ -83,7 +94,7 @@ export function useContextMenu<T = unknown>() {
     if (listening || typeof window === 'undefined') return
     window.addEventListener('keydown', onKeydown)
     window.addEventListener('pointerdown', onPointerDown, true)
-    window.addEventListener('scroll', onViewportChange, true)
+    window.addEventListener('scroll', onScroll, true)
     window.addEventListener('resize', onViewportChange)
     listening = true
   }
@@ -92,7 +103,7 @@ export function useContextMenu<T = unknown>() {
     if (!listening || typeof window === 'undefined') return
     window.removeEventListener('keydown', onKeydown)
     window.removeEventListener('pointerdown', onPointerDown, true)
-    window.removeEventListener('scroll', onViewportChange, true)
+    window.removeEventListener('scroll', onScroll, true)
     window.removeEventListener('resize', onViewportChange)
     listening = false
   }

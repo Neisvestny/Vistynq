@@ -477,13 +477,12 @@ async function toggleNodeTag(node: GraphNode, tag: Tag, assigned: boolean) {
   }
 }
 
-async function createAndAssignTag(node: GraphNode) {
+async function createAndAssignTag(node: GraphNode, name: string) {
   const cid = store.canvas?.id
-  if (!cid) return
-  const name = window.prompt(t('canvas.newTagPrompt'))
-  if (!name || !name.trim()) return
+  const trimmed = name.trim()
+  if (!cid || !trimmed) return
   try {
-    const tag = await tagsApi.create(cid, { name: name.trim() })
+    const tag = await tagsApi.create(cid, { name: trimmed })
     store.tags = [...store.tags, tag].sort((a, b) => a.name.localeCompare(b.name, 'ru'))
     const ids = Array.from(new Set([...getTagIdsForNode(node), tag.id]))
     await notesApi.updateManifest(node.id, { tagIds: ids })
