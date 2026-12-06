@@ -949,7 +949,7 @@
    --note-pad-x — симметричный горизонтальный отступ: padding ноды и инсет
    ряда точек тегов (docs/ui-ux.md §2). */
 .note-node {
-  --note-pad-x: 0.7rem;
+  --note-pad-x: 0.67rem;
   position: relative;
   display: flex;
   flex-direction: column;
@@ -1012,19 +1012,18 @@
   overflow: hidden;
 }
 
-/* Угловые бейджи (замок приватности) — правый верхний угол, вне потока заголовка.
+/* Бейдж (замок приватности) — нижняя правая грань заметки, зеркало ряда
+   точек тегов по верхней грани, вне потока заголовка.
    База — абсолютное позиционирование от .note-node (position: relative).
    Слой 1: выше точек тегов (0), ниже ресайз-хэндлов (2). */
 .note-node__badges {
   position: absolute;
-  top: 3px;
-  right: 6px;
+  right: 0.63rem;
+  bottom: -7px;
   z-index: 1;
-}
-
-/* Место под угол, чтобы центрированный текст не залезал под бейдж. */
-.note-node--has-badges .note-node__content {
-  padding-top: 0.45rem;
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
 }
 
 /* Порядок слоёв внутри заметки (всё внутри stacking context ноды):
@@ -1062,14 +1061,15 @@
   }
 }
 
-.note-node__badges {
-  display: flex;
-  align-items: center;
-  gap: var(--space-1);
-}
-
 .note-node__lock {
   display: inline-flex;
+  align-items: center;
+  /* Чип с подложкой цвета заметки — как счётчик «+N» у ряда точек:
+     читается поверх текста и прорезает нижнюю рамку. */
+  padding: 1px 3px;
+  background: var(--color-surface);
+  border-radius: var(--radius-full);
+  box-shadow: 0 1px 2px rgb(0 0 0 / 30%);
   color: var(--color-text-muted);
 }
 

@@ -131,9 +131,6 @@ watch(tagCardVisible, async (visible) => {
   cardOnLeft.value = nodeRect.right + cardRect.width + 8 > window.innerWidth
 })
 
-/** Угловой бейдж (замок приватности) — в правом верхнем углу, вне потока заголовка. */
-const hasBadges = computed(() => props.data.visibility === 'private')
-
 const contentEl = ref<HTMLElement | null>(null)
 const titleEl = ref<HTMLElement | null>(null)
 
@@ -292,7 +289,6 @@ onBeforeUnmount(() => {
 
 watch(() => props.data.title, refitTitle)
 watch(() => props.data.fixedHeight, refitTitle)
-watch(hasBadges, refitTitle)
 watch(
   () => props.data.tags,
   () => void fitDots()
@@ -341,7 +337,6 @@ function onResizeEnd(event: { params: { width: number; height: number; x: number
       'note-node--movable': canResize,
       'note-node--resize-frame': resizeVisible,
       'note-node--fixed-height': data.fixedHeight === true,
-      'note-node--has-badges': hasBadges,
       'note-node--resizing': resizing,
       'note-node--tag-card-open': tagCardVisible,
     }"
@@ -385,7 +380,7 @@ function onResizeEnd(event: { params: { width: number; height: number; x: number
           :aria-label="t('note.private')"
           :title="t('note.private')"
         >
-          <Lock :size="13" aria-hidden="true" />
+          <Lock :size="10" aria-hidden="true" />
         </span>
       </span>
     </div>
