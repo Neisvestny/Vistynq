@@ -164,7 +164,7 @@ function revertDraft(tag: Tag): void {
 
 /** Enter/blur: применяем; пусто или дубликат — предупреждение и откат. */
 async function saveRename(tag: Tag): Promise<void> {
-  // read-only канвас: инпут только для чтения, Enter ничего не делает.
+  // read-only канвас: инпут не рендерится (defense-in-depth на случай гонки).
   if (!canEditCanvas.value) return
   // Уже идёт запрос по этому тегу (blur во время сохранения).
   if (busyTagId.value === tag.id) return
@@ -359,7 +359,11 @@ function onKeydown(event: KeyboardEvent) {
 watch(isOpen, (open, wasOpen) => {
   if (open) {
     void nextTick(() => {
-      panelEl.value?.querySelector<HTMLElement>('.tag-menu__icon-btn')?.focus()
+      // read-only: иконок-кнопок в строках нет, «Сбросить» может быть
+      // disabled — фокус на саму панель (tabindex=-1, как у dialog).
+      const focusTarget =
+        panelEl.value?.querySelector<HTMLElement>('.tag-menu__icon-btn') ?? panelEl.value
+      focusTarget?.focus()
     })
   } else if (wasOpen && panelEl.value?.contains(document.activeElement)) {
     triggerEl.value?.focus()
@@ -401,6 +405,7 @@ onBeforeUnmount(() => {
       class="canvas-popover__panel tag-menu"
       :style="panelStyle"
       role="dialog"
+      tabindex="-1"
       :aria-label="t('tags.aria')"
     >
       <div class="tag-menu__header">
@@ -437,9 +442,19 @@ onBeforeUnmount(() => {
               :title="tag.color"
               aria-hidden="true"
             />
-            <!-- Имя тега — всегда инпут: выглядит как текст, пока в нём
-                 нет фокуса (см. стили ниже). -->
+            <!-- read-only канвас: имя — простой текст (без инпута и фокуса). -->
+            <span
+              v-if="!canEditCanvas"
+              class="tag-menu__name"
+              :data-tag-id="tag.id"
+              :title="tag.name"
+            >
+              {{ tag.name }}
+            </span>
+            <!-- Имя тега — инпут: выглядит как текст, пока в нём нет фокуса
+                 (см. стили ниже). -->
             <input
+              v-else
               class="tag-menu__name-input"
               type="text"
               size="1"
@@ -449,7 +464,7 @@ onBeforeUnmount(() => {
               :value="editingNameId === tag.id ? editName : tag.name"
               :title="`${t('tags.rename')}: ${tag.name}`"
               :aria-label="t('tags.rename')"
-              :readonly="!canEditCanvas || busyTagId === tag.id"
+              :readonly="busyTagId === tag.id"
               @input="editName = ($event.target as HTMLInputElement).value"
               @focus="beginEdit(tag, $event)"
               @blur="onNameBlur(tag)"
@@ -459,7 +474,8 @@ onBeforeUnmount(() => {
             <!-- Счётчик виден и во время редактирования имени. -->
             <span class="tag-menu__count">{{ countNotesWithTag(tag.name) }}</span>
 
-            <span class="tag-menu__row-actions">
+            <!-- Действия (палитра, корзина) — только на редактируемом канвасе. -->
+            <span v-if="canEditCanvas" class="tag-menu__row-actions">
               <UiTooltip :label="t('tags.color')">
                 <button
                   type="button"
@@ -581,6 +597,12 @@ onBeforeUnmount(() => {
   box-shadow: var(--shadow-md);
 }
 
+/* tabindex=-1: контейнер получает фокус при открытии (read-only, где нет
+   кнопок в строках), но рамки фокуса не рисуем — это не интерактив. */
+.canvas-popover__panel:focus {
+  outline: none;
+}
+
 .tag-menu__header {
   display: flex;
   align-items: center;
@@ -674,11 +696,14 @@ onBeforeUnmount(() => {
   border: 1px solid rgba(0, 0, 0, 0.08);
 }
 
-/* Имя тега — всегда инпут, но в покое неотличим от текста: без рамки
-   и фона. Вертикальные отступы зеркальные — текст стоит ровно на месте
-   строки, а подсветка hover/focus выходит за него с запасом; горизонтальные
-   положительные — зазор слева от галочки и справа до счётчика. */
-.tag-menu__name-input {
+/* Имя тега — инпут (редактируемый канвас), но в покое неотличим от
+   текста: без рамки и фона; на read-only канвасе — обычный span
+   (.tag-menu__name) без hover/focus-подсветки. Вертикальные отступы
+   зеркальные — текст стоит ровно на месте строки, а подсветка hover/focus
+   выходит за него с запасом; горизонтальные положительные — зазор слева
+   от галочки и справа до счётчика. */
+.tag-menu__name-input,
+.tag-menu__name {
   flex: 1 1 0;
   min-width: 0;
   padding: 0.1rem 0.3rem;
@@ -693,6 +718,11 @@ onBeforeUnmount(() => {
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+
+/* Текст read-only: не выдаём за редактируемое. */
+.tag-menu__name {
+  cursor: default;
 }
 
 .tag-menu__name-input:hover {
@@ -857,7 +887,8 @@ onBeforeUnmount(() => {
     border-radius: 10px;
   }
 
-  .tag-menu__name-input {
+  .tag-menu__name-input,
+  .tag-menu__name {
     min-height: 44px;
     /* 16px — иначе iOS Safari зумит страницу при фокусе в поле. */
     font-size: 16px;

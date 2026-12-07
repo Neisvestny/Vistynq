@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { defineComponent, h } from 'vue'
-import { flushPromises, mount, type VueWrapper } from '@vue/test-utils'
+import { enableAutoUnmount, flushPromises, mount, type VueWrapper } from '@vue/test-utils'
 import { TooltipProvider } from 'reka-ui'
 import { createPinia, setActivePinia, type Pinia } from 'pinia'
 import { createTestI18n } from '@/test/i18n'
@@ -19,12 +19,12 @@ vi.mock('@/api/tags', () => ({
   },
 }))
 
-function canvas(): Canvas {
+function canvas(myRole: 'owner' | 'editor' | 'viewer' = 'editor'): Canvas {
   return {
     id: 'c-1',
     title: 'Test',
     ownerId: 'u-1',
-    access: { level: 'private', myRole: 'editor', publicSlug: null },
+    access: { level: 'private', myRole, publicSlug: null },
     createdAt: '2026-01-01T00:00:00.000Z',
   }
 }
@@ -49,6 +49,10 @@ function graphNode(id: string, tags: string[]): GraphNode {
 const TAG: Tag = { id: 't1', name: 'vazhnoe', color: '#ff0000' }
 
 let pinia: Pinia
+
+// Порталы UiDropdownMenu (меню удаления) иначе переживают тест и уводят
+// focus-guard'ом activeElement следующего.
+enableAutoUnmount(afterEach)
 
 /** UiTooltip требует TooltipProvider (в приложении — App.vue). */
 const TagMenuHost = defineComponent({
@@ -237,5 +241,64 @@ describe('TagMenu: меню удаления вместо window.confirm', () =>
 
     const menu = document.querySelector('.ui-menu__content')
     expect(menu?.classList.contains('ui-menu__content--row')).toBe(true)
+  })
+})
+
+describe('TagMenu: read-only канвас (viewer)', () => {
+  beforeEach(() => {
+    useCanvasStore().canvas = canvas('viewer')
+  })
+
+  it('кнопки «Цвет» и «Удалить» не рендерятся', () => {
+    const wrapper = mountTagMenu()
+
+    expect(wrapper.find('[data-action="palette"]').exists()).toBe(false)
+    expect(wrapper.find('[data-action="delete"]').exists()).toBe(false)
+    expect(wrapper.find('.tag-menu__row-actions').exists()).toBe(false)
+  })
+
+  it('имя — простой текстовый тег, а не инпут', () => {
+    const wrapper = mountTagMenu()
+
+    const name = wrapper.find('.tag-menu__name')
+    expect(name.exists()).toBe(true)
+    expect(name.element.tagName).toBe('SPAN')
+    expect(name.text()).toBe(TAG.name)
+    expect(name.attributes('data-tag-id')).toBe(TAG.id)
+    expect(wrapper.find('.tag-menu__name-input').exists()).toBe(false)
+    // Палитра и счётчик на месте.
+    expect(wrapper.find('.tag-menu__dot').exists()).toBe(true)
+    expect(wrapper.find('.tag-menu__count').text()).toBe('2')
+  })
+
+  it('кнопки «Создать» нет', () => {
+    const wrapper = mountTagMenu()
+
+    expect(wrapper.find('.tag-menu__create').exists()).toBe(false)
+  })
+
+  it('галочка-подсветка и «Сбросить» работают', async () => {
+    const wrapper = mountTagMenu()
+    const notes = useNotesStore()
+
+    await wrapper.find<HTMLInputElement>('.tag-menu__check').setValue(true)
+    expect(notes.highlightTagNames).toEqual([TAG.name])
+
+    await wrapper.find('.tag-menu__reset').trigger('click')
+    expect(notes.highlightTagNames).toEqual([])
+  })
+
+  it('при открытии фокус уходит на панель (иконок-кнопок нет)', async () => {
+    // attachTo: jsdom ставит activeElement только для элементов в document.
+    const host = mount(TagMenuHost, {
+      props: { open: false },
+      attachTo: document.body,
+      global: { plugins: [pinia, createTestI18n()] },
+    })
+    const wrapper = host.findComponent(TagMenu)
+    await host.setProps({ open: true })
+    await flushPromises()
+
+    expect(document.activeElement).toBe(wrapper.find('.tag-menu').element)
   })
 })
