@@ -369,6 +369,71 @@ final class NoteRepository implements NoteRepositoryInterface
         return $byLower;
     }
 
+    /**
+     * Кандидаты целей [[wikilink]] для статуса капсул редактора
+     * (POST /notes/link-status): живые заметки канваса, включая архив
+     * (без фильтра is_relevant), но с тем же visibility-предикатом, что у
+     * findVisibleByLowerTitles. Дубли заголовков отдаются в порядке
+     * created_at — вызывающий берёт первую строку (детерминизм как в
+     * findVisibleByLowerTitles).
+     *
+     * @param list<string> $ids    uuid-цели (Postgres приводит uuid к нижнему регистру)
+     * @param list<string> $titles заголовки-цели (приводятся к нижнему регистру)
+     *
+     * @return list<array<string,mixed>>
+     */
+    public function findVisibleLinkTargets(string $canvasId, ?string $userId, array $ids, array $titles): array
+    {
+        if ($ids === [] && $titles === []) {
+            return [];
+        }
+
+        [$visible, $visParams] = $this->visibilityCondition($userId);
+        $select = 'SELECT n.id, n.title, n.is_relevant, n.visibility, n.author_id'
+            . ' FROM notes n WHERE n.canvas_id = :canvasId AND n.deleted_at IS NULL';
+
+        $rows = [];
+
+        if ($ids !== []) {
+            $placeholders = [];
+            $params = ['canvasId' => $canvasId] + $visParams;
+            foreach (array_values($ids) as $index => $id) {
+                $key = 'id' . $index;
+                $placeholders[] = ':' . $key;
+                $params[$key] = $id;
+            }
+
+            $stmt = $this->db->pdo()->prepare(
+                $select . ' AND n.id IN (' . implode(', ', $placeholders) . ') AND ' . $visible,
+            );
+            $stmt->execute($params);
+            foreach ($stmt->fetchAll(PDO::FETCH_ASSOC) as $row) {
+                $rows[] = $row;
+            }
+        }
+
+        if ($titles !== []) {
+            $placeholders = [];
+            $params = ['canvasId' => $canvasId] + $visParams;
+            foreach (array_values($titles) as $index => $title) {
+                $key = 'title' . $index;
+                $placeholders[] = ':' . $key;
+                $params[$key] = mb_strtolower($title);
+            }
+
+            $stmt = $this->db->pdo()->prepare(
+                $select . ' AND lower(n.title) IN (' . implode(', ', $placeholders) . ')'
+                . ' AND ' . $visible . ' ORDER BY n.created_at',
+            );
+            $stmt->execute($params);
+            foreach ($stmt->fetchAll(PDO::FETCH_ASSOC) as $row) {
+                $rows[] = $row;
+            }
+        }
+
+        return $rows;
+    }
+
     public function setVisibility(string $noteId, string $visibility): void
     {
         $stmt = $this->db->pdo()->prepare(

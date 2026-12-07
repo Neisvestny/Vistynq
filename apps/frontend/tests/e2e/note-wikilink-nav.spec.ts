@@ -259,4 +259,57 @@ test.describe('note editor: переходы по [[wikilink]]', () => {
     await backButton(page).click()
     await expect(sheet.getByPlaceholder('Название заметки')).toHaveValue('Новый заголовок A')
   })
+
+  test('капсула цели в архиве — жёлтая с расшифровкой, несуществующей — красная', async ({
+    page,
+    context,
+    request,
+  }) => {
+    await loginViaApi(context)
+    const ids = await ensureNotes(request)
+    const headers = authHeaders()
+
+    // Своя пара заметок, чтобы не трогать body A, общий для других тестов.
+    const target = await request.post(`${API_BASE}/canvases/${ids.canvasId}/notes`, {
+      headers,
+      data: { title: 'Архивная цель', x: 100, y: 400 },
+    })
+    expect(target.status()).toBe(201)
+    const targetId = (await target.json()).id as string
+
+    const host = await request.post(`${API_BASE}/canvases/${ids.canvasId}/notes`, {
+      headers,
+      data: { title: 'Заметка со статусами', x: 460, y: 400 },
+    })
+    expect(host.status()).toBe(201)
+    const hostId = (await host.json()).id as string
+
+    const body = await request.put(`${API_BASE}/notes/${hostId}/body`, {
+      headers,
+      data: { bodyMd: 'Цель [[Архивная цель]] и пропавшая [[Нет такой заметки]]' },
+    })
+    expect(body.status()).toBe(200)
+
+    const archived = await request.post(`${API_BASE}/notes/${targetId}/archive`, { headers })
+    expect(archived.status()).toBe(200)
+
+    await page.goto(`/canvas/${ids.canvasId}`)
+    const sheet = await openEditor(page, 'Заметка со статусами')
+
+    const archivedChip = chip(sheet).nth(0)
+    await expect(archivedChip).toHaveClass(/wiki-link-chip--archived/)
+    await expect(archivedChip).not.toHaveClass(/wiki-link-chip--unavailable/)
+    await expect(archivedChip).toHaveAttribute(
+      'title',
+      'Ctrl+клик — открыть заметку\nЗаметка в архиве'
+    )
+
+    const missingChip = chip(sheet).nth(1)
+    await expect(missingChip).toHaveClass(/wiki-link-chip--unavailable/)
+    await expect(missingChip).not.toHaveClass(/wiki-link-chip--archived/)
+    await expect(missingChip).toHaveAttribute(
+      'title',
+      'Ctrl+клик — открыть заметку\nЗаметка недоступна'
+    )
+  })
 })

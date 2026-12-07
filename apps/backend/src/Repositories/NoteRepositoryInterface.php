@@ -90,6 +90,19 @@ interface NoteRepositoryInterface
     public function findVisibleByLowerTitles(string $canvasId, array $titles): array;
 
     /**
+     * Кандидаты целей [[wikilink]] для статуса капсул редактора
+     * (POST /notes/link-status): живые заметки канваса, включая архив
+     * (без фильтра is_relevant), с visibility-предикатом. Отсутствие
+     * строки — цель недоступна (нет, удалена или не видна).
+     *
+     * @param list<string> $ids    uuid-цели (сравнение без учёта регистра)
+     * @param list<string> $titles заголовки-цели (приводятся к нижнему регистру)
+     *
+     * @return list<array<string,mixed>> строки {id, title, is_relevant, visibility, author_id}
+     */
+    public function findVisibleLinkTargets(string $canvasId, ?string $userId, array $ids, array $titles): array;
+
+    /**
      * PUT /notes/{id}/visibility (R16).
      */
     public function setVisibility(string $noteId, string $visibility): void;

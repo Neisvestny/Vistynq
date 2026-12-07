@@ -310,6 +310,8 @@
     "backTooltip": "К предыдущей заметке",
     "openLinkHint": "Открыть заметку",
     "openLinkHintEdit": "Ctrl+клик — открыть заметку",
+    "linkArchivedHint": "Заметка в архиве",
+    "linkUnavailableHint": "Заметка недоступна",
     "navUnsavedTitle": "Несохранённые изменения",
     "navUnsavedDescription": "Перейти к другой заметке? Несохранённые правки будут потеряны.",
     "saveAndGo": "Сохранить и перейти",

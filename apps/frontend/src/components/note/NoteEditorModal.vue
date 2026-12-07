@@ -721,6 +721,7 @@ async function onMediaError(attachment: Attachment): Promise<void> {
             :note-candidates="noteCandidates"
             :current-note-id="detail.id"
             :can-upload-files="!readOnly"
+            :canvas-id="canvasStore.canvas?.id ?? null"
             @ready="onEditorReady"
             @files-drop="handleEditorFilesDrop"
             @pick-image="onPickImage"

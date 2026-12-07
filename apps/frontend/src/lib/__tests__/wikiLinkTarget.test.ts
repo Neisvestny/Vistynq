@@ -1,5 +1,9 @@
 import { describe, expect, it } from 'vitest'
-import { resolveWikiLinkTarget, wikiLinkOpenTarget } from '../wikiLinkTarget'
+import {
+  collectWikiLinkTargets,
+  resolveWikiLinkTarget,
+  wikiLinkOpenTarget,
+} from '../wikiLinkTarget'
 
 const UUID_A = '3f1d2a4c-1111-4222-8333-444455556666'
 const UUID_B = 'aabbccdd-7777-4888-9999-000011112222'
@@ -29,6 +33,42 @@ describe('resolveWikiLinkTarget', () => {
     expect(resolveWikiLinkTarget(NODES, '')).toBeNull()
     expect(resolveWikiLinkTarget(NODES, '   ')).toBeNull()
     expect(resolveWikiLinkTarget([], 'Заметка A')).toBeNull()
+  })
+})
+
+describe('collectWikiLinkTargets', () => {
+  /** Фейковый doc: descendants просто обходит узлы по порядку. */
+  function docOf(
+    ...nodes: Array<{ type?: { name?: string } | null; attrs?: Record<string, unknown> | null }>
+  ) {
+    return {
+      descendants(callback: (node: (typeof nodes)[number]) => boolean | void) {
+        for (const node of nodes) callback(node)
+      },
+    }
+  }
+
+  it('sobiraet unikalnye tseli v poryadke poyavleniya', () => {
+    const doc = docOf(
+      { type: { name: 'text' }, attrs: { text: 'до' } },
+      { type: { name: 'wikiLink' }, attrs: { noteId: UUID_A, label: 'A' } },
+      { type: { name: 'text' }, attrs: { text: 'между' } },
+      { type: { name: 'wikiLink' }, attrs: { noteId: ` ${UUID_B} `, label: 'B' } },
+      { type: { name: 'wikiLink' }, attrs: { noteId: UUID_A, label: 'A снова' } }
+    )
+
+    expect(collectWikiLinkTargets(doc)).toEqual([UUID_A, UUID_B])
+  })
+
+  it('ignoriruet pustye i ne-wikiLink tseli', () => {
+    const doc = docOf(
+      { type: { name: 'wikiLink' }, attrs: { noteId: '   ', label: 'пусто' } },
+      { type: { name: 'wikiLink' }, attrs: { label: 'без noteId' } },
+      { type: { name: 'paragraph' }, attrs: null },
+      { type: { name: 'text' }, attrs: { text: 'просто текст' } }
+    )
+
+    expect(collectWikiLinkTargets(doc)).toEqual([])
   })
 })
 

@@ -310,6 +310,8 @@
     "backTooltip": "Back to previous note",
     "openLinkHint": "Open note",
     "openLinkHintEdit": "Ctrl+click — open note",
+    "linkArchivedHint": "Note is archived",
+    "linkUnavailableHint": "Note unavailable",
     "navUnsavedTitle": "Unsaved changes",
     "navUnsavedDescription": "Go to another note? Unsaved changes will be lost.",
     "saveAndGo": "Save and go",

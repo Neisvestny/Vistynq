@@ -14,8 +14,13 @@ import { Markdown } from '@tiptap/markdown'
 import EditorToolbar from '@/components/editor/EditorToolbar.vue'
 import { WikiLink } from '@/components/editor/extensions/WikiLink'
 import { WikiLinkSuggestion } from '@/components/editor/extensions/wikiLinkSuggestion'
+import { useWikiLinkStatuses } from '@/components/editor/useWikiLinkStatuses'
 import type { WikiLinkItem } from '@/components/editor/WikiLinkList.vue'
-import { wikiLinkOpenTarget } from '@/lib/wikiLinkTarget'
+import {
+  collectWikiLinkTargets,
+  wikiLinkOpenTarget,
+  type WikiLinkDocLike,
+} from '@/lib/wikiLinkTarget'
 import {
   prepareMarkdownForEditor,
   toStoredMarkdown,
@@ -34,8 +39,16 @@ const props = withDefaults(
     noteCandidates?: NoteCandidate[]
     currentNoteId?: string | null
     canUploadFiles?: boolean
+    /** Канвас для запроса статусов ссылок (POST /notes/link-status). */
+    canvasId?: string | null
   }>(),
-  { editable: true, noteCandidates: () => [], currentNoteId: null, canUploadFiles: false }
+  {
+    editable: true,
+    noteCandidates: () => [],
+    currentNoteId: null,
+    canUploadFiles: false,
+    canvasId: null,
+  }
 )
 
 const emit = defineEmits<{
@@ -51,6 +64,17 @@ const { t } = useI18n()
 const prepared = prepareMarkdownForEditor(props.modelValue)
 const wikiLinks = ref<WikiLinkToken[]>(prepared.wikiLinks)
 let lastValue = props.modelValue
+
+// Статусы целей [[wikilink]] → цвет капсул (WikiLinkChip): синяя/жёлтая/красная.
+const { statusMap: wikiLinkStatuses, sync: syncWikiLinkStatuses } = useWikiLinkStatuses({
+  candidates: () => props.noteCandidates,
+  canvasId: () => props.canvasId ?? null,
+})
+
+function syncLinkStatuses(instance: { state: { doc: WikiLinkDocLike } } | null | undefined): void {
+  if (!instance) return
+  syncWikiLinkStatuses(collectWikiLinkTargets(instance.state.doc))
+}
 
 function getWikiLinkItems(query: string): WikiLinkItem[] {
   if (!props.editable) return []
@@ -95,7 +119,9 @@ const editor = useEditor({
       allowBase64: false,
       HTMLAttributes: { loading: 'lazy' },
     }),
-    WikiLink,
+    WikiLink.configure({
+      linkStatus: wikiLinkStatuses,
+    }),
     WikiLinkSuggestion.configure({
       getItems: getWikiLinkItems,
     }),
@@ -147,6 +173,7 @@ const editor = useEditor({
     },
   },
   onUpdate: ({ editor: instance }) => {
+    syncLinkStatuses(instance)
     const markdown = toStoredMarkdown(instance.getMarkdown(), wikiLinks.value)
     if (markdown === lastValue) return
     lastValue = markdown
@@ -157,7 +184,9 @@ const editor = useEditor({
 watch(
   editor,
   (instance) => {
-    if (instance) emit('ready', instance)
+    if (!instance) return
+    syncLinkStatuses(instance)
+    emit('ready', instance)
   },
   { immediate: true, flush: 'post' }
 )
@@ -181,8 +210,13 @@ watch(
       contentType: 'markdown',
       emitUpdate: false,
     })
+    syncLinkStatuses(instance)
   }
 )
+
+// Граф мог измениться (архивация/восстановление в другой вкладке) —
+// локальный резолв пересчитывается вместе с кандидатами и канвасом.
+watch([() => props.noteCandidates, () => props.canvasId], () => syncLinkStatuses(editor.value))
 </script>
 
 <template>

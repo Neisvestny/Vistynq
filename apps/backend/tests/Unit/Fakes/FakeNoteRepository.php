@@ -17,6 +17,14 @@ final class FakeNoteRepository implements NoteRepositoryInterface
     private array $noteTags = [];
 
     /**
+     * $canvases нужен только для правила видимости private-заметки
+     * (автор либо владелец канваса); без него владелец не моделируется.
+     */
+    public function __construct(private readonly ?FakeCanvasRepository $canvases = null)
+    {
+    }
+
+    /**
      * @param array<string,mixed> $note
      */
     public function add(array $note): void
@@ -138,9 +146,10 @@ final class FakeNoteRepository implements NoteRepositoryInterface
     }
 
     /**
-     * docs/data-model.md §notes: private — только автор (владелец в фейке
-     * не моделируется — канваса здесь нет); аноним — только public.
-     * Строки без ключа visibility (существующие юнит-фикстуры) считаются public.
+     * docs/data-model.md §notes: private — только автор либо владелец
+     * канваса (владелец моделируется, если передан $canvases); аноним —
+     * только public. Строки без ключа visibility (существующие юнит-фикстуры)
+     * считаются public.
      */
     private function canSee(array $note, ?string $userId): bool
     {
@@ -150,8 +159,13 @@ final class FakeNoteRepository implements NoteRepositoryInterface
         if ($userId === null) {
             return false;
         }
+        if (($note['author_id'] ?? null) === $userId) {
+            return true;
+        }
 
-        return ($note['author_id'] ?? null) === $userId;
+        $canvas = $this->canvases?->findById((string) ($note['canvas_id'] ?? ''));
+
+        return $canvas !== null && ($canvas['owner_id'] ?? null) === $userId;
     }
 
     public function findVisibleIdsInCanvas(string $canvasId, array $ids): array
@@ -194,6 +208,33 @@ final class FakeNoteRepository implements NoteRepositoryInterface
         }
 
         return $byLower;
+    }
+
+    public function findVisibleLinkTargets(string $canvasId, ?string $userId, array $ids, array $titles): array
+    {
+        // Как у реального репозитория: живые строки канваса (архив включён),
+        // visibility-предикат canSee(); входные заголовки и id — к нижнему
+        // регистру, дубли отдаются в порядке вставки (первая берётся выше).
+        $wantedTitles = array_flip(array_map('mb_strtolower', array_values($titles)));
+        $wantedIds = array_flip(array_map('mb_strtolower', array_values($ids)));
+        $rows = [];
+
+        foreach ($this->notes as $note) {
+            if ($note['canvas_id'] !== $canvasId || ($note['deleted_at'] ?? null) !== null) {
+                continue;
+            }
+            if (!$this->canSee($note, $userId)) {
+                continue;
+            }
+
+            $lowerId = mb_strtolower((string) $note['id']);
+            $lowerTitle = mb_strtolower((string) $note['title']);
+            if (isset($wantedIds[$lowerId]) || isset($wantedTitles[$lowerTitle])) {
+                $rows[] = $note;
+            }
+        }
+
+        return $rows;
     }
 
     public function setVisibility(string $noteId, string $visibility): void

@@ -8,8 +8,10 @@ use Vistynq\Http\Request;
 use Vistynq\Http\Response;
 use Vistynq\Middleware\AuthMiddleware;
 use Vistynq\Services\ArchiveService;
+use Vistynq\Services\LinkStatusService;
 use Vistynq\Services\NoteService;
 use Vistynq\Services\SearchService;
+use Vistynq\Support\ApiException;
 use Vistynq\Support\Pagination;
 
 /**
@@ -22,6 +24,7 @@ final class NoteController
         private readonly NoteService $notes,
         private readonly ArchiveService $archive,
         private readonly SearchService $search,
+        private readonly LinkStatusService $linkStatuses,
     ) {
     }
 
@@ -56,6 +59,27 @@ final class NoteController
         $noteId = (string) $request->routeParam('id');
 
         return Response::json($this->notes->get($noteId, $userId));
+    }
+
+    /**
+     * POST /notes/link-status: статусы целей [[wikilink]] для капсул
+     * редактора (active|archived|unavailable). Тело: {canvasId, targets}.
+     */
+    public function linkStatus(Request $request): Response
+    {
+        $userId = AuthMiddleware::userId($request);
+        $data = $request->json();
+        $canvasId = isset($data['canvasId']) && is_string($data['canvasId']) ? $data['canvasId'] : '';
+        $targets = $data['targets'] ?? null;
+        if (!is_array($targets)) {
+            throw ApiException::validation(['targets' => ['должно быть массивом']]);
+        }
+
+        $statuses = $this->linkStatuses->resolve($canvasId, $userId, $targets);
+
+        // (object): цифровые ключи (заголовок «0») PHP иначе закодировал бы
+        // как JSON-массив, а контракт — объект target => status.
+        return Response::json(['statuses' => (object) $statuses]);
     }
 
     public function update(Request $request): Response

@@ -45,6 +45,7 @@ $router->add('POST', '/api/v1/canvases/{id}/notes/from-text', [NoteController::c
 $router->add('PATCH', '/api/v1/canvases/{id}/nodes/{noteId}', [NoteController::class, 'updatePosition']);
 
 $router->add('GET', '/api/v1/notes/{id}', [NoteController::class, 'show']);
+$router->add('POST', '/api/v1/notes/link-status', [NoteController::class, 'linkStatus']);
 $router->add('PATCH', '/api/v1/notes/{id}', [NoteController::class, 'update']);
 $router->add('PUT', '/api/v1/notes/{id}/body', [NoteController::class, 'updateBody']);
 $router->add('DELETE', '/api/v1/notes/{id}', [NoteController::class, 'delete']);

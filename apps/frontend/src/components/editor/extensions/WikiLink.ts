@@ -1,11 +1,22 @@
 import { mergeAttributes, Node } from '@tiptap/core'
 import { tGlobal } from '@/i18n'
 import { VueNodeViewRenderer } from '@tiptap/vue-3'
+import type { Ref } from 'vue'
+import type { LinkTargetStatus } from '@/api/notes'
 import WikiLinkChip from './WikiLinkChip.vue'
 
 export interface WikiLinkAttrs {
   noteId: string
   label: string
+}
+
+export interface WikiLinkOptions {
+  /**
+   * Реактивная карта «цель => статус» для цвета и подсказки капсулы
+   * (useWikiLinkStatuses). Чип читает её через extension.options —
+   * VueNodeViewRenderer не пробрасывает свои componentProps.
+   */
+  linkStatus: Ref<Map<string, LinkTargetStatus>> | null
 }
 
 declare module '@tiptap/core' {
@@ -18,12 +29,18 @@ declare module '@tiptap/core' {
 
 const WIKI_LINK_INPUT_RE = /^\[\[([^[\]|]+)(?:\|([^\]]+))?\]\]$/
 
-export const WikiLink = Node.create({
+export const WikiLink = Node.create<WikiLinkOptions>({
   name: 'wikiLink',
   group: 'inline',
   inline: true,
   atom: true,
   selectable: true,
+
+  addOptions() {
+    return {
+      linkStatus: null,
+    }
+  },
 
   addAttributes() {
     return {

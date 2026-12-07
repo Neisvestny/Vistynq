@@ -57,3 +57,29 @@ export function resolveWikiLinkTarget(
   const needle = raw.toLowerCase()
   return candidates.find((note) => (note.title ?? '').trim().toLowerCase() === needle)?.id ?? null
 }
+
+/** Набор doc-узлов, по которым собираются цели (для collectWikiLinkTargets). */
+export interface WikiLinkDocLike {
+  descendants(callback: (node: WikiLinkNodeLike) => boolean | void): void
+}
+
+/**
+ * Уникальные сырые цели [[wikilink]] из doc редактора — в порядке появления.
+ * Используются для запроса статусов (POST /notes/link-status).
+ */
+export function collectWikiLinkTargets(doc: WikiLinkDocLike): string[] {
+  const targets: string[] = []
+  const seen = new Set<string>()
+
+  doc.descendants((node) => {
+    if (node.type?.name !== 'wikiLink') return
+    const raw = node.attrs?.noteId
+    const target = typeof raw === 'string' ? raw.trim() : ''
+    if (target.length > 0 && !seen.has(target)) {
+      seen.add(target)
+      targets.push(target)
+    }
+  })
+
+  return targets
+}

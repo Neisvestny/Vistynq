@@ -1,6 +1,13 @@
 import { request, type UploadProgress } from './http'
 import type { Note, NoteDetail } from './types'
 
+/** Статус цели [[wikilink]] для цвета капсулы в редакторе. */
+export type LinkTargetStatus = 'active' | 'archived' | 'unavailable'
+
+export interface LinkStatusResponse {
+  statuses: Record<string, LinkTargetStatus>
+}
+
 export interface CreateNotePayload {
   title?: string
   x?: number
@@ -83,5 +90,13 @@ export const notesApi = {
   /** Steret arkhivnuyu zametku navsegda (nevozmozhno vosstanovit). */
   purge(id: string): Promise<void> {
     return request<void>(`/notes/${id}/purge`, { method: 'DELETE' })
+  },
+
+  /** Статусы целей [[wikilink]] для цвета капсул (active|archived|unavailable). */
+  linkStatuses(canvasId: string, targets: string[]): Promise<Record<string, LinkTargetStatus>> {
+    return request<LinkStatusResponse>('/notes/link-status', {
+      method: 'POST',
+      body: { canvasId, targets },
+    }).then((response) => response.statuses)
   },
 }
