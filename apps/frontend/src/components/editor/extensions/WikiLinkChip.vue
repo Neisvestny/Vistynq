@@ -1,7 +1,8 @@
 <script setup lang="ts">
 /**
  * Inline wikilink chip (R30): [[uuid|Title]].
- * Does not navigate on click; contenteditable=false.
+ * Contenteditable=false: курсор в чип не ставится, но по ссылке можно
+ * перейти — Ctrl/Cmd+клик в редактировании, обычный клик в read-only.
  */
 import { NodeViewWrapper } from '@tiptap/vue-3'
 import type { NodeViewProps } from '@tiptap/vue-3'
@@ -17,10 +18,15 @@ const label = computed(() => {
   const id = props.node.attrs.noteId
   return typeof id === 'string' && id.trim().length > 0 ? id : t('links.linkFallback')
 })
+
+/** Локализованная подсказка при наведении: жест зависит от режима редактора. */
+const hint = computed(() =>
+  props.editor.isEditable ? t('note.openLinkHintEdit') : t('note.openLinkHint')
+)
 </script>
 
 <template>
-  <NodeViewWrapper as="span" class="wiki-link-chip" contenteditable="false">
+  <NodeViewWrapper as="span" class="wiki-link-chip" contenteditable="false" :title="hint">
     <span class="wiki-link-chip__icon" aria-hidden="true">🔗</span>
     <span class="wiki-link-chip__label">{{ label }}</span>
   </NodeViewWrapper>
@@ -42,6 +48,7 @@ const label = computed(() => {
   vertical-align: baseline;
   white-space: nowrap;
   user-select: none;
+  cursor: pointer;
 }
 
 .wiki-link-chip__icon {

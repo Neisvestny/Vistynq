@@ -36,9 +36,11 @@ import {
   type SavePlan,
 } from '@/composables/useNoteDraft'
 import { useAccessGuard } from '@/composables/useAccessGuard'
+import { useNoteNavigation } from '@/composables/useNoteNavigation'
 import { useCanvasStore } from '@/stores/canvas'
 import { useNotesStore } from '@/stores/notes'
 import { matchesImageMime } from '@/lib/fileType'
+import { resolveWikiLinkTarget } from '@/lib/wikiLinkTarget'
 
 const props = defineProps<{
   open: boolean
@@ -47,12 +49,18 @@ const props = defineProps<{
 
 const emit = defineEmits<{
   'update:open': [value: boolean]
+  /** Переход по ссылке/«назад»: родитель подменяет заметку, watch перегружает её. */
+  'update:noteId': [value: string]
   saved: [detail: NoteDetail, plan: SavePlan]
 }>()
 
 const canvasStore = useCanvasStore()
 const notesStore = useNotesStore()
 const { t } = useI18n()
+
+/** История переходов по [[wikilink]]; сбрасывается при закрытии попапа. */
+const navigation = useNoteNavigation()
+const canGoBack = navigation.canGoBack
 
 const detail = ref<NoteDetail | null>(null)
 const draft = ref<NoteDraft>(emptyDraft())
@@ -69,6 +77,17 @@ const imageInputRef = ref<HTMLInputElement | null>(null)
 let requestSeq = 0
 const discardOpen = ref(false)
 let pendingAfterClose: (() => void) | null = null
+
+/** Направление перехода: вперёд по ссылке или назад по истории. */
+type NavDirection = 'forward' | 'back'
+/** Переход, отложенный из-за несохранённого черновика (ждёт решения в диалоге). */
+const pendingNav = ref<{ targetId: string; direction: NavDirection } | null>(null)
+/**
+ * Смена noteId изнутри (по ссылке/«назад») сохраняет историю; внешняя
+ * (другая нода на канвасе при открытом попапе) сбрасывает её — попап в
+ * этом случае визуально не закрывается, watch по `!open` не срабатывает.
+ */
+let internalNoteChange = false
 
 const IMAGE_MAX_BYTES = 5 * 1024 * 1024
 const AUDIO_MAX_BYTES = 25 * 1024 * 1024
@@ -188,8 +207,15 @@ watch(
       loading.value = false
       pendingUploads.value = []
       editorRef.value = null
+      // Закрыли попап — последовательность переходов по ссылкам сбрасывается.
+      navigation.reset()
+      pendingNav.value = null
+      internalNoteChange = false
       return
     }
+    // Внешняя подмена заметки (не по ссылке) начинает историю заново.
+    if (!internalNoteChange) navigation.reset()
+    internalNoteChange = false
     detail.value = null
     draft.value = emptyDraft()
     baseline.value = emptyDraft()
@@ -237,14 +263,18 @@ async function createTag(name: string): Promise<void> {
   }
 }
 
-async function save(): Promise<void> {
+/**
+ * Сохраняет черновик и возвращает успех. Попап не закрывает — нужно для
+ * перехода «Сохранить и перейти». Кнопка «Сохранить» закрывает его сама.
+ */
+async function performSave(): Promise<boolean> {
   const note = detail.value
-  if (!note || saving.value || !dirty.value || readOnly.value) return
+  if (!note || saving.value || !dirty.value || readOnly.value) return false
 
   const errors = validateManifest(draft.value.manifest)
   if (errors.length > 0) {
     notify({ title: errors[0] ?? t('note.checkFields'), status: 'error' })
-    return
+    return false
   }
 
   const plan = buildSavePlan(baseline.value, draft.value)
@@ -266,6 +296,7 @@ async function save(): Promise<void> {
     const saved = last ?? (await notesApi.get(note.id))
     applyDetail(saved)
     emit('saved', saved, plan)
+    return true
   } catch (error) {
     saveError.value = true
     notify({
@@ -273,12 +304,14 @@ async function save(): Promise<void> {
       description: error instanceof ApiError ? error.message : undefined,
       status: 'error',
     })
+    return false
   } finally {
     saving.value = false
-    if (!saveError.value) {
-      requestClose()
-    }
   }
+}
+
+async function save(): Promise<void> {
+  if (await performSave()) requestClose()
 }
 
 /**
@@ -323,6 +356,76 @@ function onDialogOpenChange(value: boolean): void {
     return
   }
   requestClose()
+}
+
+/* --- Переходы по [[wikilink]] --------------------------------------- */
+
+/** Клик по ссылке в тексте заметки: резолвим цель и переходим (через диалог, если есть правки). */
+function onOpenLink(payload: { noteId: string }): void {
+  const currentId = detail.value?.id ?? props.noteId
+  const target = resolveWikiLinkTarget(notesStore.nodes, payload.noteId)
+  if (target === null) {
+    notify({
+      title: t('note.linkTargetNotFound'),
+      description: payload.noteId,
+      status: 'error',
+    })
+    return
+  }
+  if (!currentId || target === currentId) return
+  requestNavigation(target, 'forward')
+}
+
+function requestNavigation(targetId: string, direction: NavDirection): void {
+  if (saving.value) return
+  if (!dirty.value) {
+    commitNavigation(targetId, direction)
+    return
+  }
+  // Есть несохранённые правки — решение за диалогом.
+  pendingNav.value = { targetId, direction }
+}
+
+/**
+ * Меняем заметку: вперёд кладём текущую в историю, назад — снимаем.
+ * Родитель подменяет noteId, существующий watch сбрасывает состояние и грузит цель.
+ */
+function commitNavigation(targetId: string, direction: NavDirection): void {
+  if (direction === 'forward') {
+    const currentId = props.noteId
+    if (currentId) navigation.push(currentId)
+  } else {
+    navigation.back()
+  }
+  if (props.noteId !== targetId) internalNoteChange = true
+  emit('update:noteId', targetId)
+}
+
+function goBack(): void {
+  const history = navigation.history.value
+  const target = history[history.length - 1]
+  if (!target) return
+  requestNavigation(target, 'back')
+}
+
+/** «Сохранить и перейти»: при ошибке сохранения переход не происходит. */
+async function confirmPendingNav(): Promise<void> {
+  const pending = pendingNav.value
+  if (!pending) return
+  const ok = dirty.value ? await performSave() : true
+  pendingNav.value = null
+  if (ok) commitNavigation(pending.targetId, pending.direction)
+}
+
+/** «Перейти без сохранения»: черновик отбрасывается при переключении заметки. */
+function discardPendingNav(): void {
+  const pending = pendingNav.value
+  pendingNav.value = null
+  if (pending) commitNavigation(pending.targetId, pending.direction)
+}
+
+function onNavDialogOpenChange(value: boolean): void {
+  if (!value) pendingNav.value = null
 }
 
 function onEditorReady(editor: Editor): void {
@@ -525,8 +628,10 @@ async function onMediaError(attachment: Attachment): Promise<void> {
   <NoteEditorDialog
     :open="open && noteId !== null"
     :prevent-close="dirty || saving"
+    :can-go-back="canGoBack"
     @update:open="onDialogOpenChange"
     @close-request="requestClose"
+    @back="goBack"
   >
     <template #title>{{ headerTitle }}</template>
 
@@ -618,6 +723,7 @@ async function onMediaError(attachment: Attachment): Promise<void> {
             @ready="onEditorReady"
             @files-drop="handleEditorFilesDrop"
             @pick-image="onPickImage"
+            @open-link="onOpenLink"
           />
           <input
             ref="imageInputRef"
@@ -697,6 +803,34 @@ async function onMediaError(attachment: Attachment): Promise<void> {
         {{ t('note.close') }}
       </UiButton>
       <UiButton type="button" variant="ghost" @click="cancelDiscard">
+        {{ t('common.cancel') }}
+      </UiButton>
+    </div>
+  </UiDialog>
+
+  <!-- Переход по ссылке при несохранённом черновике: сохранить, перейти молча или отмена. -->
+  <UiDialog
+    :open="pendingNav !== null"
+    :busy="saving"
+    :title="t('note.navUnsavedTitle')"
+    :description="t('note.navUnsavedDescription')"
+    @update:open="onNavDialogOpenChange"
+  >
+    <div class="note-editor__discard-actions">
+      <UiButton
+        type="button"
+        variant="primary"
+        :disabled="saving"
+        :aria-busy="saving || undefined"
+        @click="confirmPendingNav"
+      >
+        <Loader2 v-if="saving" :size="16" class="note-editor__spin" aria-hidden="true" />
+        {{ t('note.saveAndGo') }}
+      </UiButton>
+      <UiButton type="button" variant="ghost" :disabled="saving" @click="discardPendingNav">
+        {{ t('note.goWithoutSaving') }}
+      </UiButton>
+      <UiButton type="button" variant="ghost" :disabled="saving" @click="pendingNav = null">
         {{ t('common.cancel') }}
       </UiButton>
     </div>

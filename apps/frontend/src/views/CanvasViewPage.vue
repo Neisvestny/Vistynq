@@ -252,6 +252,11 @@ function openEditor(nodeId: string) {
   proceed()
 }
 
+/** Переход по ссылке внутри редактора: подсвечиваем целевую заметку на канвасе. */
+watch(editorNoteId, (id) => {
+  if (editorOpen.value && id) notesStore.select(id)
+})
+
 function openArchive() {
   const proceed = () => {
     editorOpen.value = false
@@ -905,7 +910,7 @@ onBeforeUnmount(() => {
         v-if="editorMounted"
         ref="editorRef"
         v-model:open="editorOpen"
-        :note-id="editorNoteId"
+        v-model:note-id="editorNoteId"
         @saved="onNoteSaved"
       />
 

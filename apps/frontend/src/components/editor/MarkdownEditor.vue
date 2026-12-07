@@ -15,6 +15,7 @@ import EditorToolbar from '@/components/editor/EditorToolbar.vue'
 import { WikiLink } from '@/components/editor/extensions/WikiLink'
 import { WikiLinkSuggestion } from '@/components/editor/extensions/wikiLinkSuggestion'
 import type { WikiLinkItem } from '@/components/editor/WikiLinkList.vue'
+import { wikiLinkOpenTarget } from '@/lib/wikiLinkTarget'
 import {
   prepareMarkdownForEditor,
   toStoredMarkdown,
@@ -42,6 +43,8 @@ const emit = defineEmits<{
   ready: [editor: Editor]
   'files-drop': [payload: { files: File[]; pos: number | null }]
   'pick-image': []
+  /** Ctrl/Cmd+клик по [[wikilink]] (или обычный клик в read-only). */
+  'open-link': [payload: { noteId: string }]
 }>()
 
 const { t } = useI18n()
@@ -120,6 +123,26 @@ const editor = useEditor({
       if (files.length === 0) return false
       event.preventDefault()
       emit('files-drop', { files, pos: null })
+      return true
+    },
+    // Открытие заметки по ссылке: в редактировании — Ctrl/Cmd+клик,
+    // в read-only — обычный клик (редактировать там нечего).
+    handleClickOn: (view, _pos, node, _nodePos, event) => {
+      const target = wikiLinkOpenTarget(node, event, props.editable)
+      if (target === null) return false
+      event.preventDefault()
+      emit('open-link', { noteId: target })
+      return true
+    },
+    handleClick: (view, _pos, event) => {
+      // Fallback: клик по дочернему элементу node view чипа не всегда
+      // резолвится в сам узел — берём узел по координатам.
+      const coords = view.posAtCoords({ left: event.clientX, top: event.clientY })
+      if (!coords) return false
+      const target = wikiLinkOpenTarget(view.state.doc.nodeAt(coords.pos), event, props.editable)
+      if (target === null) return false
+      event.preventDefault()
+      emit('open-link', { noteId: target })
       return true
     },
   },

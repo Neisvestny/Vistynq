@@ -9,21 +9,26 @@
  */
 import { ref, watch } from 'vue'
 import { DialogContent, DialogOverlay, DialogPortal, DialogRoot, DialogTitle } from 'reka-ui'
-import { X } from '@lucide/vue'
+import { ArrowLeft, X } from '@lucide/vue'
 import { useI18n } from 'vue-i18n'
+import UiTooltip from '@/components/ui/UiTooltip.vue'
 
 const props = withDefaults(
   defineProps<{
     open?: boolean
     /** Route Esc/backdrop/✕ through `close-request` instead of closing directly. */
     preventClose?: boolean
+    /** Показать кнопку «назад» (есть история переходов по ссылкам). */
+    canGoBack?: boolean
   }>(),
-  { open: false, preventClose: false }
+  { open: false, preventClose: false, canGoBack: false }
 )
 
 const emit = defineEmits<{
   'update:open': [value: boolean]
   'close-request': []
+  /** Вернуться на предыдущую заметку в истории переходов. */
+  back: []
 }>()
 
 const { t } = useI18n()
@@ -90,14 +95,27 @@ function onCloseAutoFocus(event: Event): void {
               </DialogTitle>
               <slot name="status" />
             </div>
-            <button
-              type="button"
-              class="note-dialog__close"
-              :aria-label="t('common.close')"
-              @click="requestClose"
-            >
-              <X :size="18" aria-hidden="true" />
-            </button>
+            <div class="note-dialog__actions">
+              <!-- Кнопка «назад»: только когда есть история переходов по ссылкам. -->
+              <UiTooltip v-if="canGoBack" :label="t('note.backTooltip')">
+                <button
+                  type="button"
+                  class="note-dialog__icon-btn"
+                  :aria-label="t('note.backTooltip')"
+                  @click="emit('back')"
+                >
+                  <ArrowLeft :size="18" aria-hidden="true" />
+                </button>
+              </UiTooltip>
+              <button
+                type="button"
+                class="note-dialog__icon-btn"
+                :aria-label="t('common.close')"
+                @click="requestClose"
+              >
+                <X :size="18" aria-hidden="true" />
+              </button>
+            </div>
           </header>
 
           <div class="note-dialog__body">
@@ -172,7 +190,14 @@ function onCloseAutoFocus(event: Event): void {
   white-space: nowrap;
 }
 
-.note-dialog__close {
+.note-dialog__actions {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.note-dialog__icon-btn {
   display: inline-flex;
   flex: 0 0 auto;
   align-items: center;
@@ -191,13 +216,13 @@ function onCloseAutoFocus(event: Event): void {
     background var(--transition-fast);
 }
 
-.note-dialog__close:hover {
+.note-dialog__icon-btn:hover {
   border-color: var(--color-accent);
   background: var(--color-accent-soft);
   color: var(--color-accent-strong);
 }
 
-.note-dialog__close:active {
+.note-dialog__icon-btn:active {
   transform: translateY(1px);
 }
 

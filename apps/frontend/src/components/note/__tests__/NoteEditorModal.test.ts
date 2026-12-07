@@ -1,0 +1,239 @@
+﻿// @vitest-environment jsdom
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { flushPromises, mount, type VueWrapper } from '@vue/test-utils'
+import { createPinia, setActivePinia, type Pinia } from 'pinia'
+import type { GraphNode, NoteDetail } from '@/api/types'
+import { notify } from '@/api/notify'
+import MarkdownEditor from '@/components/editor/MarkdownEditor.vue'
+import { useNotesStore } from '@/stores/notes'
+import { createTestI18n } from '@/test/i18n'
+import NoteEditorModal from '../NoteEditorModal.vue'
+
+const ID_A = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'
+const ID_B = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb'
+
+const getNote = vi.fn()
+
+vi.mock('@/api/notes', () => ({
+  notesApi: {
+    get: (id: string) => getNote(id),
+    updateManifest: vi.fn(),
+    updateBody: vi.fn(),
+  },
+}))
+vi.mock('@/api/notify', () => ({ notify: vi.fn() }))
+vi.mock('@/api/access', () => ({ accessApi: { setNoteVisibility: vi.fn() } }))
+vi.mock('@/api/attachments', () => ({
+  attachmentsApi: { upload: vi.fn(), remove: vi.fn(), getUrl: vi.fn() },
+}))
+vi.mock('@/api/tags', () => ({ tagsApi: { create: vi.fn() } }))
+
+function makeDetail(id: string, title: string, bodyMd: string): NoteDetail {
+  return {
+    id,
+    canvasId: 'c-1',
+    authorId: 'u-1',
+    title,
+    importance: 3,
+    isRelevant: true,
+    visibility: 'public',
+    tagIds: [],
+    x: 0,
+    y: 0,
+    width: 200,
+    createdAt: '2026-01-01T00:00:00.000Z',
+    updatedAt: '2026-01-01T00:00:00.000Z',
+    bodyMd,
+    myRole: 'owner',
+    attachments: [],
+  }
+}
+
+const NOTES: Record<string, NoteDetail> = {
+  [ID_A]: makeDetail(ID_A, 'Заметка A', `См. [[${ID_B}|Заметка B]]`),
+  [ID_B]: makeDetail(ID_B, 'Заметка B', `Обратно: [[${ID_A}|Заметка A]]`),
+}
+
+function makeNode(id: string, title: string): GraphNode {
+  return {
+    id,
+    title,
+    importance: 3,
+    isRelevant: true,
+    x: 0,
+    y: 0,
+    width: 200,
+    deletedAt: null,
+    tags: [],
+    authorId: 'u-1',
+  }
+}
+
+let wrapper: VueWrapper | null = null
+let pinia: Pinia
+
+async function mountModal(noteId = ID_A): Promise<VueWrapper> {
+  useNotesStore(pinia).setNodes([makeNode(ID_A, 'Заметка A'), makeNode(ID_B, 'Заметка B')])
+  wrapper = mount(NoteEditorModal, {
+    props: { open: true, noteId },
+    global: {
+      plugins: [createTestI18n(), pinia],
+      stubs: {
+        MarkdownEditor: true,
+        // UiTooltip требует TooltipProvider (в приложении — App.vue).
+        UiTooltip: { template: '<span class="ui-tooltip-stub"><slot /></span>' },
+      },
+    },
+    attachTo: document.body,
+  })
+  await flushPromises()
+  return wrapper
+}
+
+function openLink(noteId: string): void {
+  wrapper?.findComponent(MarkdownEditor).vm.$emit('open-link', { noteId })
+}
+
+/** Кнопки и текст живут в Teleport — ищем по document, а не по wrapper. */
+function backButton(): HTMLElement | null {
+  return document.querySelector('button[aria-label="К предыдущей заметке"]')
+}
+
+function titleInput(): HTMLInputElement | null {
+  return document.querySelector<HTMLInputElement>('#note-editor-title')
+}
+
+function dialogButton(text: string): HTMLButtonElement | null {
+  const found = [...document.querySelectorAll('button')].find(
+    (el) => el.textContent?.trim() === text
+  )
+  return (found as HTMLButtonElement | undefined) ?? null
+}
+
+function visibleText(): string {
+  return document.body.textContent ?? ''
+}
+
+function lastNoteId(): string | undefined {
+  const emitted = wrapper?.emitted('update:noteId')
+  return emitted?.[emitted.length - 1]?.[0] as string | undefined
+}
+
+beforeEach(() => {
+  pinia = createPinia()
+  setActivePinia(pinia)
+  getNote.mockImplementation((id: string) => Promise.resolve(NOTES[id]))
+})
+
+afterEach(() => {
+  wrapper?.unmount()
+  wrapper = null
+  vi.clearAllMocks()
+})
+
+describe('NoteEditorModal: переходы по [[wikilink]]', () => {
+  it('клик по ссылке подменяет заметку, «назад» возвращает к исходной', async () => {
+    const w = await mountModal(ID_A)
+    expect(backButton(), 'история пуста — кнопки «назад» нет').toBeNull()
+
+    openLink(ID_B)
+    await flushPromises()
+    expect(lastNoteId()).toBe(ID_B)
+
+    await w.setProps({ noteId: ID_B })
+    await flushPromises()
+    expect(visibleText()).toContain('Заметка B')
+    expect(backButton(), 'после перехода кнопка «назад» видна').toBeTruthy()
+
+    backButton()!.click()
+    await flushPromises()
+    expect(lastNoteId()).toBe(ID_A)
+
+    await w.setProps({ noteId: ID_A })
+    await flushPromises()
+    expect(backButton(), 'вернулись к исходной — истории нет').toBeNull()
+  })
+
+  it('закрытие попапа сбрасывает последовательность переходов', async () => {
+    const w = await mountModal(ID_A)
+    openLink(ID_B)
+    await flushPromises()
+    await w.setProps({ noteId: ID_B })
+    await flushPromises()
+    expect(backButton()).toBeTruthy()
+
+    await w.setProps({ open: false })
+    await flushPromises()
+    await w.setProps({ open: true, noteId: ID_B })
+    await flushPromises()
+
+    expect(backButton(), 'после закрытия истории нет').toBeNull()
+  })
+
+  it('внешняя смена заметки (клик по другой ноде) тоже сбрасывает историю', async () => {
+    const w = await mountModal(ID_A)
+    openLink(ID_B)
+    await flushPromises()
+    await w.setProps({ noteId: ID_B })
+    await flushPromises()
+    expect(backButton()).toBeTruthy()
+
+    // Родитель подставил заметку сам (двойной клик по ноде на канвасе).
+    await w.setProps({ noteId: ID_A })
+    await flushPromises()
+
+    expect(backButton()).toBeNull()
+  })
+
+  it('неизвестная цель ссылки не даёт перехода и показывает уведомление', async () => {
+    await mountModal(ID_A)
+
+    openLink('нет-такой-заметки')
+    await flushPromises()
+
+    expect(wrapper!.emitted('update:noteId')).toBeUndefined()
+    expect(notify).toHaveBeenCalledWith(
+      expect.objectContaining({ title: 'Заметка-цель не найдена' })
+    )
+  })
+
+  it('при несохранённом черновике спрашивает: сохранить, перейти молча или отмена', async () => {
+    await mountModal(ID_A)
+    expect(titleInput(), 'заметка открыта на редактирование').toBeTruthy()
+    titleInput()!.value = 'Заголовок с правками'
+    titleInput()!.dispatchEvent(new Event('input', { bubbles: true }))
+    await flushPromises()
+
+    openLink(ID_B)
+    await flushPromises()
+
+    expect(wrapper!.emitted('update:noteId'), 'переход ждёт решения в диалоге').toBeUndefined()
+    expect(visibleText()).toContain('Несохранённые изменения')
+
+    const cancel = dialogButton('Отмена')
+    expect(cancel, 'кнопка «Отмена» в диалоге перехода').toBeTruthy()
+    cancel!.click()
+    await flushPromises()
+
+    expect(wrapper!.emitted('update:noteId')).toBeUndefined()
+    expect(visibleText()).not.toContain('Несохранённые изменения')
+  })
+
+  it('«Перейти без сохранения» подменяет заметку, отброшенный черновик не сохраняется', async () => {
+    await mountModal(ID_A)
+    titleInput()!.value = 'Заголовок с правками'
+    titleInput()!.dispatchEvent(new Event('input', { bubbles: true }))
+    await flushPromises()
+
+    openLink(ID_B)
+    await flushPromises()
+
+    const discard = dialogButton('Перейти без сохранения')
+    expect(discard, 'кнопка «Перейти без сохранения»').toBeTruthy()
+    discard!.click()
+    await flushPromises()
+
+    expect(lastNoteId()).toBe(ID_B)
+    expect(visibleText()).not.toContain('Несохранённые изменения')
+  })
+})
