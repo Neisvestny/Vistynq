@@ -128,6 +128,7 @@ components:
             bodyMd: { type: string, description: "markdown-исходник с [[wikilinks]]" }
             myRole: { type: string, enum: [owner, editor, viewer, author], description: "Роль по доступу к канвасу; author — автор заметки (при роли viewer на канвасе права редактирования не даёт)" }
             authorDisplayName: { type: [string, "null"], description: "Отображаемое имя автора (null, если аккаунт удалён)" }
+            authorAvatarUrl: { type: [string, "null"], format: uri, description: "Пресайненная ссылка на аватар автора (ключ отсутствует, если аватара нет)" }
             attachments:
               type: array
               items: { $ref: '#/components/schemas/Attachment' }

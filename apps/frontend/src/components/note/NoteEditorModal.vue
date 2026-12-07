@@ -667,6 +667,7 @@ async function onMediaError(attachment: Attachment): Promise<void> {
     :open="open && noteId !== null"
     :prevent-close="dirty || saving"
     :can-go-back="canGoBack"
+    :sticky-properties="!readOnly"
     @update:open="onDialogOpenChange"
     @close-request="requestClose"
     @back="goBack"
@@ -717,39 +718,36 @@ async function onMediaError(attachment: Attachment): Promise<void> {
       </UiButton>
     </div>
 
-    <div v-else-if="detail" class="note-editor">
+    <div v-else-if="detail" class="note-editor" :class="{ 'note-editor--readonly': readOnly }">
       <div class="note-editor__main">
-        <section class="note-editor__title-block">
-          <template v-if="readOnly">
-            <span class="note-editor__title-label">{{ t('note.titleLabel') }}</span>
-            <p class="note-editor__title-readonly">
-              {{ draft.manifest.title.trim() || t('note.untitled') }}
-            </p>
-          </template>
-          <template v-else>
-            <label class="note-editor__title-label" for="note-editor-title">
-              {{ t('note.titleLabel') }}
-            </label>
-            <input
-              id="note-editor-title"
-              ref="titleInputRef"
-              class="note-editor__title-input"
-              :value="draft.manifest.title"
-              :placeholder="t('note.titlePlaceholder')"
-              :maxlength="200"
-              :aria-invalid="titleError ? 'true' : undefined"
-              :aria-describedby="titleError ? 'note-editor-title-error' : undefined"
-              @input="onTitleInput"
-            />
-            <p
-              v-if="titleError"
-              id="note-editor-title-error"
-              class="note-editor__title-error"
-              role="alert"
-            >
-              {{ titleError }}
-            </p>
-          </template>
+        <!-- Read-only: свойства (настройки) неактуальны — вместо дублирующего
+             названия (оно в шапке диалога) показываем мета-строку заметки. -->
+        <section v-if="readOnly" class="note-editor__meta" :aria-label="t('note.properties')">
+          <NoteSummary :detail="detail" :tags="graphTags" />
+        </section>
+        <section v-else class="note-editor__title-block">
+          <label class="note-editor__title-label" for="note-editor-title">
+            {{ t('note.titleLabel') }}
+          </label>
+          <input
+            id="note-editor-title"
+            ref="titleInputRef"
+            class="note-editor__title-input"
+            :value="draft.manifest.title"
+            :placeholder="t('note.titlePlaceholder')"
+            :maxlength="200"
+            :aria-invalid="titleError ? 'true' : undefined"
+            :aria-describedby="titleError ? 'note-editor-title-error' : undefined"
+            @input="onTitleInput"
+          />
+          <p
+            v-if="titleError"
+            id="note-editor-title-error"
+            class="note-editor__title-error"
+            role="alert"
+          >
+            {{ titleError }}
+          </p>
         </section>
 
         <section class="note-editor__content">
@@ -786,11 +784,10 @@ async function onMediaError(attachment: Attachment): Promise<void> {
         />
       </div>
 
-      <aside class="note-editor__properties" :aria-label="t('note.properties')">
+      <!-- Свойства — интерфейс настройки заметки: только в режиме правки. -->
+      <aside v-if="!readOnly" class="note-editor__properties" :aria-label="t('note.properties')">
         <h3 class="note-editor__properties-title">{{ t('note.properties') }}</h3>
-        <NoteSummary v-if="readOnly && detail" :detail="detail" :tags="graphTags" />
         <ManifestForm
-          v-else
           :model-value="draft.manifest"
           :tags="graphTags"
           :can-edit="!readOnly"
@@ -798,6 +795,7 @@ async function onMediaError(attachment: Attachment): Promise<void> {
           :can-create-tags="canCreateTags"
           :author-id="detail.authorId"
           :author-name="detail.authorDisplayName ?? null"
+          :author-avatar-url="detail.authorAvatarUrl ?? null"
           @update:model-value="draft.manifest = $event"
           @create-tag="createTag"
         />
@@ -897,6 +895,23 @@ async function onMediaError(attachment: Attachment): Promise<void> {
   gap: var(--space-1);
 }
 
+/* Read-only: без properties-сайдбара — только колонка контента.
+   Специфичность пары классов нужна, чтобы перебить двухколоночную
+   сетку из @media ниже (у того же .note-editor). */
+.note-editor.note-editor--readonly {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+/* Read-only: мета-строка (важность, теги, автор) вместо properties
+   и вместо дублирующего названия — оно в шапке диалога. */
+.note-editor__meta {
+  min-width: 0;
+  padding: var(--space-3) var(--space-4);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--color-surface-alt);
+}
+
 .note-editor__title-label {
   color: var(--color-text-muted);
   font-size: var(--font-size-xs);
@@ -937,19 +952,6 @@ async function onMediaError(attachment: Attachment): Promise<void> {
 .note-editor__title-input:disabled {
   border-bottom-color: transparent;
   color: var(--color-text-muted);
-}
-
-/* Read-only: название без инпута — только отображение. */
-.note-editor__title-readonly {
-  margin: 0;
-  padding: 0.15rem 0 0.35rem;
-  border-bottom: 2px solid transparent;
-  color: var(--color-text);
-  font-size: clamp(1.5rem, 2.4vw, 2rem);
-  font-weight: 700;
-  line-height: 1.2;
-  letter-spacing: -0.02em;
-  overflow-wrap: anywhere;
 }
 
 .note-editor__title-error {

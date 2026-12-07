@@ -133,6 +133,8 @@ export interface NoteDetail extends Note {
   attachments: Attachment[]
   /** Author display name; absent/null when the account no longer exists. */
   authorDisplayName?: string | null
+  /** Presigned author avatar URL; absent when the author has no avatar. */
+  authorAvatarUrl?: string | null
 }
 
 /** docs/openapi.yaml → SearchHit */

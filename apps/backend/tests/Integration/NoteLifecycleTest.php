@@ -167,6 +167,7 @@ final class NoteLifecycleTest extends IntegrationTestCase
         $this->assertSame($this->canvasId, $detail['canvasId']);
         $this->assertSame($this->ownerId, $detail['authorId']);
         $this->assertSame('R11/R12 Test', $detail['authorDisplayName']);
+        $this->assertArrayNotHasKey('authorAvatarUrl', $detail, 'аватара нет — ключ не добавляется');
         $this->assertSame([], $detail['tagIds']);
         $this->assertNull($detail['deletedAt']);
     }

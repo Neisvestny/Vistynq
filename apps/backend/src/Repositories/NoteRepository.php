@@ -21,7 +21,7 @@ final class NoteRepository implements NoteRepositoryInterface
     public function findById(string $id): ?array
     {
         $stmt = $this->db->pdo()->prepare(
-            'SELECT n.*, u.display_name AS author_display_name'
+            'SELECT n.*, u.display_name AS author_display_name, u.avatar_attachment_id AS author_avatar_attachment_id'
             . ' FROM notes n LEFT JOIN users u ON u.id = n.author_id'
             . ' WHERE n.id = :id'
         );

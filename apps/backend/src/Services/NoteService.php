@@ -147,6 +147,7 @@ final class NoteService
             $this->access->describeNoteRole($ctx),
             $this->attachmentPayloads($noteId),
             self::authorDisplayName($ctx['note']),
+            $this->authorAvatarUrl($ctx['note']),
         );
     }
 
@@ -423,6 +424,7 @@ final class NoteService
             $this->access->describeNoteRole($ctx),
             $this->attachmentPayloads($noteId),
             self::authorDisplayName($ctx['note']),
+            $this->authorAvatarUrl($ctx['note']),
         );
     }
 
@@ -437,6 +439,28 @@ final class NoteService
         $name = $note['author_display_name'] ?? null;
 
         return is_string($name) && $name !== '' ? $name : null;
+    }
+
+    /**
+     * Presigned/static URL of the author's avatar (users.avatar_attachment_id
+     * via the users join in NoteRepository::findById). Null without avatar or
+     * when the account no longer exists; the key is omitted from NoteDetail.
+     *
+     * @param array<string, mixed> $note
+     */
+    private function authorAvatarUrl(array $note): ?string
+    {
+        $attachmentId = $note['author_avatar_attachment_id'] ?? null;
+        if (!is_string($attachmentId) || $attachmentId === '') {
+            return null;
+        }
+
+        $row = $this->attachments->findById($attachmentId);
+        if ($row === null) {
+            return null;
+        }
+
+        return $this->storage->url((string) $row['s3_key'])['url'];
     }
 
     /**

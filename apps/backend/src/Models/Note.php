@@ -106,6 +106,7 @@ final class Note
         string $myRole,
         array $attachments = [],
         ?string $authorDisplayName = null,
+        ?string $authorAvatarUrl = null,
     ): array {
         $detail = array_merge($this->toArray(), [
             'bodyMd' => $bodyMd,
@@ -114,6 +115,9 @@ final class Note
         ]);
         if ($authorDisplayName !== null && $authorDisplayName !== '') {
             $detail['authorDisplayName'] = $authorDisplayName;
+        }
+        if ($authorAvatarUrl !== null && $authorAvatarUrl !== '') {
+            $detail['authorAvatarUrl'] = $authorAvatarUrl;
         }
 
         return $detail;

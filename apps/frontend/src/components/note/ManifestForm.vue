@@ -19,6 +19,8 @@ const props = defineProps<{
   canCreateTags: boolean
   authorId: string
   authorName?: string | null
+  /** Пресайненная ссылка на аватар автора из NoteDetail. */
+  authorAvatarUrl?: string | null
 }>()
 
 const emit = defineEmits<{
@@ -72,6 +74,9 @@ const authorDisplay = computed(() => {
   if (props.authorId === auth.user?.id) return auth.user.displayName
   return ''
 })
+
+/** Настоящая аватарка из NoteDetail; без неё — фолбэк на инициалы. */
+const authorAvatarUrl = computed(() => props.authorAvatarUrl ?? null)
 
 const authorInitials = computed(() => {
   const name = authorDisplay.value.trim()
@@ -244,7 +249,16 @@ defineExpose({ validate })
     </div>
 
     <div v-if="authorDisplay" class="manifest-form__author">
-      <span class="manifest-form__author-avatar" aria-hidden="true">{{ authorInitials }}</span>
+      <img
+        v-if="authorAvatarUrl"
+        class="manifest-form__author-avatar manifest-form__author-avatar--image"
+        :src="authorAvatarUrl"
+        alt=""
+        aria-hidden="true"
+      />
+      <span v-else class="manifest-form__author-avatar" aria-hidden="true">{{
+        authorInitials
+      }}</span>
       <span class="manifest-form__author-text">
         <span class="manifest-form__author-label">{{ t('note.authorLabel') }}</span>
         <span class="manifest-form__author-name">{{ authorDisplay }}</span>
@@ -497,6 +511,12 @@ defineExpose({ validate })
   font-size: var(--font-size-xs);
   font-weight: 700;
   text-transform: uppercase;
+}
+
+/* Настоящая аватарка вместо инициалов. */
+.manifest-form__author-avatar--image {
+  background: var(--color-surface);
+  object-fit: cover;
 }
 
 .manifest-form__author-text {

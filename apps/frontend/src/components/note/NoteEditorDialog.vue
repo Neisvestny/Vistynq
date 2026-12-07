@@ -28,8 +28,14 @@ const props = withDefaults(
     preventClose?: boolean
     /** Показать кнопку «назад» (есть история переходов по ссылкам). */
     canGoBack?: boolean
+    /**
+     * Справа висит «стикер» properties (только режим правки): диалог смещается
+     * влево, чтобы остаться по центру оставшейся области. В read-only
+     * стикера нет — сдвиг отключается, диалог ровно по центру.
+     */
+    stickyProperties?: boolean
   }>(),
-  { open: false, preventClose: false, canGoBack: false }
+  { open: false, preventClose: false, canGoBack: false, stickyProperties: true }
 )
 
 const emit = defineEmits<{
@@ -103,6 +109,7 @@ function onCloseAutoFocus(event: Event): void {
       <Transition name="note-dialog-panel">
         <DialogContent
           class="note-dialog"
+          :class="{ 'note-dialog--no-sticker': !stickyProperties }"
           :aria-describedby="undefined"
           @escape-key-down="onDismiss"
           @pointer-down-outside="onPointerDownOutside"
@@ -172,7 +179,8 @@ function onCloseAutoFocus(event: Event): void {
   height: min(85dvh, 900px);
   max-height: calc(100dvh - 3rem);
   /* visible: aside properties на широких экранах выходит за правую границу
-     диалога как стикер (см. NoteEditorModal, @media min-width 1280px).
+     диалога как стикер (см. NoteEditorModal, @media min-width 1280px;
+     только режим правки — в read-only стикера нет, см. stickyProperties).
      Постоянный transform делает диалог содержащим блоком для absolutely-
      позиционированных потомков, поэтому overflow:hidden обрезал бы стикер;
      скругления углов держат header/footer (overflow:hidden + radius inherit). */
@@ -368,10 +376,12 @@ function onCloseAutoFocus(event: Event): void {
 
 /* Стикер properties: освобождаем справа ~330px (300px блок + зазоры) и
    сдвигаем диалог влево, чтобы он оставался по центру оставшейся области.
+   В read-only (note-dialog--no-sticker) стикера нет — сдвиг отключён,
+   диалог остаётся по центру экрана.
    Брейкпоинт обязан совпадать с @media (min-width: 1280px)
    в NoteEditorModal.vue. */
 @media (min-width: 1280px) {
-  .note-dialog {
+  .note-dialog:not(.note-dialog--no-sticker) {
     left: calc(50% - 165px);
     width: min(1080px, calc(100vw - 3rem - 330px));
   }

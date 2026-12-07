@@ -1,12 +1,12 @@
 <script setup lang="ts">
 /**
- * Read-only note summary (R28) for the editor dialog in «Только чтение»
- * mode: metadata only — importance, tags, visibility, author, updated date.
- * No controls and no requests; the note content itself is rendered next to it.
+ * Read-only note metadata (R28) for the editor dialog in «Только чтение»
+ * mode: horizontal bar with importance, tags and author. No controls and
+ * no requests; it replaces the properties aside (which is an editing UI)
+ * and the duplicated readonly title (the title lives in the dialog header).
  */
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { Globe, Lock } from '@lucide/vue'
 import type { NoteDetail, Tag } from '@/api/types'
 import { useAuthStore } from '@/stores/auth'
 
@@ -15,7 +15,7 @@ const props = defineProps<{
   tags: Tag[]
 }>()
 
-const { t, locale } = useI18n()
+const { t } = useI18n()
 const auth = useAuthStore()
 
 const importanceLevels = [1, 2, 3, 4, 5] as const
@@ -39,6 +39,9 @@ const authorDisplay = computed(() => {
   return ''
 })
 
+/** Настоящая аватарка из NoteDetail; без неё — фолбэк на инициалы. */
+const authorAvatarUrl = computed(() => props.detail.authorAvatarUrl ?? null)
+
 const authorInitials = computed(() => {
   const name = authorDisplay.value.trim()
   if (!name) return ''
@@ -47,15 +50,6 @@ const authorInitials = computed(() => {
     .slice(0, 2)
     .map((part) => part.charAt(0).toLocaleUpperCase('ru'))
     .join('')
-})
-
-const updatedDate = computed(() => {
-  const intlLocale = locale.value === 'en' ? 'en-US' : 'ru-RU'
-  return new Date(props.detail.updatedAt).toLocaleDateString(intlLocale, {
-    day: 'numeric',
-    month: 'short',
-    year: 'numeric',
-  })
 })
 </script>
 
@@ -96,24 +90,19 @@ const updatedDate = computed(() => {
       </div>
     </div>
 
-    <div class="note-summary__field">
-      <span class="note-summary__label">{{ t('note.visibilityLabel') }}</span>
-      <p class="note-summary__visibility">
-        <Globe v-if="detail.visibility === 'public'" :size="15" aria-hidden="true" />
-        <Lock v-else :size="15" aria-hidden="true" />
-        {{ detail.visibility === 'public' ? t('note.public') : t('note.private') }}
-      </p>
-    </div>
-
-    <div class="note-summary__field">
-      <span class="note-summary__label">{{ t('note.updatedLabel') }}</span>
-      <span class="note-summary__value">{{ updatedDate }}</span>
-    </div>
-
-    <div v-if="authorDisplay" class="note-summary__author">
-      <span class="note-summary__author-avatar" aria-hidden="true">{{ authorInitials }}</span>
-      <span class="note-summary__author-text">
-        <span class="note-summary__author-label">{{ t('note.authorLabel') }}</span>
+    <div v-if="authorDisplay" class="note-summary__field note-summary__field--author">
+      <span class="note-summary__label">{{ t('note.authorLabel') }}</span>
+      <span class="note-summary__author">
+        <img
+          v-if="authorAvatarUrl"
+          class="note-summary__author-avatar note-summary__author-avatar--image"
+          :src="authorAvatarUrl"
+          alt=""
+          aria-hidden="true"
+        />
+        <span v-else class="note-summary__author-avatar" aria-hidden="true">
+          {{ authorInitials }}
+        </span>
         <span class="note-summary__author-name">{{ authorDisplay }}</span>
       </span>
     </div>
@@ -121,33 +110,35 @@ const updatedDate = computed(() => {
 </template>
 
 <style scoped>
+/* Горизонтальная мета-строка: важность, теги и автор в одну линию. */
 .note-summary {
-  display: grid;
-  gap: var(--space-4);
-}
-
-.note-summary__field {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--space-4) var(--space-5);
   min-width: 0;
 }
 
+.note-summary__field {
+  display: grid;
+  gap: 0.35rem;
+  min-width: 0;
+}
+
+.note-summary__field--author {
+  margin-left: auto;
+}
+
 .note-summary__label {
-  display: block;
-  margin-bottom: 0.4rem;
   color: var(--color-text-muted);
   font-size: var(--font-size-xs);
   font-weight: 600;
-  letter-spacing: 0.02em;
-}
-
-.note-summary__value {
-  display: block;
-  color: var(--color-text);
-  font-size: var(--font-size-sm);
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
 }
 
 .note-summary__importance {
-  display: grid;
-  grid-template-columns: repeat(5, minmax(0, 1fr));
+  display: flex;
   gap: 0.3rem;
 }
 
@@ -156,13 +147,14 @@ const updatedDate = computed(() => {
   align-items: center;
   justify-content: center;
   gap: 0.25rem;
-  min-width: 0;
-  height: 2.25rem;
+  min-width: 1.75rem;
+  height: 1.9rem;
+  padding: 0 0.35rem;
   border: 1px solid var(--color-border);
   border-radius: var(--radius-sm);
   background: var(--color-surface);
   color: var(--color-text-muted);
-  font-size: var(--font-size-sm);
+  font-size: var(--font-size-xs);
   font-weight: 600;
 }
 
@@ -222,21 +214,11 @@ const updatedDate = computed(() => {
   font-size: var(--font-size-sm);
 }
 
-.note-summary__visibility {
+.note-summary__author {
   display: inline-flex;
   align-items: center;
-  gap: 0.35rem;
-  margin: 0;
-  color: var(--color-text-muted);
-  font-size: var(--font-size-sm);
-}
-
-.note-summary__author {
-  display: flex;
-  align-items: center;
-  gap: 0.6rem;
-  padding-top: var(--space-3);
-  border-top: 1px solid var(--color-border);
+  gap: 0.45rem;
+  min-width: 0;
 }
 
 .note-summary__author-avatar {
@@ -244,25 +226,20 @@ const updatedDate = computed(() => {
   flex: 0 0 auto;
   align-items: center;
   justify-content: center;
-  width: 2rem;
-  height: 2rem;
+  width: 1.6rem;
+  height: 1.6rem;
   border-radius: 50%;
   background: var(--color-accent-soft);
   color: var(--color-accent-strong);
-  font-size: var(--font-size-xs);
+  font-size: 0.65rem;
   font-weight: 700;
   text-transform: uppercase;
 }
 
-.note-summary__author-text {
-  display: grid;
-  gap: 0.1rem;
-  min-width: 0;
-}
-
-.note-summary__author-label {
-  color: var(--color-text-muted);
-  font-size: var(--font-size-xs);
+/* Настоящая аватарка вместо инициалов. */
+.note-summary__author-avatar--image {
+  background: var(--color-surface);
+  object-fit: cover;
 }
 
 .note-summary__author-name {
@@ -272,5 +249,11 @@ const updatedDate = computed(() => {
   font-weight: 600;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+@media (max-width: 600px) {
+  .note-summary__field--author {
+    margin-left: 0;
+  }
 }
 </style>

@@ -71,6 +71,50 @@ final class AvatarTest extends IntegrationTestCase
         $this->assertArrayNotHasKey('avatarAttachmentId', $me);
     }
 
+    public function testNoteDetailExposesAuthorAvatarUrl(): void
+    {
+        $avatarUrl = (string) $this->json($this->upload($this->png()))['avatarUrl'];
+
+        $canvasId = $this->createCanvas($this->userId);
+        $noteId = $this->createNote($canvasId, $this->userId, 'Заметка с аватаром');
+
+        $detail = $this->json($this->noteController->show($this->request(
+            'GET',
+            "/api/v1/notes/{$noteId}",
+            ['id' => $noteId],
+            null,
+            [],
+            [],
+            $this->userId,
+        )));
+
+        $this->assertArrayHasKey('authorAvatarUrl', $detail);
+        // Presigned URL пересоздаётся на каждый запрос — сверяем путь объекта.
+        $this->assertSame(
+            parse_url($avatarUrl, PHP_URL_PATH),
+            parse_url((string) $detail['authorAvatarUrl'], PHP_URL_PATH),
+        );
+        $this->assertStringContainsString('avatars/', (string) $detail['authorAvatarUrl']);
+    }
+
+    public function testNoteDetailWithoutAvatarHasNoAuthorAvatarUrlKey(): void
+    {
+        $canvasId = $this->createCanvas($this->userId);
+        $noteId = $this->createNote($canvasId, $this->userId, 'Заметка без аватара');
+
+        $detail = $this->json($this->noteController->show($this->request(
+            'GET',
+            "/api/v1/notes/{$noteId}",
+            ['id' => $noteId],
+            null,
+            [],
+            [],
+            $this->userId,
+        )));
+
+        $this->assertArrayNotHasKey('authorAvatarUrl', $detail);
+    }
+
     public function testReplacingAvatarDeletesOldObjectAndRow(): void
     {
         $this->upload($this->png(), 'old.png');

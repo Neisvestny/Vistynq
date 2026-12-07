@@ -288,6 +288,66 @@ describe('NoteEditorModal: переходы по [[wikilink]]', () => {
   })
 })
 
+describe('NoteEditorModal: режим «Только чтение»', () => {
+  it('убирает properties и дублирующий заголовок, оставляет мета-строку', async () => {
+    getNote.mockImplementation((id: string) => Promise.resolve({ ...NOTES[id], myRole: 'viewer' }))
+
+    await mountModal(ID_A)
+
+    expect(document.querySelector('aside.note-editor__properties'), 'свойства скрыты').toBeNull()
+    expect(titleInput(), 'инпут названия не показывается').toBeNull()
+    expect(
+      document.querySelector('.note-editor__title-readonly'),
+      'заголовок не дублируется'
+    ).toBeNull()
+    expect(
+      document.querySelector('.note-editor__meta .note-summary'),
+      'мета-строка (важность, теги, автор) на месте'
+    ).toBeTruthy()
+    expect(
+      document.querySelector('.note-editor--readonly'),
+      'одна колонка вместо сетки 1fr+300px'
+    ).toBeTruthy()
+    expect(dialogButton('Сохранить'), 'в read-only нет сохранения').toBeNull()
+    expect(visibleText()).toContain('Только чтение')
+  })
+
+  it('в мета-строке автора — настоящая аватарка из NoteDetail', async () => {
+    getNote.mockImplementation((id: string) =>
+      Promise.resolve({
+        ...NOTES[id],
+        myRole: 'viewer',
+        authorDisplayName: 'Иван Петров',
+        authorAvatarUrl: 'https://cdn.example/a.png',
+      })
+    )
+
+    await mountModal(ID_A)
+
+    const img = document.querySelector<HTMLImageElement>('.note-summary__author-avatar--image')
+    expect(img, 'аватарка рисуется как <img>').toBeTruthy()
+    expect(img!.getAttribute('src')).toBe('https://cdn.example/a.png')
+    expect(
+      document.querySelector(
+        '.note-summary__author-avatar:not(.note-summary__author-avatar--image)'
+      ),
+      'инициалы не показываются, когда есть картинка'
+    ).toBeNull()
+  })
+
+  it('без аватарки у автора остаются инициалы', async () => {
+    getNote.mockImplementation((id: string) =>
+      Promise.resolve({ ...NOTES[id], myRole: 'viewer', authorDisplayName: 'Иван Петров' })
+    )
+
+    await mountModal(ID_A)
+
+    expect(document.querySelector('img.note-summary__author-avatar'), 'картинки нет').toBeNull()
+    const fallback = document.querySelector('.note-summary__author-avatar')
+    expect(fallback?.textContent?.trim(), 'фолбэк — инициалы').toBe('ИП')
+  })
+})
+
 describe('NoteEditorModal: архивная заметка', () => {
   it('показывает бейдж «В архиве» и остаётся редактируемой', async () => {
     getNote.mockImplementation((id: string) => Promise.resolve({ ...NOTES[id], isRelevant: false }))
