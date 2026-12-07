@@ -360,16 +360,54 @@ function onDialogOpenChange(value: boolean): void {
 
 /* --- Переходы по [[wikilink]] --------------------------------------- */
 
-/** Клик по ссылке в тексте заметки: резолвим цель и переходим (через диалог, если есть правки). */
-function onOpenLink(payload: { noteId: string }): void {
+/** Пока сервер резолвит цель — повторные Ctrl+клик игнорируем. */
+let resolvingLink = false
+
+function notifyLinkTargetNotFound(rawTarget: string): void {
+  notify({
+    title: t('note.linkTargetNotFound'),
+    description: rawTarget,
+    status: 'error',
+  })
+}
+
+/**
+ * Клик по ссылке в тексте заметки: резолвим цель и переходим (через диалог,
+ * если есть правки). Локально (в графе канваса) — без запроса; цель вне
+ * графа (например, заметка в архиве) резолвится сервером через
+ * POST /notes/link-status: там есть и архивные заметки.
+ */
+async function onOpenLink(payload: { noteId: string }): Promise<void> {
+  if (resolvingLink) return
   const currentId = detail.value?.id ?? props.noteId
-  const target = resolveWikiLinkTarget(notesStore.nodes, payload.noteId)
+  const rawTarget = payload.noteId
+
+  let target = resolveWikiLinkTarget(notesStore.nodes, rawTarget)
+
   if (target === null) {
-    notify({
-      title: t('note.linkTargetNotFound'),
-      description: payload.noteId,
-      status: 'error',
-    })
+    const canvasId = canvasStore.canvas?.id ?? null
+    if (canvasId === null) {
+      notifyLinkTargetNotFound(rawTarget)
+      return
+    }
+    resolvingLink = true
+    try {
+      const { ids } = await notesApi.resolveLinkTargets(canvasId, [rawTarget])
+      target = ids[rawTarget.trim()] ?? null
+    } catch (error) {
+      notify({
+        title: t('note.statusLoadError'),
+        description: error instanceof ApiError ? error.message : undefined,
+        status: 'error',
+      })
+      return
+    } finally {
+      resolvingLink = false
+    }
+  }
+
+  if (target === null) {
+    notifyLinkTargetNotFound(rawTarget)
     return
   }
   if (!currentId || target === currentId) return

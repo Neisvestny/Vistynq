@@ -146,6 +146,35 @@ final class LinkStatusTest extends IntegrationTestCase
         $this->assertSame(['123' => 'active'], $this->json($response)['statuses']);
     }
 
+    public function testIdsMapResolvesUuidAndTitleTargetsIncludingArchived(): void
+    {
+        $response = $this->linkStatus($this->editorId, $this->canvasId, [
+            $this->activeId,
+            $this->archivedId,
+            $this->deletedId,
+            'Архивная заметка',
+            'Нет такой заметки',
+        ]);
+
+        $this->assertSame(200, $response->status());
+        $this->assertSame([
+            $this->activeId => $this->activeId,
+            $this->archivedId => $this->archivedId,
+            $this->deletedId => null,
+            'Архивная заметка' => $this->archivedId,
+            'Нет такой заметки' => null,
+        ], $this->json($response)['ids']);
+    }
+
+    public function testIdsIsJsonObjectEvenForNumericTitle(): void
+    {
+        $noteId = $this->createNote($this->canvasId, $this->editorId, '123');
+        $response = $this->linkStatus($this->editorId, $this->canvasId, ['123']);
+
+        $this->assertStringContainsString('"ids":{"123":"' . $noteId . '"}', $response->body());
+        $this->assertSame(['123' => $noteId], $this->json($response)['ids']);
+    }
+
     /**
      * @param list<mixed> $targets
      *

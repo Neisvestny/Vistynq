@@ -2,9 +2,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount, type VueWrapper } from '@vue/test-utils'
 import { createPinia, setActivePinia, type Pinia } from 'pinia'
-import type { GraphNode, NoteDetail } from '@/api/types'
+import type { Canvas, GraphNode, NoteDetail } from '@/api/types'
 import { notify } from '@/api/notify'
 import MarkdownEditor from '@/components/editor/MarkdownEditor.vue'
+import { useCanvasStore } from '@/stores/canvas'
 import { useNotesStore } from '@/stores/notes'
 import { createTestI18n } from '@/test/i18n'
 import NoteEditorModal from '../NoteEditorModal.vue'
@@ -13,12 +14,15 @@ const ID_A = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'
 const ID_B = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb'
 
 const getNote = vi.fn()
+const resolveLinkTargets = vi.fn()
 
 vi.mock('@/api/notes', () => ({
   notesApi: {
     get: (id: string) => getNote(id),
     updateManifest: vi.fn(),
     updateBody: vi.fn(),
+    resolveLinkTargets: (canvasId: string, targets: string[]) =>
+      resolveLinkTargets(canvasId, targets),
   },
 }))
 vi.mock('@/api/notify', () => ({ notify: vi.fn() }))
@@ -123,6 +127,15 @@ beforeEach(() => {
   pinia = createPinia()
   setActivePinia(pinia)
   getNote.mockImplementation((id: string) => Promise.resolve(NOTES[id]))
+  // Фолбэк резолва ссылки требует активный канвас.
+  useCanvasStore(pinia).canvas = {
+    id: 'c-1',
+    title: 'Тестовый канвас',
+    ownerId: 'u-1',
+    access: { level: 'private', publicSlug: null, myRole: 'owner' },
+    createdAt: '2026-01-01T00:00:00.000Z',
+  } as Canvas
+  resolveLinkTargets.mockResolvedValue({ statuses: {}, ids: {} })
 })
 
 afterEach(() => {
@@ -195,6 +208,43 @@ describe('NoteEditorModal: переходы по [[wikilink]]', () => {
     expect(notify).toHaveBeenCalledWith(
       expect.objectContaining({ title: 'Заметка-цель не найдена' })
     )
+  })
+
+  it('цель вне графа канваса (в архиве) резолвится сервером и открывается', async () => {
+    const ID_C = 'cccccccc-cccc-4ccc-8ccc-cccccccccccc'
+    resolveLinkTargets.mockResolvedValue({
+      statuses: { [ID_C]: 'archived' },
+      ids: { [ID_C]: ID_C },
+    })
+
+    await mountModal(ID_A)
+    openLink(ID_C)
+    await flushPromises()
+
+    expect(resolveLinkTargets).toHaveBeenCalledWith('c-1', [ID_C])
+    expect(lastNoteId()).toBe(ID_C)
+    expect(notify, 'уведомление об ошибке не показывается').not.toHaveBeenCalled()
+  })
+
+  it('цель в графе канваса резолвится локально, без запроса на сервер', async () => {
+    await mountModal(ID_A)
+
+    openLink(ID_B)
+    await flushPromises()
+
+    expect(resolveLinkTargets).not.toHaveBeenCalled()
+    expect(lastNoteId()).toBe(ID_B)
+  })
+
+  it('ошибка сервера при резолве цели — уведомление без перехода', async () => {
+    resolveLinkTargets.mockRejectedValue(new Error('network down'))
+
+    await mountModal(ID_A)
+    openLink('нет-такой-заметки')
+    await flushPromises()
+
+    expect(wrapper!.emitted('update:noteId')).toBeUndefined()
+    expect(notify).toHaveBeenCalledWith(expect.objectContaining({ title: 'Ошибка загрузки' }))
   })
 
   it('при несохранённом черновике спрашивает: сохранить, перейти молча или отмена', async () => {

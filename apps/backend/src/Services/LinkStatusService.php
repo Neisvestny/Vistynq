@@ -46,6 +46,21 @@ final class LinkStatusService
      */
     public function resolve(string $canvasId, string $userId, array $targets): array
     {
+        return $this->resolveWithIds($canvasId, $userId, $targets)['statuses'];
+    }
+
+    /**
+     * То же, что resolve(), плюс id найденных целей — для перехода по
+     * ссылке на заметку, которой нет в графе канваса (архив).
+     *
+     * @param list<mixed> $targets сырые цели [[...]] (uuid или заголовок)
+     *
+     * @return array{statuses: array<string, string>, ids: array<string, string|null>}
+     *         ids: цель => id заметки либо null (цель не найдена / не видна);
+     *         ключи — все нормализованные входные цели
+     */
+    public function resolveWithIds(string $canvasId, string $userId, array $targets): array
+    {
         Validator::assert(
             ['canvasId' => $canvasId, 'targets' => $targets],
             ['canvasId' => 'required|uuid', 'targets' => 'required|array'],
@@ -81,7 +96,7 @@ final class LinkStatusService
 
         // Без целей — пустой ответ без проверки канваса (валидация уже пройдена).
         if ($normalized === []) {
-            return [];
+            return ['statuses' => [], 'ids' => []];
         }
 
         // 404: канваса нет либо у вызывающего нет прав на чтение.
@@ -89,6 +104,8 @@ final class LinkStatusService
 
         /** @var array<string, string> $statuses */
         $statuses = array_fill_keys($normalized, self::STATUS_UNAVAILABLE);
+        /** @var array<string, string|null> $resolvedIds цель => id найденной заметки */
+        $resolvedIds = array_fill_keys($normalized, null);
 
         $ids = [];
         $titles = [];
@@ -119,11 +136,12 @@ final class LinkStatusService
             if ($row === null) {
                 continue;
             }
+            $resolvedIds[$target] = (string) $row['id'];
             $statuses[$target] = (bool) $row['is_relevant']
                 ? self::STATUS_ACTIVE
                 : self::STATUS_ARCHIVED;
         }
 
-        return $statuses;
+        return ['statuses' => $statuses, 'ids' => $resolvedIds];
     }
 }

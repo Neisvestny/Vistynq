@@ -6,6 +6,8 @@ export type LinkTargetStatus = 'active' | 'archived' | 'unavailable'
 
 export interface LinkStatusResponse {
   statuses: Record<string, LinkTargetStatus>
+  /** Цель => id найденной заметки (null — не найдена/не видна). */
+  ids: Record<string, string | null>
 }
 
 export interface CreateNotePayload {
@@ -94,9 +96,21 @@ export const notesApi = {
 
   /** Статусы целей [[wikilink]] для цвета капсул (active|archived|unavailable). */
   linkStatuses(canvasId: string, targets: string[]): Promise<Record<string, LinkTargetStatus>> {
+    return notesApi.resolveLinkTargets(canvasId, targets).then((result) => result.statuses)
+  },
+
+  /**
+   * Резолв сырых целей [[wikilink]] (uuid или заголовок) на сервере —
+   * включая заметки в архиве, которых нет в графе канваса.
+   * ids: цель => id заметки либо null (не найдена/не видна).
+   */
+  resolveLinkTargets(
+    canvasId: string,
+    targets: string[]
+  ): Promise<Pick<LinkStatusResponse, 'statuses' | 'ids'>> {
     return request<LinkStatusResponse>('/notes/link-status', {
       method: 'POST',
       body: { canvasId, targets },
-    }).then((response) => response.statuses)
+    }).then(({ statuses, ids }) => ({ statuses, ids: ids ?? {} }))
   },
 }

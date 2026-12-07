@@ -88,6 +88,43 @@ final class LinkStatusServiceTest extends TestCase
         $this->assertSame([mb_strtoupper(self::ACTIVE_ID) => 'active'], $statuses);
     }
 
+    public function testResolveWithIdsReturnsIdsForFoundTargetsIncludingArchived(): void
+    {
+        $result = $this->service->resolveWithIds(self::CANVAS, self::MEMBER, [
+            self::ACTIVE_ID,
+            self::ARCHIVED_ID,
+            self::DELETED_ID,
+            'Активная заметка',
+            'Архивная заметка',
+            'Нет такой заметки',
+        ]);
+
+        $this->assertSame([
+            self::ACTIVE_ID => 'active',
+            self::ARCHIVED_ID => 'archived',
+            self::DELETED_ID => 'unavailable',
+            'Активная заметка' => 'active',
+            'Архивная заметка' => 'archived',
+            'Нет такой заметки' => 'unavailable',
+        ], $result['statuses']);
+        $this->assertSame([
+            self::ACTIVE_ID => self::ACTIVE_ID,
+            self::ARCHIVED_ID => self::ARCHIVED_ID,
+            self::DELETED_ID => null,
+            'Активная заметка' => self::ACTIVE_ID,
+            'Архивная заметка' => self::ARCHIVED_ID,
+            'Нет такой заметки' => null,
+        ], $result['ids']);
+    }
+
+    public function testResolveWithIdsOnEmptyTargetsReturnsEmptyMaps(): void
+    {
+        $this->assertSame(
+            ['statuses' => [], 'ids' => []],
+            $this->service->resolveWithIds(self::CANVAS, self::MEMBER, []),
+        );
+    }
+
     public function testTitleTargetIsCaseInsensitive(): void
     {
         $statuses = $this->service->resolve(self::CANVAS, self::MEMBER, ['аКТИВНАЯ ЗАМЕТКА']);

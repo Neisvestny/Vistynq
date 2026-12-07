@@ -312,4 +312,54 @@ test.describe('note editor: переходы по [[wikilink]]', () => {
       'Ctrl+клик — открыть заметку\nЗаметка недоступна'
     )
   })
+
+  test('Ctrl+клик по цели в архиве открывает её с бейджем «В архиве», «назад» возвращает', async ({
+    page,
+    context,
+    request,
+  }) => {
+    await loginViaApi(context)
+    const ids = await ensureNotes(request)
+    const headers = authHeaders()
+
+    // Своя пара заметок, чтобы не трогать body A, общий для других тестов.
+    const target = await request.post(`${API_BASE}/canvases/${ids.canvasId}/notes`, {
+      headers,
+      data: { title: 'Архивная цель для перехода', x: 100, y: 700 },
+    })
+    expect(target.status()).toBe(201)
+    const targetId = (await target.json()).id as string
+
+    const host = await request.post(`${API_BASE}/canvases/${ids.canvasId}/notes`, {
+      headers,
+      data: { title: 'Заметка со ссылкой в архив', x: 460, y: 700 },
+    })
+    expect(host.status()).toBe(201)
+    const hostId = (await host.json()).id as string
+
+    const body = await request.put(`${API_BASE}/notes/${hostId}/body`, {
+      headers,
+      data: { bodyMd: `Перейти: [[${targetId}|Архивная цель для перехода]]` },
+    })
+    expect(body.status()).toBe(200)
+
+    const archived = await request.post(`${API_BASE}/notes/${targetId}/archive`, { headers })
+    expect(archived.status()).toBe(200)
+
+    await page.goto(`/canvas/${ids.canvasId}`)
+    const sheet = await openEditor(page, 'Заметка со ссылкой в архив')
+
+    await clickLink(sheet)
+    await expect(sheet.getByPlaceholder('Название заметки')).toHaveValue(
+      'Архивная цель для перехода'
+    )
+    const badges = await sheet.locator('.ui-badge').allInnerTexts()
+    expect(badges, 'бейдж «В архиве» у открытой цели').toContain('В архиве')
+    await expect(backButton(page)).toBeVisible()
+
+    await backButton(page).click()
+    await expect(sheet.getByPlaceholder('Название заметки')).toHaveValue(
+      'Заметка со ссылкой в архив'
+    )
+  })
 })

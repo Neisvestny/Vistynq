@@ -63,7 +63,9 @@ final class NoteController
 
     /**
      * POST /notes/link-status: статусы целей [[wikilink]] для капсул
-     * редактора (active|archived|unavailable). Тело: {canvasId, targets}.
+     * редактора (active|archived|unavailable) и id найденных целей —
+     * для перехода по ссылке на заметку вне графа канваса (архив).
+     * Тело: {canvasId, targets}.
      */
     public function linkStatus(Request $request): Response
     {
@@ -75,11 +77,14 @@ final class NoteController
             throw ApiException::validation(['targets' => ['должно быть массивом']]);
         }
 
-        $statuses = $this->linkStatuses->resolve($canvasId, $userId, $targets);
+        $result = $this->linkStatuses->resolveWithIds($canvasId, $userId, $targets);
 
         // (object): цифровые ключи (заголовок «0») PHP иначе закодировал бы
-        // как JSON-массив, а контракт — объект target => status.
-        return Response::json(['statuses' => (object) $statuses]);
+        // как JSON-массив, а контракт — объект target => status / target => id.
+        return Response::json([
+            'statuses' => (object) $result['statuses'],
+            'ids' => (object) $result['ids'],
+        ]);
     }
 
     public function update(Request $request): Response
