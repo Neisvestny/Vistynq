@@ -1,8 +1,17 @@
 <script setup lang="ts">
 import { ref, watch } from 'vue'
-import { DialogContent, DialogOverlay, DialogPortal, DialogRoot, DialogTitle } from 'reka-ui'
+import {
+  DialogContent,
+  DialogOverlay,
+  DialogPortal,
+  DialogRoot,
+  DialogTitle,
+  type FocusOutsideEvent,
+  type PointerDownOutsideEvent,
+} from 'reka-ui'
 import { X } from '@lucide/vue'
 import { useI18n } from 'vue-i18n'
+import { isEventOnToast } from '@/lib/toastLayer'
 
 const props = withDefaults(
   defineProps<{
@@ -63,6 +72,18 @@ function onDismiss(event: { preventDefault: () => void }): void {
   emit('close-request')
 }
 
+/**
+ * Тосты лежат вне слоя панели: reka-ui трактует клик/фокус по ним как
+ * взаимодействие снаружи и закрыл бы sheet вместе с уведомлением.
+ */
+function onOutsideInteraction(event: PointerDownOutsideEvent | FocusOutsideEvent): void {
+  if (isEventOnToast(event)) {
+    event.preventDefault()
+    return
+  }
+  onDismiss(event)
+}
+
 function onCloseAutoFocus(event: Event): void {
   const target = returnFocusTo.value
   if (target?.isConnected) {
@@ -86,8 +107,8 @@ function onCloseAutoFocus(event: Event): void {
           :class="[`ui-sheet__content--${side}`, { 'ui-sheet__content--wide': wide }]"
           :aria-describedby="undefined"
           @escape-key-down="onDismiss"
-          @pointer-down-outside="onDismiss"
-          @focus-outside="onDismiss"
+          @pointer-down-outside="onOutsideInteraction"
+          @focus-outside="onOutsideInteraction"
           @close-auto-focus="onCloseAutoFocus"
         >
           <DialogTitle v-if="title || $slots.title" class="ui-sheet__title">

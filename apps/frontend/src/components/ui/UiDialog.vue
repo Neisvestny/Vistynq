@@ -11,7 +11,9 @@ import {
   DialogRoot,
   DialogTitle,
   DialogTrigger,
+  type PointerDownOutsideEvent,
 } from 'reka-ui'
+import { isEventOnToast } from '@/lib/toastLayer'
 
 const props = defineProps<{
   title?: string
@@ -64,6 +66,18 @@ function onDismiss(event: { preventDefault: () => void }) {
   event.preventDefault()
 }
 
+/**
+ * Тосты лежат вне слоя диалога: reka-ui трактует pointerdown по ним как
+ * клик снаружи и закрыл бы модалку вместе с уведомлением.
+ */
+function onPointerDownOutside(event: PointerDownOutsideEvent) {
+  if (isEventOnToast(event)) {
+    event.preventDefault()
+    return
+  }
+  onDismiss(event)
+}
+
 function onCloseAutoFocus(event: Event) {
   const target = returnFocusTo.value
   if (isControlled.value && target?.isConnected) {
@@ -87,7 +101,7 @@ function onCloseAutoFocus(event: Event) {
         :aria-busy="busy || undefined"
         v-bind="hasDescription ? {} : { 'aria-describedby': undefined }"
         @escape-key-down="onDismiss"
-        @pointer-down-outside="onDismiss"
+        @pointer-down-outside="onPointerDownOutside"
         @close-auto-focus="onCloseAutoFocus"
       >
         <DialogTitle v-if="title || $slots.title" class="ui-dialog__title">

@@ -8,10 +8,18 @@
  * `close-request` when the draft must not be lost.
  */
 import { ref, watch } from 'vue'
-import { DialogContent, DialogOverlay, DialogPortal, DialogRoot, DialogTitle } from 'reka-ui'
+import {
+  DialogContent,
+  DialogOverlay,
+  DialogPortal,
+  DialogRoot,
+  DialogTitle,
+  type PointerDownOutsideEvent,
+} from 'reka-ui'
 import { ArrowLeft, X } from '@lucide/vue'
 import { useI18n } from 'vue-i18n'
 import UiTooltip from '@/components/ui/UiTooltip.vue'
+import { isEventOnToast } from '@/lib/toastLayer'
 
 const props = withDefaults(
   defineProps<{
@@ -63,6 +71,18 @@ function onDismiss(event: { preventDefault: () => void }): void {
   emit('close-request')
 }
 
+/**
+ * Тосты лежат вне слоя диалога: reka-ui трактует pointerdown по ним как
+ * клик снаружи и закрыл бы редактор вместе с уведомлением.
+ */
+function onPointerDownOutside(event: PointerDownOutsideEvent): void {
+  if (isEventOnToast(event)) {
+    event.preventDefault()
+    return
+  }
+  onDismiss(event)
+}
+
 function onCloseAutoFocus(event: Event): void {
   const target = returnFocusTo.value
   if (target?.isConnected) {
@@ -85,7 +105,7 @@ function onCloseAutoFocus(event: Event): void {
           class="note-dialog"
           :aria-describedby="undefined"
           @escape-key-down="onDismiss"
-          @pointer-down-outside="onDismiss"
+          @pointer-down-outside="onPointerDownOutside"
           @close-auto-focus="onCloseAutoFocus"
         >
           <header class="note-dialog__header">

@@ -494,6 +494,10 @@
 /* Уведомления */
 .ui-toast__root {
   position: relative;
+  /* reka-ui выставляет <body> pointer-events:none, пока открыта модалка, и
+     возвращает auto только контенту/оверлею диалога. Тосты лежат вне слоя,
+     поэтому без явного auto их крестик не получает клик. */
+  pointer-events: auto;
   display: flex;
   align-items: flex-start;
   gap: var(--space-3);
