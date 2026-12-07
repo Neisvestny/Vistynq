@@ -1691,8 +1691,10 @@
   border-color: var(--color-accent);
 }
 
-.canvas-search__input:focus-visible {
+.canvas-search__input:focus {
+  outline: none;
   border-color: var(--color-accent);
+  box-shadow: 0 0 0 2px var(--color-accent-soft, rgba(0, 0, 0, 0.08));
 }
 
 .canvas-search__dropdown {

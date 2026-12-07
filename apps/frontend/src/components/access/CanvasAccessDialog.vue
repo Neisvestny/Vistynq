@@ -255,6 +255,11 @@ async function onCopy(): Promise<void> {
   font: inherit;
   font-size: 0.875rem;
 }
+.access-dialog__share-input:focus {
+  outline: none;
+  border-color: rgba(0, 0, 0, 0.3);
+  box-shadow: 0 0 0 2px var(--color-accent-soft, rgba(0, 0, 0, 0.08));
+}
 .access-dialog__copied {
   margin: 0;
   color: var(--color-success);

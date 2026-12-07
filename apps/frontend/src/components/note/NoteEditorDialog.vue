@@ -171,7 +171,12 @@ function onCloseAutoFocus(event: Event): void {
   height: 85vh;
   height: min(85dvh, 900px);
   max-height: calc(100dvh - 3rem);
-  overflow: hidden;
+  /* visible: aside properties на широких экранах выходит за правую границу
+     диалога как стикер (см. NoteEditorModal, @media min-width 1280px).
+     Постоянный transform делает диалог содержащим блоком для absolutely-
+     позиционированных потомков, поэтому overflow:hidden обрезал бы стикер;
+     скругления углов держат header/footer (overflow:hidden + radius inherit). */
+  overflow: visible;
   border: 1px solid var(--color-border);
   border-radius: var(--radius-lg);
   background: var(--color-surface);
@@ -186,7 +191,12 @@ function onCloseAutoFocus(event: Event): void {
   gap: var(--space-3);
   min-height: 4rem;
   padding: var(--space-3) var(--space-5);
+  /* Наследует верхние скругления диалога: общий overflow:hidden у него убран
+     (см. .note-dialog) — без этого углы header были бы «квадратными».
+     Нижние углы остаются прямыми — divider не должно «выкатываться». */
+  overflow: hidden;
   border-bottom: 1px solid var(--color-border);
+  border-radius: var(--radius-lg) var(--radius-lg) 0 0;
   background: var(--color-surface);
 }
 
@@ -263,7 +273,10 @@ function onCloseAutoFocus(event: Event): void {
   justify-content: space-between;
   gap: var(--space-3);
   padding: var(--space-3) var(--space-5);
+  /* Как у header: держит нижние скругления диалога, верхние — прямые. */
+  overflow: hidden;
   border-top: 1px solid var(--color-border);
+  border-radius: 0 0 var(--radius-lg) var(--radius-lg);
   background: var(--color-surface);
 }
 
@@ -350,6 +363,17 @@ function onCloseAutoFocus(event: Event): void {
 
   .note-dialog__body {
     padding: var(--space-3);
+  }
+}
+
+/* Стикер properties: освобождаем справа ~330px (300px блок + зазоры) и
+   сдвигаем диалог влево, чтобы он оставался по центру оставшейся области.
+   Брейкпоинт обязан совпадать с @media (min-width: 1280px)
+   в NoteEditorModal.vue. */
+@media (min-width: 1280px) {
+  .note-dialog {
+    left: calc(50% - 165px);
+    width: min(1080px, calc(100vw - 3rem - 330px));
   }
 }
 </style>

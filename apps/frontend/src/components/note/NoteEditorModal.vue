@@ -1071,6 +1071,31 @@ async function onMediaError(attachment: Attachment): Promise<void> {
   }
 }
 
+/* Properties как стикер: выходим за правую границу диалога. Содержащий
+   блок для absolutely-позиционирования — .note-dialog (у него постоянный
+   transform, поэтому overflow:visible, см. NoteEditorDialog.vue). Оформление
+   не меняется, только положение. Ниже брейкпоинта медиа-запрос отключается
+   и блок возвращается в колонку внутри окна — без JS, чистым CSS.
+   Брейкпоинт обязан совпадать с @media (min-width: 1280px)
+   в NoteEditorDialog.vue. */
+@media (min-width: 1280px) {
+  .note-editor {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .note-editor__properties {
+    position: absolute;
+    top: 50%;
+    left: calc(100% + var(--space-4));
+    width: 300px;
+    max-height: calc(100% - 2rem);
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    transform: translateY(-50%);
+    z-index: 1;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .note-editor__spin {
     animation: none;
