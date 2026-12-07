@@ -887,10 +887,16 @@ onBeforeUnmount(() => {
     border-radius: 10px;
   }
 
-  .tag-menu__name-input,
-  .tag-menu__name {
+  .tag-menu__name-input {
     min-height: 44px;
     /* 16px — иначе iOS Safari зумит страницу при фокусе в поле. */
+    font-size: 16px;
+  }
+
+  /* read-only: строка сама даёт 44px — собственный min-height растягивал бы
+     span на всю строку, а текст внутри block-бокса прижат к верху (у инпута
+     его центрирует UA), поэтому имя «уезжало» вверх. Высоты строки хватает. */
+  .tag-menu__name {
     font-size: 16px;
   }
 
