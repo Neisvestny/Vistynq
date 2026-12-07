@@ -123,15 +123,14 @@ final class AttachmentUploadTest extends IntegrationTestCase
         $this->assertSame('EMAIL_NOT_VERIFIED', $error->errorCode());
     }
 
-    public function testUploadToArchivedNoteIsConflict(): void
+    public function testUploadToArchivedNoteIsAllowed(): void
     {
         $this->db->pdo()->prepare('UPDATE notes SET is_relevant = false WHERE id = :id')
             ->execute(['id' => $this->noteId]);
 
-        $this->assertApiStatus(
-            409,
-            fn (): Response => $this->upload($this->noteId, $this->ownerId, $this->png(), 'd.png'),
-        );
+        $response = $this->upload($this->noteId, $this->ownerId, $this->png(), 'd.png');
+
+        $this->assertSame(201, $response->status(), 'архивная заметка принимает вложения');
     }
 
     public function testUploadRejectsUnsupportedAndOversizedFiles(): void

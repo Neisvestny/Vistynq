@@ -921,6 +921,7 @@ onBeforeUnmount(() => {
         :canvas-id="canvasId"
         @before-action="(done) => void positionSync.flushAll().then(done)"
         @changed="onArchiveChange"
+        @open-note="openEditor"
       />
 
       <CanvasAccessDialog

@@ -327,6 +327,7 @@
     "selectImageOnly": "Only an image can be selected",
     "fileDeleteFailed": "Failed to delete file",
     "readOnly": "Read only",
+    "inArchive": "In archive",
     "movePanelLeft": "Move panel left",
     "movePanelRight": "Move panel right",
     "loading": "Loading note…",
@@ -379,6 +380,8 @@
     "restore": "Restore",
     "importance": "Importance {value}",
     "updatedAt": "updated {date}",
+    "menuLabel": "Actions for note \"{title}\"",
+    "purgeTitle": "Delete note",
     "purge": "Delete permanently",
     "purgeWarning": "Delete note \"{title}\" permanently? This action cannot be undone and the note cannot be restored.",
     "restoreError": "Failed to restore note",
@@ -387,7 +390,10 @@
     "paginationAria": "Archive pages",
     "pageInfo": "Page {page} of {totalPages} · {total} total",
     "searchLabel": "Search by title",
-    "searchPlaceholder": "Search by title…"
+    "searchPlaceholder": "Search by title…",
+    "loadMore": "Load more",
+    "loadingMore": "Loading…",
+    "loadMoreError": "Failed to load more"
   },
   "access": {
     "title": "Access",

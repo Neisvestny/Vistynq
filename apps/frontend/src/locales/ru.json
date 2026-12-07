@@ -327,6 +327,7 @@
     "selectImageOnly": "Можно выбрать только изображение",
     "fileDeleteFailed": "Не удалось удалить файл",
     "readOnly": "Только чтение",
+    "inArchive": "В архиве",
     "movePanelLeft": "Переместить панель слева",
     "movePanelRight": "Переместить панель справа",
     "loading": "Загрузка заметки…",
@@ -376,9 +377,11 @@
   "archive": {
     "title": "Архив заметок",
     "empty": "В архиве пусто",
-    "restore": "Вернуть",
+    "restore": "Восстановить",
     "importance": "Важность {value}",
     "updatedAt": "обновлена {date}",
+    "menuLabel": "Действия с заметкой «{title}»",
+    "purgeTitle": "Удалить заметку",
     "purge": "Стереть навсегда",
     "purgeWarning": "Стереть заметку «{title}» навсегда? Это действие нельзя отменить, восстановить её будет невозможно.",
     "restoreError": "Не удалось восстановить заметку",
@@ -387,7 +390,10 @@
     "paginationAria": "Страницы архива",
     "pageInfo": "Страница {page} из {totalPages} · всего {total}",
     "searchLabel": "Поиск по названию",
-    "searchPlaceholder": "Поиск по названию…"
+    "searchPlaceholder": "Поиск по названию…",
+    "loadMore": "Показать ещё",
+    "loadingMore": "Загрузка…",
+    "loadMoreError": "Не удалось загрузить ещё"
   },
   "access": {
     "title": "Доступ",

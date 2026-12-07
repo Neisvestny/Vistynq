@@ -616,7 +616,7 @@ paths:
       summary: Обновить манифест заметки
       operationId: patchNotes_id
       tags: [notes]
-      description: "Редактор заметки (автор, владелец канваса, editor канваса для публичной заметки, editor заметки). Архивная заметка read-only до восстановления (409). tagIds — только существующие теги этого канваса; манифест и теги — одной транзакцией."
+      description: "Редактор заметки (автор, владелец канваса, editor канваса для публичной заметки, editor заметки); архивная заметка редактируется до восстановления. tagIds — только существующие теги этого канваса; манифест и теги — одной транзакцией."
       requestBody:
         content: { application/json: { schema: { type: object, properties: { title: { type: string, maxLength: 200 }, importance: { type: integer, minimum: 1, maximum: 5 }, tagIds: { type: array, items: { type: string, format: uuid } } } } } }
       responses:
@@ -624,7 +624,6 @@ paths:
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
-        '409': { description: "Заметка находится в архиве", content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
         '422': { $ref: '#/components/responses/ValidationError' }
     delete:
       summary: Удалить активную заметку навсегда
@@ -659,7 +658,7 @@ paths:
       summary: Поместить заметку в архив
       operationId: postNotes_id_archive
       tags: [notes]
-      description: "Owner/author или ≥editor канваса. Заметка, тело, теги, настройки, позиция, вложения и ссылки сохраняются, но заметка исчезает с канваса и из поиска и становится read-only до восстановления. Уже архивная заметка — идемпотентный 200."
+      description: "Owner/author или ≥editor канваса. Заметка, тело, теги, настройки, позиция, вложения и ссылки сохраняются, но заметка исчезает с канваса и из поиска; до восстановления она редактируется из диалога архива. Уже архивная заметка — идемпотентный 200."
       responses:
         '200': { description: Успешный ответ, content: { application/json: { schema: { $ref: '#/components/schemas/Note' } } } }
         '401': { $ref: '#/components/responses/Unauthorized' }

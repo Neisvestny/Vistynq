@@ -21,7 +21,8 @@ use Vistynq\Support\Validator;
  * Права: манифест/тело/архивация/удаление — редактор* (requireNoteEdit),
  * позиции — ≥editor канваса (requireCanvasEdit), восстановление/стирание из
  * архива — ≥editor канваса либо автор (requireNoteManage). Все мутации требуют
- * верифицированного email. Архивированная заметка read-only до восстановления.
+ * верифицированного email. Архивная заметка остаётся редактируемой: она
+ * открывается из диалога архива и сохраняется до восстановления.
  */
 final class NoteService
 {
@@ -162,7 +163,7 @@ final class NoteService
     {
         $this->access->assertVerified($userId);
         $ctx = $this->access->requireNoteEdit($noteId, $userId);
-        $this->assertActive($ctx['note']);
+        $this->assertNotDeleted($ctx['note']);
         $canvasId = (string) $ctx['note']['canvas_id'];
 
         $update = [];
@@ -209,7 +210,7 @@ final class NoteService
     {
         $this->access->assertVerified($userId);
         $ctx = $this->access->requireNoteEdit($noteId, $userId);
-        $this->assertActive($ctx['note']);
+        $this->assertNotDeleted($ctx['note']);
         $canvasId = (string) $ctx['note']['canvas_id'];
 
         Validator::assert($data, ['bodyMd' => 'required|string']);
@@ -246,7 +247,7 @@ final class NoteService
         if ($note === null || $note['canvas_id'] !== $canvasId) {
             throw ApiException::notFound();
         }
-        $this->assertActive($note);
+        $this->assertNotDeleted($note);
 
         $update = [];
         $x = self::numericField($data, 'x');
@@ -274,7 +275,7 @@ final class NoteService
     /**
      * POST /notes/{id}/archive: move a live note to the archive. Body, tags,
      * manifest, position, attachments and wikilinks are preserved; the note
-     * disappears from the working canvas and becomes read-only. Idempotent.
+     * disappears from the working canvas but stays editable. Idempotent.
      *
      * @return array<string, mixed> Note
      */
@@ -365,18 +366,16 @@ final class NoteService
     }
 
     /**
-     * Archived notes are read-only until restored: any manifest, body or
-     * position mutation is a 409.
+     * Мутации доступны для живых и архивных заметок: архивная заметка
+     * редактируется из диалога архива до восстановления (docs/api.md).
+     * Окончательно удалённая заметка недоступна.
      *
      * @param array<string, mixed> $note
      */
-    private function assertActive(array $note): void
+    private function assertNotDeleted(array $note): void
     {
         if (($note['deleted_at'] ?? null) !== null) {
             throw ApiException::notFound();
-        }
-        if (self::isArchived($note)) {
-            throw ApiException::conflict('Заметка находится в архиве');
         }
     }
 

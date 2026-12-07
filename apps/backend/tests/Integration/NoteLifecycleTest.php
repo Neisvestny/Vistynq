@@ -473,17 +473,20 @@ final class NoteLifecycleTest extends IntegrationTestCase
             'ссылки на архивную заметку сохраняются',
         );
 
-        // Архивная заметка read-only до восстановления.
-        $this->assertApiStatus(409, fn (): Response => $this->patchManifest(['title' => 'Нельзя'], $this->ownerId, $targetId));
-        $this->assertApiStatus(409, fn (): Response => $this->patchPosition(['x' => 1], $this->ownerId, $targetId));
-        $this->assertSame('Цель архива', $this->noteRow($targetId)['title']);
+        // Архивная заметка редактируется: открывается из диалога архива.
+        $patched = $this->patchManifest(['title' => 'Название в архиве'], $this->ownerId, $targetId);
+        $this->assertSame(200, $patched->status());
+        $this->assertSame('Название в архиве', $this->noteRow($targetId)['title']);
+        $moved = $this->patchPosition(['x' => 77], $this->ownerId, $targetId);
+        $this->assertSame(204, $moved->status(), 'position archived');
+        $this->assertSame(77.0, (float) $this->noteRow($targetId)['x']);
 
         $restore = $this->restoreNote($targetId, $this->ownerId);
         $this->assertSame(200, $restore->status());
         $restored = $this->json($restore);
         $this->assertTrue($restored['isRelevant']);
         $this->assertNull($restored['deletedAt']);
-        $this->assertSame(123.5, (float) $this->noteRow($targetId)['x'], 'позиция сохраняется при восстановлении');
+        $this->assertSame(77.0, (float) $this->noteRow($targetId)['x'], 'позиция сохраняется при восстановлении');
         $this->assertSame(
             1,
             $this->countRows(

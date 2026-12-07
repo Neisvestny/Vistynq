@@ -107,9 +107,9 @@ const guard = useAccessGuard(
 )
 const canEdit = computed(() => guard.canEditNote(detail.value))
 const canManageVisibility = computed(() => guard.canManageNoteVisibility(detail.value))
-const readOnly = computed(
-  () => !canEdit.value || Boolean(detail.value?.deletedAt) || detail.value?.isRelevant === false
-)
+const readOnly = computed(() => !canEdit.value || Boolean(detail.value?.deletedAt))
+/** Архивная заметка: бейдж в шапке; правка разрешена до восстановления. */
+const inArchive = computed(() => detail.value?.isRelevant === false)
 const canCreateTags = computed(() => guard.canEditCanvas.value)
 const graphTags = computed<Tag[]>(() => canvasStore.tags)
 const noteCandidates = computed(() =>
@@ -660,6 +660,7 @@ async function onMediaError(attachment: Attachment): Promise<void> {
         {{ statusLabel }}
       </span>
       <UiBadge v-if="readOnly && detail">{{ t('note.readOnly') }}</UiBadge>
+      <UiBadge v-if="inArchive" tone="archive">{{ t('note.inArchive') }}</UiBadge>
     </template>
 
     <div v-if="loading" class="note-editor__state" aria-busy="true">{{ t('note.loading') }}</div>

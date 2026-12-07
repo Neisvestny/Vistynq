@@ -107,8 +107,8 @@ final class AttachmentDeleteTest extends IntegrationTestCase
         $this->assertNotNull($this->attachments->findById($id), 'архив сохраняет вложения');
         $this->assertTrue($this->storage->exists($key), 'архив сохраняет объекты');
 
-        // Из архива вложения недоступны: ни ссылка, ни удаление.
-        $this->assertApiStatus(404, fn (): Response => $this->attachmentController->url($this->request(
+        // Из архива вложения доступны: ссылка выдаётся (диалог архива открывает заметку).
+        $url = $this->attachmentController->url($this->request(
             'GET',
             "/api/v1/attachments/{$id}/url",
             ['id' => $id],
@@ -116,8 +116,9 @@ final class AttachmentDeleteTest extends IntegrationTestCase
             [],
             [],
             $this->ownerId,
-        )), 'url archived');
-        $this->assertApiStatus(409, fn (): Response => $this->deleteAttachment($id, $this->ownerId), 'delete archived');
+        ));
+        $this->assertSame(200, $url->status(), 'url archived');
+        $this->assertNotNull($this->attachments->findById($id), 'вложение не трогается при архиве');
 
         $this->noteController->purge($this->request(
             'DELETE',
@@ -131,6 +132,25 @@ final class AttachmentDeleteTest extends IntegrationTestCase
 
         $this->assertNull($this->attachments->findById($id), 'окончательное удаление удаляет строку вложения');
         $this->assertStorageMissing($key, 'purge');
+    }
+
+    public function testArchivedNoteAttachmentCanBeDeleted(): void
+    {
+        [$id, $key] = $this->createAttachment();
+
+        $this->noteController->archiveNote($this->request(
+            'POST',
+            "/api/v1/notes/{$this->noteId}/archive",
+            ['id' => $this->noteId],
+            null,
+            [],
+            [],
+            $this->ownerId,
+        ));
+
+        $this->assertSame(204, $this->deleteAttachment($id, $this->ownerId)->status(), 'delete archived');
+        $this->assertNull($this->attachments->findById($id));
+        $this->assertStorageMissing($key, 'archived delete');
     }
 
     public function testPermanentDeleteRemovesAttachmentRowsAndObjects(): void

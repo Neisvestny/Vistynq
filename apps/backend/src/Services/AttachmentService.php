@@ -42,10 +42,6 @@ final class AttachmentService
         if (($ctx['note']['deleted_at'] ?? null) !== null) {
             throw ApiException::notFound();
         }
-        if (self::isArchived($ctx['note'])) {
-            // Архивная заметка read-only до восстановления.
-            throw ApiException::conflict('Заметка находится в архиве');
-        }
 
         $data = UploadValidator::inspect($file, imageOnly: false);
         $canvasId = (string) $ctx['note']['canvas_id'];
@@ -95,9 +91,8 @@ final class AttachmentService
             }
         } else {
             $ctx = $this->access->getNoteContext($noteId, $userId);
-            if (($ctx['note']['deleted_at'] ?? null) !== null || self::isArchived($ctx['note'])) {
-                // Архивная заметка в UI не открывается: ссылки на вложения
-                // не выдаём до восстановления.
+            if (($ctx['note']['deleted_at'] ?? null) !== null) {
+                // Окончательно удалённая заметка: ссылки на вложения не выдаём.
                 throw ApiException::notFound();
             }
         }
@@ -120,31 +115,11 @@ final class AttachmentService
         if (($ctx['note']['deleted_at'] ?? null) !== null) {
             throw ApiException::notFound();
         }
-        if (self::isArchived($ctx['note'])) {
-            // Архивная заметка read-only до восстановления.
-            throw ApiException::conflict('Заметка находится в архиве');
-        }
 
         $this->attachments->delete($attachmentId);
 
         // После коммита: если S3 недоступен, останется orphan-объект,
         // но строка БД уже удалена — источник истины БД.
         $this->storage->deleteQuietly([(string) $row['s3_key']]);
-    }
-
-    /**
-     * @param array<string, mixed> $note
-     */
-    private static function isArchived(array $note): bool
-    {
-        $value = $note['is_relevant'] ?? true;
-        if (is_bool($value)) {
-            return !$value;
-        }
-        if (is_int($value)) {
-            return $value === 0;
-        }
-
-        return is_string($value) && in_array(strtolower($value), ['0', 'f', 'false'], true);
     }
 }
