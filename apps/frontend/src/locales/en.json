@@ -297,7 +297,9 @@
     "readOnly": "Read-only",
     "roleOwner": "Owner",
     "roleEditor": "Editor",
-    "filteredEmpty": "No notes match the current filters"
+    "filteredEmpty": "No notes match the current filters",
+    "unsupportedResolutionTitle": "Window too small",
+    "unsupportedResolutionText": "The canvas needs a window at least 236 px wide and 420 px tall. Resize it to continue."
   },
   "note": {
     "untitled": "Note",

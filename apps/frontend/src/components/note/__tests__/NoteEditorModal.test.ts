@@ -240,9 +240,7 @@ describe('NoteEditorModal: переходы по [[wikilink]]', () => {
 
 describe('NoteEditorModal: архивная заметка', () => {
   it('показывает бейдж «В архиве» и остаётся редактируемой', async () => {
-    getNote.mockImplementation((id: string) =>
-      Promise.resolve({ ...NOTES[id], isRelevant: false })
-    )
+    getNote.mockImplementation((id: string) => Promise.resolve({ ...NOTES[id], isRelevant: false }))
 
     await mountModal(ID_A)
 
@@ -250,9 +248,10 @@ describe('NoteEditorModal: архивная заметка', () => {
     expect(dialogButton('Сохранить'), 'кнопка сохранения на месте').toBeTruthy()
     const badges = [...document.querySelectorAll('.ui-badge')].map((el) => el.textContent?.trim())
     expect(badges).toContain('В архиве')
-    expect(badges, 'архивная заметка редактируется — «Только чтение» не показывается').not.toContain(
-      'Только чтение'
-    )
+    expect(
+      badges,
+      'архивная заметка редактируется — «Только чтение» не показывается'
+    ).not.toContain('Только чтение')
   })
 
   it('обычная заметка бейдж «В архиве» не показывает', async () => {

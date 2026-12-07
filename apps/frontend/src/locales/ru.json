@@ -297,7 +297,9 @@
     "readOnly": "Только чтение",
     "roleOwner": "Владелец",
     "roleEditor": "Редактор",
-    "filteredEmpty": "Нет заметок по текущим фильтрам"
+    "filteredEmpty": "Нет заметок по текущим фильтрам",
+    "unsupportedResolutionTitle": "Окно слишком маленькое",
+    "unsupportedResolutionText": "Канвас требует окно не уже 236 px и не ниже 420 px. Разверните окно, чтобы продолжить."
   },
   "note": {
     "untitled": "Заметка",

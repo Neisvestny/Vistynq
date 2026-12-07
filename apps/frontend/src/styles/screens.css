@@ -679,6 +679,58 @@
   min-height: 420px;
 }
 
+/* Неподдерживаемое разрешение (окно < 236px или < 420px, useUnsupportedResolution):
+   вместо канваса — сообщение, шапка сводится к кнопке на главную и аватару.
+   min-height 420px и марджин канваса отключаем — иначе на окне ниже
+   минимума появлялся бы скролл. */
+.canvas-view--unsupported {
+  margin: 0;
+  min-height: 0;
+  height: 100vh;
+  height: 100dvh;
+  gap: 0;
+}
+
+/* Шапка в обычном потоке вместо абсолютного оверлея: поверх холста она
+   больше не лежит, значит ей нужны позиционирование и клики. На очень
+   узком окне логотип и аватар переносятся строкой, а не наезжают. */
+.canvas-view--unsupported .canvas-view__topbar {
+  position: static;
+  pointer-events: auto;
+  padding-block: var(--space-3);
+}
+
+.canvas-view--unsupported .canvas-view__header {
+  flex-wrap: wrap;
+}
+
+/* Сообщение о неподдерживаемом разрешении: обе строки одним блоком
+   ровно по центру остатка экрана (flex, а не grid: у grid строки
+   растягивались по высоте и разъезжались к краям). */
+.canvas-view__unsupported {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2);
+  padding: var(--space-4);
+  text-align: center;
+}
+
+.canvas-view__unsupported-title {
+  margin: 0;
+  font-size: var(--font-size-lg);
+  font-weight: 600;
+}
+
+.canvas-view__unsupported-text {
+  max-width: 28ch;
+  margin: 0;
+  color: var(--color-text-muted);
+  font-size: var(--font-size-sm);
+}
+
 /* Оверлей шапки канваса: без фона и рамки, лежит поверх холста.
    Итоговые отступы от краёв экрана строго 24px (space-5):
    марджин холста 12px + смещение оверлея 12px.

@@ -9,13 +9,18 @@ import { ApiError } from '@/api/http'
 import { sharedApi } from '@/api/shared'
 import type { GraphResponse } from '@/api/types'
 import CanvasBoard from '@/components/canvas/CanvasBoard.vue'
+import AppBrand from '@/components/AppBrand.vue'
 import UiButton from '@/components/ui/UiButton.vue'
 import UiCard from '@/components/ui/UiCard.vue'
+import { useUnsupportedResolution } from '@/composables/useUnsupportedResolution'
 import type { NoteNodeData } from '@/components/canvas/NoteNode.vue'
 
 const { t } = useI18n()
 const route = useRoute()
 const router = useRouter()
+
+/** Экран «неподдерживаемое разрешение»: окно уже 236px или ниже 420px. */
+const unsupportedResolution = useUnsupportedResolution()
 
 const loading = ref(true)
 const error = ref<ApiError | null>(null)
@@ -115,9 +120,22 @@ watch(() => route.params.slug, load)
 
 <template>
   <div>
-    <div class="shared-banner">{{ t('shared.banner') }}</div>
+    <div v-if="!unsupportedResolution" class="shared-banner">{{ t('shared.banner') }}</div>
 
-    <div class="shared-canvas-page">
+    <!-- Неподдерживаемое разрешение (< 236px или < 420px): только кнопка
+         на главную и сообщение. -->
+    <div v-if="unsupportedResolution" class="shared-canvas-page shared-canvas-page--unsupported">
+      <header class="shared-canvas-page__unsupported-header">
+        <AppBrand />
+      </header>
+
+      <div class="shared-canvas-page__state shared-canvas-page__state--unsupported" role="status">
+        <h1 class="shared-canvas-page__title">{{ t('canvas.unsupportedResolutionTitle') }}</h1>
+        <p class="shared-canvas-page__muted">{{ t('canvas.unsupportedResolutionText') }}</p>
+      </div>
+    </div>
+
+    <div v-else class="shared-canvas-page">
       <div v-if="loading" class="shared-canvas-page__state" aria-busy="true">
         {{ t('common.loading') }}
       </div>
@@ -167,6 +185,24 @@ watch(() => route.params.slug, load)
 <style scoped>
 .shared-canvas-page {
   min-height: calc(100vh - 56px);
+}
+/* Неподдерживаемое разрешение: баннер скрыт, значит высота на весь экран. */
+.shared-canvas-page--unsupported {
+  display: flex;
+  flex-direction: column;
+  min-height: 100vh;
+}
+.shared-canvas-page__unsupported-header {
+  padding: var(--space-3) var(--space-4);
+}
+.shared-canvas-page__state--unsupported {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2);
+  text-align: center;
 }
 .shared-canvas-page__state {
   max-width: 900px;

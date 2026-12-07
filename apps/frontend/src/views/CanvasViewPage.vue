@@ -4,7 +4,15 @@
  * interactive graph render (R25), drag/resize + persist (R26),
  * menus/filters/search/tags (R27).
  */
-import { computed, defineAsyncComponent, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import {
+  computed,
+  defineAsyncComponent,
+  nextTick,
+  onBeforeUnmount,
+  onMounted,
+  ref,
+  watch,
+} from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { Archive, Shield } from '@lucide/vue'
 import type { NodeChange, XYPosition } from '@vue-flow/core'
@@ -38,6 +46,7 @@ import { useContextMenu } from '@/composables/useContextMenu'
 import { useGraph } from '@/composables/useGraph'
 import { useNodePositionSync } from '@/composables/useNodePositionSync'
 import { useUserMenuItems } from '@/composables/useUserMenuItems'
+import { useUnsupportedResolution } from '@/composables/useUnsupportedResolution'
 import type { SavePlan } from '@/composables/useNoteDraft'
 import type { ArchiveChange } from '@/lib/archive'
 import { nextAutoTitle } from '@/lib/autoTitle'
@@ -76,6 +85,9 @@ const accessBadge = computed<{ tone: 'owner' | 'editor' | 'viewer'; label: strin
   return null
 })
 const userMenuItems = useUserMenuItems()
+
+/** Экран «неподдерживаемое разрешение»: окно уже 236px или ниже 420px. */
+const unsupportedResolution = useUnsupportedResolution()
 
 const tagMenuOpen = ref(false)
 const importanceMenuOpen = ref(false)
@@ -706,7 +718,8 @@ useCanvasHotkeys({
   contextMenuOpen: () => contextMenu.state.open,
   closeContextMenu: () => contextMenu.close(),
   overlayOpen: () => editorOpen.value || archiveOpen.value || canvasAccessOpen.value,
-  canSearch: () => !error.value && !loading.value && Boolean(store.canvas),
+  canSearch: () =>
+    !unsupportedResolution.value && !error.value && !loading.value && Boolean(store.canvas),
   focusSearch: () => canvasSearchRef.value?.focus(),
   isInSearch: (target) =>
     Boolean(target && canvasSearchRef.value?.rootEl?.contains(target as Node)),
@@ -723,6 +736,17 @@ onMounted(() => {
   narrowMediaQuery?.addEventListener('change', syncNarrow)
   headerResizeObserver = new ResizeObserver(() => updateSearchVisibility())
   if (headerRowRef.value) headerResizeObserver.observe(headerRowRef.value)
+  updateSearchVisibility()
+})
+
+/* Шапка монтируется заново после экрана неподдерживаемого разрешения —
+   подключаем наблюдатель её размеров к новому элементу. */
+watch(unsupportedResolution, async (unsupported) => {
+  if (unsupported) return
+  await nextTick()
+  if (headerRowRef.value && headerResizeObserver) {
+    headerResizeObserver.observe(headerRowRef.value)
+  }
   updateSearchVisibility()
 })
 
@@ -753,202 +777,227 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <div class="canvas-view">
-    <!-- Unified canvas header: brand | search | actions -->
-    <!-- Оверлей шапки: первая строка + второй хэдер под ней -->
-    <div class="canvas-view__topbar">
-      <header ref="headerRowRef" class="canvas-view__header">
-        <div class="canvas-view__header-start">
-          <div class="canvas-view__brand">
-            <AppBrand />
+  <div class="canvas-view" :class="{ 'canvas-view--unsupported': unsupportedResolution }">
+    <!-- Неподдерживаемое разрешение (окно < 236px или < 420px):
+         только кнопка на главную, аватар и сообщение. -->
+    <template v-if="unsupportedResolution">
+      <div class="canvas-view__topbar">
+        <header class="canvas-view__header">
+          <div class="canvas-view__header-start">
+            <div class="canvas-view__brand">
+              <AppBrand />
+            </div>
           </div>
-        </div>
 
-        <div v-show="!searchHidden" class="canvas-view__header-center">
-          <CanvasSearch
-            v-if="graph"
-            ref="canvasSearchRef"
-            :canvas-id="graph.id"
-            @select="onSearchSelect"
-          />
-        </div>
-
-        <div class="canvas-view__header-end">
-          <div class="canvas-view__actions">
-            <TagMenu v-if="graph" v-model:open="tagMenuOpen" @changed="onTagsChanged" />
-            <ImportanceFilter v-if="graph" v-model:open="importanceMenuOpen" />
-            <UiTooltip v-if="canEditCanvas" :label="t('canvas.archive')">
-              <UiButton
-                variant="surface"
-                size="sm"
-                icon
-                :aria-label="t('canvas.archive')"
-                :disabled="loading"
-                @click="openArchive"
-              >
-                <Archive :size="16" />
-              </UiButton>
-            </UiTooltip>
-            <UiTooltip v-if="canManageCanvasAccess" :label="t('canvas.access')">
-              <UiButton
-                variant="surface"
-                size="sm"
-                icon
-                :aria-label="t('canvas.access')"
-                :disabled="loading"
-                @click="canvasAccessOpen = true"
-              >
-                <Shield :size="16" />
-              </UiButton>
-            </UiTooltip>
+          <div class="canvas-view__header-end">
+            <UserAvatarMenu :items="userMenuItems" />
           </div>
-          <UserAvatarMenu :items="userMenuItems" />
-        </div>
-      </header>
+        </header>
+      </div>
 
-      <!-- Второй хэдер: слева название канваса, справа флаг доступа.
+      <div class="canvas-view__unsupported" role="status">
+        <p class="canvas-view__unsupported-title">{{ t('canvas.unsupportedResolutionTitle') }}</p>
+        <p class="canvas-view__unsupported-text">{{ t('canvas.unsupportedResolutionText') }}</p>
+      </div>
+    </template>
+
+    <template v-else>
+      <!-- Unified canvas header: brand | search | actions -->
+      <!-- Оверлей шапки: первая строка + второй хэдер под ней -->
+      <div class="canvas-view__topbar">
+        <header ref="headerRowRef" class="canvas-view__header">
+          <div class="canvas-view__header-start">
+            <div class="canvas-view__brand">
+              <AppBrand />
+            </div>
+          </div>
+
+          <div v-show="!searchHidden" class="canvas-view__header-center">
+            <CanvasSearch
+              v-if="graph"
+              ref="canvasSearchRef"
+              :canvas-id="graph.id"
+              @select="onSearchSelect"
+            />
+          </div>
+
+          <div class="canvas-view__header-end">
+            <div class="canvas-view__actions">
+              <TagMenu v-if="graph" v-model:open="tagMenuOpen" @changed="onTagsChanged" />
+              <ImportanceFilter v-if="graph" v-model:open="importanceMenuOpen" />
+              <UiTooltip v-if="canEditCanvas" :label="t('canvas.archive')">
+                <UiButton
+                  variant="surface"
+                  size="sm"
+                  icon
+                  :aria-label="t('canvas.archive')"
+                  :disabled="loading"
+                  @click="openArchive"
+                >
+                  <Archive :size="16" />
+                </UiButton>
+              </UiTooltip>
+              <UiTooltip v-if="canManageCanvasAccess" :label="t('canvas.access')">
+                <UiButton
+                  variant="surface"
+                  size="sm"
+                  icon
+                  :aria-label="t('canvas.access')"
+                  :disabled="loading"
+                  @click="canvasAccessOpen = true"
+                >
+                  <Shield :size="16" />
+                </UiButton>
+              </UiTooltip>
+            </div>
+            <UserAvatarMenu :items="userMenuItems" />
+          </div>
+        </header>
+
+        <!-- Второй хэдер: слева название канваса, справа флаг доступа.
            Одинаково на десктопе и на мобильном (≤767px). -->
-      <div v-if="graph || accessBadge" class="canvas-view__subheader">
-        <div v-if="graph" class="canvas-view__canvas-name">
-          <h1 class="canvas-view__title">{{ graph.title }}</h1>
+        <div v-if="graph || accessBadge" class="canvas-view__subheader">
+          <div v-if="graph" class="canvas-view__canvas-name">
+            <h1 class="canvas-view__title">{{ graph.title }}</h1>
+          </div>
+          <UiBadge v-if="accessBadge" :tone="accessBadge.tone">{{ accessBadge.label }}</UiBadge>
         </div>
-        <UiBadge v-if="accessBadge" :tone="accessBadge.tone">{{ accessBadge.label }}</UiBadge>
       </div>
-    </div>
 
-    <!-- Loading -->
-    <div v-if="loading" class="canvas-view__board canvas-view__board--loading" aria-busy="true">
-      <div class="canvas-view__skeleton" />
-    </div>
+      <!-- Loading -->
+      <div v-if="loading" class="canvas-view__board canvas-view__board--loading" aria-busy="true">
+        <div class="canvas-view__skeleton" />
+      </div>
 
-    <!-- Error -->
-    <div v-else-if="error" class="canvas-view__error">
-      <p class="canvas-view__error-title">
-        {{
-          error.status === 404 || error.status === 403
-            ? t('canvas.notFound')
-            : t('canvas.loadError')
-        }}
-      </p>
-      <p class="canvas-view__error-text">{{ error.message }}</p>
-      <div class="canvas-view__error-actions">
-        <UiButton size="sm" @click="router.push({ name: 'dashboard' })">{{
-          t('canvas.toCanvasList')
-        }}</UiButton>
-        <UiButton
-          v-if="error.status !== 404 && error.status !== 403"
-          variant="ghost"
-          size="sm"
-          @click="loadGraph"
+      <!-- Error -->
+      <div v-else-if="error" class="canvas-view__error">
+        <p class="canvas-view__error-title">
+          {{
+            error.status === 404 || error.status === 403
+              ? t('canvas.notFound')
+              : t('canvas.loadError')
+          }}
+        </p>
+        <p class="canvas-view__error-text">{{ error.message }}</p>
+        <div class="canvas-view__error-actions">
+          <UiButton size="sm" @click="router.push({ name: 'dashboard' })">{{
+            t('canvas.toCanvasList')
+          }}</UiButton>
+          <UiButton
+            v-if="error.status !== 404 && error.status !== 403"
+            variant="ghost"
+            size="sm"
+            @click="loadGraph"
+          >
+            {{ t('common.retry') }}
+          </UiButton>
+        </div>
+      </div>
+
+      <!-- Graph -->
+      <div
+        v-else
+        class="canvas-view__board"
+        @dragenter="onCanvasDragEnter"
+        @dragover="onCanvasDragOver"
+        @dragleave="onCanvasDragLeave"
+        @drop="onCanvasDrop"
+      >
+        <div v-if="isCanvasFileDragging" class="canvas-view__drop-overlay" aria-hidden="true">
+          <div class="canvas-view__drop-overlay-card">
+            {{ t('canvas.dropToCreate') }}
+          </div>
+        </div>
+        <input
+          ref="fileInputRef"
+          type="file"
+          accept=".md,.txt,text/markdown,text/plain"
+          class="canvas-view__file-input"
+          @change="onImportFileChange"
+        />
+
+        <CanvasBoard
+          ref="boardRef"
+          :nodes="flowNodes"
+          :edges="flowEdges"
+          :layout-editable="canLayoutInteract"
+          @nodes-change="onNodesChange"
+          @node-drag-start="onNodeDragStart"
+          @node-drag="onNodeDrag"
+          @node-drag-stop="onNodeDragStop"
+          @node-resize-end="onNodeResizeEnd"
+          @pane-click="onPaneClick"
+          @pane-context-menu="onPaneContextMenu"
+          @node-click="onNodeClick"
+          @node-context-menu="onNodeContextMenu"
+          @node-open="openEditor"
+          @node-focus="onNodeFocus"
+          @node-hover="onNodeHover"
+          @node-delete="onNodeDelete"
         >
-          {{ t('common.retry') }}
-        </UiButton>
+          <!-- Empty canvas -->
+          <div v-if="visibleNodes.length === 0" class="canvas-view__empty">
+            <p class="canvas-view__empty-title">{{ t('canvas.emptyTitle') }}</p>
+            <p class="canvas-view__empty-text">
+              {{ t('canvas.emptyText') }}
+            </p>
+          </div>
+        </CanvasBoard>
+
+        <ContextMenu
+          ref="contextMenuRef"
+          :open="contextMenu.state.open"
+          :x="contextMenu.state.x"
+          :y="contextMenu.state.y"
+          :items="menuItems"
+          @close="contextMenu.close()"
+        />
+
+        <!-- R28: note editor dialog (read-only determined inside) -->
+        <NoteEditorModal
+          v-if="editorMounted"
+          ref="editorRef"
+          v-model:open="editorOpen"
+          v-model:note-id="editorNoteId"
+          @saved="onNoteSaved"
+        />
+
+        <!-- R29: archive of not relevant/deleted notes (>=editor) -->
+        <ArchiveDialog
+          v-if="canEditCanvas && archiveOpen"
+          v-model:open="archiveOpen"
+          :canvas-id="canvasId"
+          @before-action="(done) => void positionSync.flushAll().then(done)"
+          @changed="onArchiveChange"
+          @open-note="openEditor"
+        />
+
+        <CanvasAccessDialog
+          v-if="store.canvas && canManageCanvasAccess"
+          v-model:open="canvasAccessOpen"
+          :canvas-id="store.canvas.id"
+          :access-level="store.canvas.access.level"
+          :public-slug="store.canvas.access.publicSlug"
+          @access-level-changed="onCanvasAccessLevelChanged"
+        />
+
+        <UiDialog
+          :open="deleteTargetId !== null"
+          :title="t('canvas.deleteNode')"
+          :description="t('canvas.noteDeleteConfirm')"
+          :busy="deletingNote"
+          @update:open="onDeleteDialogOpen"
+        >
+          <div class="canvas-view__dialog-actions">
+            <UiButton variant="danger" :disabled="deletingNote" @click="confirmDeleteNote">
+              {{ deletingNote ? t('common.deleting') : t('common.delete') }}
+            </UiButton>
+            <UiButton variant="ghost" :disabled="deletingNote" @click="deleteTargetId = null">
+              {{ t('common.cancel') }}
+            </UiButton>
+          </div>
+        </UiDialog>
       </div>
-    </div>
-
-    <!-- Graph -->
-    <div
-      v-else
-      class="canvas-view__board"
-      @dragenter="onCanvasDragEnter"
-      @dragover="onCanvasDragOver"
-      @dragleave="onCanvasDragLeave"
-      @drop="onCanvasDrop"
-    >
-      <div v-if="isCanvasFileDragging" class="canvas-view__drop-overlay" aria-hidden="true">
-        <div class="canvas-view__drop-overlay-card">
-          {{ t('canvas.dropToCreate') }}
-        </div>
-      </div>
-      <input
-        ref="fileInputRef"
-        type="file"
-        accept=".md,.txt,text/markdown,text/plain"
-        class="canvas-view__file-input"
-        @change="onImportFileChange"
-      />
-
-      <CanvasBoard
-        ref="boardRef"
-        :nodes="flowNodes"
-        :edges="flowEdges"
-        :layout-editable="canLayoutInteract"
-        @nodes-change="onNodesChange"
-        @node-drag-start="onNodeDragStart"
-        @node-drag="onNodeDrag"
-        @node-drag-stop="onNodeDragStop"
-        @node-resize-end="onNodeResizeEnd"
-        @pane-click="onPaneClick"
-        @pane-context-menu="onPaneContextMenu"
-        @node-click="onNodeClick"
-        @node-context-menu="onNodeContextMenu"
-        @node-open="openEditor"
-        @node-focus="onNodeFocus"
-        @node-hover="onNodeHover"
-        @node-delete="onNodeDelete"
-      >
-        <!-- Empty canvas -->
-        <div v-if="visibleNodes.length === 0" class="canvas-view__empty">
-          <p class="canvas-view__empty-title">{{ t('canvas.emptyTitle') }}</p>
-          <p class="canvas-view__empty-text">
-            {{ t('canvas.emptyText') }}
-          </p>
-        </div>
-      </CanvasBoard>
-
-      <ContextMenu
-        ref="contextMenuRef"
-        :open="contextMenu.state.open"
-        :x="contextMenu.state.x"
-        :y="contextMenu.state.y"
-        :items="menuItems"
-        @close="contextMenu.close()"
-      />
-
-      <!-- R28: note editor dialog (read-only determined inside) -->
-      <NoteEditorModal
-        v-if="editorMounted"
-        ref="editorRef"
-        v-model:open="editorOpen"
-        v-model:note-id="editorNoteId"
-        @saved="onNoteSaved"
-      />
-
-      <!-- R29: archive of not relevant/deleted notes (>=editor) -->
-      <ArchiveDialog
-        v-if="canEditCanvas && archiveOpen"
-        v-model:open="archiveOpen"
-        :canvas-id="canvasId"
-        @before-action="(done) => void positionSync.flushAll().then(done)"
-        @changed="onArchiveChange"
-        @open-note="openEditor"
-      />
-
-      <CanvasAccessDialog
-        v-if="store.canvas && canManageCanvasAccess"
-        v-model:open="canvasAccessOpen"
-        :canvas-id="store.canvas.id"
-        :access-level="store.canvas.access.level"
-        :public-slug="store.canvas.access.publicSlug"
-        @access-level-changed="onCanvasAccessLevelChanged"
-      />
-
-      <UiDialog
-        :open="deleteTargetId !== null"
-        :title="t('canvas.deleteNode')"
-        :description="t('canvas.noteDeleteConfirm')"
-        :busy="deletingNote"
-        @update:open="onDeleteDialogOpen"
-      >
-        <div class="canvas-view__dialog-actions">
-          <UiButton variant="danger" :disabled="deletingNote" @click="confirmDeleteNote">
-            {{ deletingNote ? t('common.deleting') : t('common.delete') }}
-          </UiButton>
-          <UiButton variant="ghost" :disabled="deletingNote" @click="deleteTargetId = null">
-            {{ t('common.cancel') }}
-          </UiButton>
-        </div>
-      </UiDialog>
-    </div>
+    </template>
   </div>
 </template>
