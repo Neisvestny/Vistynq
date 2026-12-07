@@ -84,7 +84,7 @@ describe('useAccessGuard', () => {
   describe('canEditNote', () => {
     it('respects explicit myRole first', () => {
       setUser('u-2')
-      setCanvas('viewer', 'owner-1')
+      setCanvas('editor', 'owner-1')
       const g = useAccessGuard()
       expect(g.canEditNote({ myRole: 'owner' })).toBe(true)
       expect(g.canEditNote({ myRole: 'editor' })).toBe(true)
@@ -92,11 +92,23 @@ describe('useAccessGuard', () => {
       expect(g.canEditNote({ myRole: 'viewer' })).toBe(false)
     })
 
-    it('falls back to author and canvas role when myRole absent', () => {
+    it('denies everything on a read-only canvas, even for the author', () => {
       setUser('u-2')
       setCanvas('viewer', 'owner-1')
       const g = useAccessGuard()
-      expect(g.canEditNote({ authorId: 'u-2' })).toBe(true)
+      expect(g.canEditNote({ myRole: 'author' })).toBe(false)
+      expect(g.canEditNote({ myRole: 'owner' })).toBe(false)
+      expect(g.canEditNote({ myRole: 'editor' })).toBe(false)
+      expect(g.canEditNote({ myRole: 'viewer' })).toBe(false)
+      expect(g.canEditNote({ authorId: 'u-2' })).toBe(false)
+    })
+
+    it('falls back to author and canvas role when myRole absent', () => {
+      setUser('u-2')
+      // Read-only canvas: авторство своей заметки не даёт правки.
+      setCanvas('viewer', 'owner-1')
+      const g = useAccessGuard()
+      expect(g.canEditNote({ authorId: 'u-2' })).toBe(false)
       expect(g.canEditNote({ authorId: 'someone-else' })).toBe(false)
 
       setCanvas('editor', 'owner-1')
@@ -156,11 +168,11 @@ describe('useAccessGuard', () => {
       expect(useAccessGuard().canMoveResizeNode({ authorId: 'other' })).toBe(true)
     })
 
-    it('allows author when canvas is viewer, denies others', () => {
+    it('denies everyone on a read-only canvas, including the author', () => {
       setUser('u-2')
       setCanvas('viewer', 'owner-1')
       const g = useAccessGuard()
-      expect(g.canMoveResizeNode({ authorId: 'u-2' })).toBe(true)
+      expect(g.canMoveResizeNode({ authorId: 'u-2' })).toBe(false)
       expect(g.canMoveResizeNode({ authorId: 'other' })).toBe(false)
       expect(g.canMoveResizeNode(null)).toBe(false)
     })
@@ -168,7 +180,7 @@ describe('useAccessGuard', () => {
 
   it('supports reactive note arg and exposes canEditCurrentNote', () => {
     setUser('u-2')
-    setCanvas('viewer', 'owner-1')
+    setCanvas('editor', 'owner-1')
     const note = ref<{ authorId?: string; myRole?: 'viewer' | 'editor' } | null>({
       authorId: 'other',
       myRole: 'viewer',
@@ -184,7 +196,6 @@ describe('useAccessGuard', () => {
 
   it('supports getter note arg', () => {
     setUser('u-2')
-    setCanvas('viewer', 'owner-1')
     const note = ref<{ authorId: string } | null>({ authorId: 'other' })
     const g = useAccessGuard(() => note.value)
     expect(g.canEditCurrentNote.value).toBe(false)

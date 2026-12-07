@@ -147,8 +147,9 @@ final class AccessService
     }
 
     /**
-     * Чтение + право редактировать заметку (редактор* из docs/api.md:
-     * автор ∪ editor канваса). 403 при нехватке.
+     * Чтение + право редактировать заметку (редактор из docs/api.md:
+     * ≥editor канваса; viewer не редактирует даже собственные заметки).
+     * 403 при нехватке.
      *
      * @return array{
      *     note:array<string,mixed>,
@@ -289,7 +290,10 @@ final class AccessService
             && (((string) ($note['visibility'] ?? 'public')) === 'private'
                 ? ($isAuthor || $canvasRole === 'owner')
                 : true);
-        $effectiveEdit = ($this->canEditCanvas($canvasRole) || $isAuthor) && $effectiveView;
+        // Viewer канваса не редактирует ничего — даже собственные заметки
+        // (docs/api.md §Доступ: колонка viewer — ✖). Авторство даёт право
+        // на видимость private-заметки, но не на правку.
+        $effectiveEdit = $this->canEditCanvas($canvasRole) && $effectiveView;
 
         return [
             'note' => $note,

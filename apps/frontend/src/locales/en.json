@@ -352,6 +352,7 @@
     "private": "Private",
     "author": "Author: {author}",
     "authorLabel": "Author",
+    "updatedLabel": "Last updated",
     "you": "you",
     "filesTitle": "Files",
     "filesAria": "Note files",

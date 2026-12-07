@@ -174,13 +174,26 @@ final class AccessServiceTest extends TestCase
         $this->expectExceptionApi(404, fn (): mixed => $this->service->getNoteContext('orphan-note', self::OWNER));
     }
 
-    public function testAuthorOnCanvasSeesAndEditsOwnNote(): void
+    public function testAuthorWithViewerRoleSeesButCannotEditOwnNote(): void
     {
-        // Автор — участник канваса: заметка видна и редактируется.
+        // Роль viewer на канвасе запрещает правку даже собственной заметки:
+        // effectiveView остаётся (автор видит), myRole сворачивается в
+        // 'author', но requireNoteEdit отвечает 403.
         $this->canvases->grant(self::CANVAS, self::INVITED, 'viewer');
         $ctx = $this->service->getNoteContext(self::NOTE, self::INVITED);
 
         $this->assertTrue($ctx['effectiveView']);
+        $this->assertFalse($ctx['effectiveEdit']);
+        $this->assertTrue($ctx['isAuthor']);
+        $this->expectExceptionApi(403, fn (): mixed => $this->service->requireNoteEdit(self::NOTE, self::INVITED));
+    }
+
+    public function testAuthorWithEditorRoleEditsOwnNote(): void
+    {
+        // Роль ≥editor на канвасе — автор по-прежнему редактирует свою заметку.
+        $this->canvases->grant(self::CANVAS, self::INVITED, 'editor');
+        $ctx = $this->service->requireNoteEdit(self::NOTE, self::INVITED);
+
         $this->assertTrue($ctx['effectiveEdit']);
         $this->assertTrue($ctx['isAuthor']);
     }

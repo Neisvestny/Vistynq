@@ -352,6 +352,7 @@
     "private": "Приватная",
     "author": "Автор: {author}",
     "authorLabel": "Автор",
+    "updatedLabel": "Дата обновления",
     "you": "вы",
     "filesTitle": "Файлы",
     "filesAria": "Файлы заметки",

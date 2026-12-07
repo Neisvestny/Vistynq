@@ -126,7 +126,7 @@ components:
         - type: object
           properties:
             bodyMd: { type: string, description: "markdown-исходник с [[wikilinks]]" }
-            myRole: { type: string, enum: [owner, editor, viewer, author], description: "Роль по доступу к канвасу; author — автор заметки" }
+            myRole: { type: string, enum: [owner, editor, viewer, author], description: "Роль по доступу к канвасу; author — автор заметки (при роли viewer на канвасе права редактирования не даёт)" }
             authorDisplayName: { type: [string, "null"], description: "Отображаемое имя автора (null, если аккаунт удалён)" }
             attachments:
               type: array

@@ -40,6 +40,9 @@ export function useAccessGuard(note?: MaybeRefOrGetter<NoteAccessLike | null | u
   function canEditNote(target?: NoteAccessLike | null): boolean {
     const n = target ?? toValue(note) ?? null
     if (!n) return false
+    // Kanvas «Tol'ko chtenie» (viewer) — nicho ne redaktiruyem, dazhe svoyu
+    // zametku: rol' kanvasa perekrivaet avtorstvo (fail-closed).
+    if (isViewer.value) return false
     if (n.myRole === 'owner' || n.myRole === 'editor' || n.myRole === 'author') return true
     if (n.myRole === 'viewer') return false
 
@@ -62,9 +65,10 @@ export function useAccessGuard(note?: MaybeRefOrGetter<NoteAccessLike | null | u
 
   /**
    * Pravo dvigat/resayzit nodu (docs/ui-ux.md, matritsa prav):
-   * owner/author nody, editor kanvasa, owner kanvasa — da; viewer i editor tolko zametki — net.
+   * editor/owner kanvasa — da; viewer kanvasa (vklyuchaya avtora nody) — net.
    */
   function canMoveResizeNode(target?: NoteAccessLike | null): boolean {
+    if (isViewer.value) return false
     if (canEditCanvas.value) return true
     const n = target ?? toValue(note) ?? null
     if (!n) return false

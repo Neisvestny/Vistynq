@@ -171,7 +171,6 @@ watch(
       @pick-image="emit('pick-image')"
     />
     <EditorContent class="markdown-editor__content" :editor="editor" />
-    <p v-if="!editable" class="markdown-editor__readonly">{{ t('note.readOnly') }}</p>
   </div>
 </template>
 
@@ -195,13 +194,6 @@ watch(
   .markdown-editor__content {
     min-height: 240px;
   }
-}
-
-.markdown-editor__readonly {
-  margin: 0;
-  padding: 0 1rem 0.75rem;
-  color: var(--color-text-muted);
-  font-size: 0.8rem;
 }
 
 .markdown-editor :deep(.note-editor__prose) {

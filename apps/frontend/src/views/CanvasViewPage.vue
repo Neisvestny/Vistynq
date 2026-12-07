@@ -151,12 +151,11 @@ const graph = computed(() => store.canvas)
 const loading = computed(() => store.loading)
 const error = computed(() => store.error)
 
-const canLayoutInteract = computed(() => {
-  if (canEditCanvas.value) return true
-  const uid = userId.value
-  if (!uid) return false
-  return notesStore.nodes.some((node) => node.authorId === uid)
-})
+/**
+ * Read-only канвас (viewer) не даёт двигать/ресайзить вообще — включая
+ * собственные заметки: бэкенд PATCH /nodes/{id} требует ≥editor.
+ */
+const canLayoutInteract = computed(() => canEditCanvas.value)
 
 let graphLoadSeq = 0
 
