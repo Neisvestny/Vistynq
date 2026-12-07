@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue'
+import { computed, onUnmounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { accessApi } from '@/api/access'
 import { ApiError } from '@/api/http'
@@ -28,6 +28,26 @@ const panelRef = ref<InstanceType<typeof ResourceAccessPanel> | null>(null)
 const level = ref<AccessLevel>(props.accessLevel)
 const publicSlug = ref<string | null>(props.publicSlug)
 const levelSaving = ref(false)
+/** Инлайн-подтверждение копирования ссылки (success-тостов в проекте нет). */
+const copied = ref(false)
+let copiedTimer: ReturnType<typeof setTimeout> | undefined
+
+function showCopied(): void {
+  copied.value = true
+  clearTimeout(copiedTimer)
+  copiedTimer = setTimeout(() => {
+    copied.value = false
+    copiedTimer = undefined
+  }, 2500)
+}
+
+function resetCopied(): void {
+  clearTimeout(copiedTimer)
+  copiedTimer = undefined
+  copied.value = false
+}
+
+onUnmounted(resetCopied)
 
 const access = useResourceAccess(() => ({
   list: () => accessApi.listCanvasAccess(props.canvasId),
@@ -46,6 +66,7 @@ const shareUrl = computed(() => {
 watch(
   () => props.open,
   (open) => {
+    resetCopied()
     if (!open) return
     level.value = props.accessLevel
     publicSlug.value = props.publicSlug
@@ -56,6 +77,7 @@ watch(
 watch(
   () => [props.accessLevel, props.publicSlug] as const,
   ([nextLevel, nextSlug]) => {
+    resetCopied()
     if (!props.open) {
       level.value = nextLevel
       publicSlug.value = nextSlug
@@ -65,6 +87,7 @@ watch(
 
 async function setLevel(next: AccessLevel): Promise<void> {
   if (next === level.value || levelSaving.value) return
+  resetCopied()
   levelSaving.value = true
   try {
     const result = await accessApi.setCanvasAccessLevel(props.canvasId, next)
@@ -89,7 +112,9 @@ async function onInvite(payload: InviteRequest): Promise<void> {
 
 async function onCopy(): Promise<void> {
   if (!shareUrl.value) return
-  await copyText(shareUrl.value)
+  const ok = await copyText(shareUrl.value)
+  if (ok) showCopied()
+  else resetCopied()
 }
 </script>
 
@@ -140,6 +165,9 @@ async function onCopy(): Promise<void> {
               t('access.copyLink')
             }}</UiButton>
           </div>
+          <p v-if="copied" class="access-dialog__copied" role="status">
+            {{ t('access.linkCopied') }}
+          </p>
           <p class="access-dialog__hint">{{ t('access.publicHint') }}</p>
         </div>
         <p v-else class="access-dialog__hint">{{ t('access.privateHint') }}</p>
@@ -226,6 +254,12 @@ async function onCopy(): Promise<void> {
   color: var(--color-text);
   font: inherit;
   font-size: 0.875rem;
+}
+.access-dialog__copied {
+  margin: 0;
+  color: var(--color-success);
+  font-size: 0.8rem;
+  font-weight: 500;
 }
 .access-dialog__hint {
   margin: 0;

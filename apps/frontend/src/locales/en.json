@@ -397,6 +397,7 @@
     "canvasAccessFailed": "Failed to change canvas access",
     "shareLabel": "View link",
     "copyLink": "Copy",
+    "linkCopied": "Link copied",
     "publicHint": "Anyone with the link can view public notes in this canvas.",
     "privateHint": "The canvas is available only to you and users you granted access to.",
     "usersTitle": "Users",
