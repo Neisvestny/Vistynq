@@ -15,9 +15,11 @@ namespace Vistynq\Support;
  *   ]);
  *   if ($errors !== []) { throw ApiException::validation($errors); }
  *
- * Rules: required, string, int, numeric, bool, array, email, uuid,
+ * Rules: required, present, string, int, numeric, bool, array, email, uuid,
  * in:a,b,c, min:n, max:n, minLength:n, maxLength:n. Fields absent from $data
- * are validated only when "required" is present.
+ * are validated only when "required" or "present" is present. Difference:
+ * "required" rejects empty string too, "present" accepts "" but rejects a
+ * missing/null value (for fields where an empty value is legitimate input).
  */
 final class Validator
 {
@@ -68,13 +70,23 @@ final class Validator
         $errors = [];
         $rules = explode('|', $ruleString);
         $required = in_array('required', $rules, true);
-        $present = $value !== null && $value !== '';
+        $mustBePresent = in_array('present', $rules, true);
+        $absent = $value === null || $value === '';
 
-        if (!$present) {
-            if ($required) {
+        if ($required) {
+            // required: пустая строка = поле не заполнено.
+            if ($absent) {
                 $errors[] = 'обязательное поле';
+                return $errors;
             }
-
+        } elseif ($mustBePresent) {
+            // present: "" — валидное значение, но null/отсутствие ключа — нет.
+            if ($value === null) {
+                $errors[] = 'обязательное поле';
+                return $errors;
+            }
+        } elseif ($absent) {
+            // Опциональное поле, пропущенное или пустое: остальные правила не применяем.
             return $errors;
         }
 
@@ -100,6 +112,7 @@ final class Validator
     {
         switch ($name) {
             case 'required':
+            case 'present':
                 return null;
 
             case 'string':

@@ -192,6 +192,23 @@ final class ValidatorTest extends TestCase
         $this->assertSame(['обязательное поле'], $errors['note']);
     }
 
+    public function testPresentAllowsEmptyStringButRejectsMissingOrNull(): void
+    {
+        $rules = ['bodyMd' => 'present|string'];
+
+        $this->assertSame([], Validator::validate(['bodyMd' => ''], $rules), 'пустая строка — валидный ввод');
+        $this->assertSame([], Validator::validate(['bodyMd' => 'текст'], $rules));
+
+        $missing = Validator::validate([], $rules);
+        $this->assertSame(['обязательное поле'], $missing['bodyMd']);
+
+        $null = Validator::validate(['bodyMd' => null], $rules);
+        $this->assertSame(['обязательное поле'], $null['bodyMd']);
+
+        // present не отменяет остальные правила типа.
+        $this->assertArrayHasKey('bodyMd', Validator::validate(['bodyMd' => 123], $rules));
+    }
+
     public function testOptionalFieldMissingIsFine(): void
     {
         $this->assertSame([], Validator::validate([], ['optional' => 'email']));

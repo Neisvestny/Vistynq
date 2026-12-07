@@ -355,6 +355,23 @@ final class NoteLifecycleTest extends IntegrationTestCase
         );
     }
 
+    public function testPutBodyAcceptsEmptyBody(): void
+    {
+        // Регрессия: полное удаление текста в редакторе должно сохраняться (пустое тело).
+        $this->putBody('[[$this->noteId]]', $this->editorId);
+
+        $detail = $this->json($this->putBody('', $this->editorId));
+
+        $this->assertSame(200, $this->lastStatus);
+        $this->assertSame('', $detail['bodyMd']);
+        $this->assertSame('', $this->noteRow($this->noteId)['body_md']);
+        $this->assertSame(
+            0,
+            $this->countRows('SELECT count(*) FROM indirect_links WHERE from_note_id = :id', ['id' => $this->noteId]),
+            'пустое тело должно убрать старые линки',
+        );
+    }
+
     public function testPutBodyValidationDoesNotTouchStoredLinks(): void
     {
         $this->putBody('[[Цель]]', $this->editorId);

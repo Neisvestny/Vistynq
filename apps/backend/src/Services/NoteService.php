@@ -213,7 +213,7 @@ final class NoteService
         $this->assertNotDeleted($ctx['note']);
         $canvasId = (string) $ctx['note']['canvas_id'];
 
-        Validator::assert($data, ['bodyMd' => 'required|string']);
+        Validator::assert($data, ['bodyMd' => 'present|string']);
         $bodyMd = (string) $data['bodyMd'];
 
         $this->db->transaction(function () use ($noteId, $canvasId, $bodyMd): void {
