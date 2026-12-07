@@ -911,13 +911,9 @@
     overflow-y: auto;
   }
 
-  /* Выпадающий список поиска — по центру экрана, не сжимается со строкой. */
-  .canvas-search__dropdown {
-    right: auto;
-    left: 50%;
-    width: min(26rem, calc(100vw - 2 * var(--space-3)));
-    transform: translateX(-50%);
-  }
+  /* Выпадающий список поиска вынесен в отдельный media query ПОСЛЕ базовых
+     правил .canvas-search__dropdown (см. ниже): здесь он перебивался базовым
+     left: 0 / right: 0 и центрировался по строке поиска, а не по экрану. */
 }
 
 .canvas-view__board {
@@ -1660,6 +1656,27 @@
   border-radius: var(--radius-md);
   background: var(--color-surface);
   box-shadow: var(--shadow-lg);
+}
+
+/* ≤767px: выпадающий список поиска центрируется по экрану, а не по строке
+   поиска. Строка смещена вправо (слева логотип, справа аватар), её центр не
+   совпадает с центром вьюпорта, и широкий список (≤ 100vw − 24px) выходил за
+   край экрана. Строка поиска становится статичной, чтобы блок позиционировался
+   от .canvas-view__header (position: relative, во всю ширину topbar с
+   симметричными отступами 12px): left: 50% приходится ровно на центр экрана.
+   Правило намеренно стоит ПОСЛЕ базового — иначе left: 0 / right: 0 его
+   перебивают (та же ошибка была у старого правила внутри media query выше). */
+@media (max-width: 767px) {
+  .canvas-search {
+    position: static;
+  }
+
+  .canvas-search__dropdown {
+    right: auto;
+    left: 50%;
+    width: min(26rem, calc(100vw - 2 * var(--space-3)));
+    transform: translateX(-50%);
+  }
 }
 
 .canvas-search__state {

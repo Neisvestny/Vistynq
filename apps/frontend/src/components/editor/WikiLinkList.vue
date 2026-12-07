@@ -95,7 +95,8 @@ defineExpose({ onKeyDown })
 <style scoped>
 .wiki-link-list {
   min-width: 220px;
-  max-width: 360px;
+  /* На экранах уже 360px список зажимается в вьюпорт (8px с каждой стороны). */
+  max-width: min(360px, calc(100vw - 16px));
   max-height: 240px;
   overflow: auto;
   padding: 0.25rem;

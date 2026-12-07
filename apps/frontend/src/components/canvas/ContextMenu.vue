@@ -44,6 +44,14 @@ const editingItemId = ref<string | null>(null)
 const editingValue = ref('')
 let returnFocusTo: HTMLElement | null = null
 
+/** Отступ от краёв вьюпорта при зажатии меню (как EDGE_PX в usePopoverPosition). */
+const EDGE_PX = 8
+
+function clamp(value: number, min: number, max: number): number {
+  // Симметрично usePopoverPosition: если места впритык — держимся min.
+  return Math.min(Math.max(value, min), Math.max(min, max))
+}
+
 function menuButtons(scope: HTMLElement | null = menuRef.value): HTMLButtonElement[] {
   return Array.from(
     scope?.querySelectorAll<HTMLButtonElement>('.canvas-context-menu__button:not(:disabled)') ?? []
@@ -100,7 +108,15 @@ function onMenuKeydown(event: KeyboardEvent): void {
   event.stopPropagation()
 }
 
+/**
+ * Фактическая позиция корня меню после замера. null — до замера: тогда
+ * ниже стоит оценка по захардкоженным 260×360 (первый кадр, jsdom в тестах).
+ */
+const measuredStyle = ref<{ left: string; top: string } | null>(null)
+
 const style = computed(() => {
+  if (measuredStyle.value) return measuredStyle.value
+  // Оценка до замера: реальные габариты считаются в positionRootMenu.
   const padding = 8
   const width = 260
   const height = 360
@@ -111,6 +127,66 @@ const style = computed(() => {
     top: `${Math.max(padding, Math.min(props.y, maxY))}px`,
   }
 })
+
+/**
+ * Зажимает корень меню в экран по ФАКТИЧЕСКИМ размерам: захардкоженные 260×360
+ * неточны (меню бывает до 320px в ширину), из-за чего у правого края корень
+ * вылезал за экран — а подменю «Теги»/«Важность» открывается ещё правее.
+ */
+function positionRootMenu(): void {
+  const menu = menuRef.value
+  if (!menu || !props.open) return
+  const rect = menu.getBoundingClientRect()
+  // jsdom и кадр без раскладки: замерить нечего, остаёмся на оценке.
+  if (!rect.width || !rect.height) return
+  measuredStyle.value = {
+    left: `${Math.round(clamp(props.x, EDGE_PX, window.innerWidth - EDGE_PX - rect.width))}px`,
+    top: `${Math.round(clamp(props.y, EDGE_PX, window.innerHeight - EDGE_PX - rect.height))}px`,
+  }
+}
+
+/**
+ * Позиция открытого подменю. CSS открывает его всегда вправо
+ * (left: calc(100% − 4px)) и с фиксированным top — без проверки вьюпорта,
+ * поэтому у правого/нижнего края экрана оно вылезало за него. Считаем по
+ * фактическим размерам: вправо → флип влево → зажим в экран; сверху сдвигаем
+ * вверх, а если места нет вообще — режем высоту (внутри и так overflow: auto).
+ */
+function positionSubmenu(): void {
+  // Ровно одно подменю открыто (v-if по openSubmenuId) — ищем по классу, как
+  // startEditing ищет инпут: строковый ref внутри v-for не отдаёт элемент.
+  const submenu = menuRef.value?.querySelector<HTMLElement>('.canvas-context-menu__submenu')
+  const parent = submenu?.parentElement
+  if (!submenu || !parent) return
+  const subRect = submenu.getBoundingClientRect()
+  const parentRect = parent.getBoundingClientRect()
+  if (!subRect.width || !parentRect.width) return
+
+  const viewportWidth = window.innerWidth
+  const viewportHeight = window.innerHeight
+
+  // Горизонталь: зеркало CSS — с нахлёстом 4px на родителя, но с флипом влево.
+  let left = parentRect.right - 4
+  if (left + subRect.width > viewportWidth - EDGE_PX) {
+    left = parentRect.left + 4 - subRect.width
+  }
+  left = clamp(left, EDGE_PX, viewportWidth - EDGE_PX - subRect.width)
+
+  // Вертикаль: стартуем с позиции, которую уже применил CSS (top: -0.3rem).
+  let top = subRect.top
+  const height = subRect.height
+  if (top + height > viewportHeight - EDGE_PX) {
+    top = Math.max(EDGE_PX, viewportHeight - EDGE_PX - height)
+  }
+  if (top + height > viewportHeight - EDGE_PX) {
+    // Экран ниже списка: режем высоту под доступное место, внутри — скролл.
+    top = EDGE_PX
+    submenu.style.maxHeight = `${Math.round(viewportHeight - 2 * EDGE_PX)}px`
+  }
+
+  submenu.style.left = `${Math.round(left - parentRect.left)}px`
+  submenu.style.top = `${Math.round(top - parentRect.top)}px`
+}
 
 watch(
   () => props.open,
@@ -126,6 +202,22 @@ watch(
     if (returnFocusTo?.isConnected) returnFocusTo.focus()
     returnFocusTo = null
   }
+)
+
+// Замер корня меню после рендера: позиция по фактическим размерам вместо
+// оценки 260×360. x/y участвуют — переключение точки вызова при открытом
+// меню должно перезамерить позицию.
+watch(
+  [() => props.open, () => props.x, () => props.y],
+  async ([open]) => {
+    if (!open) {
+      measuredStyle.value = null
+      return
+    }
+    await nextTick()
+    positionRootMenu()
+  },
+  { immediate: true }
 )
 
 function findItemById(id: string | null): ContextMenuItem | null {
@@ -222,9 +314,13 @@ function onMouseEnter(item: ContextMenuItem) {
   }
 }
 
-// Skrytie podmenyu unichtazhaet otkrytyy v nem vvod.
-watch(openSubmenuId, () => {
+// Skrytie podmenyu unichtazhaet otkrytyy v nem vvod; otkrytie — moment
+// zazhat' ego v ekran po fakticheskim razmeram (positionSubmenu).
+watch(openSubmenuId, async (id) => {
   if (editingItemId.value) resetEditing()
+  if (!id) return
+  await nextTick()
+  positionSubmenu()
 })
 
 defineExpose({ menuRef })

@@ -1,3 +1,4 @@
+import { shift } from '@floating-ui/dom'
 import { Extension } from '@tiptap/core'
 import { VueRenderer } from '@tiptap/vue-3'
 import Suggestion, { type SuggestionProps } from '@tiptap/suggestion'
@@ -7,6 +8,71 @@ import WikiLinkList, { type WikiLinkItem } from '@/components/editor/WikiLinkLis
 export interface WikiLinkSuggestionOptions {
   /** Vozvrashchaet kandidaty zametok dlya avtodopolneniya. */
   getItems: (query: string) => WikiLinkItem[]
+}
+
+/** Отступ от краёв вьюпорта при зажатии попапа в экран. */
+const POPUP_EDGE_PX = 8
+/** Зазор между кареткой и попапом. */
+const POPUP_GAP_PX = 4
+/** Потолки списка (см. .wiki-link-list) — фолбэк, пока контейнер не отрисован. */
+const POPUP_FALLBACK_WIDTH_PX = 360
+const POPUP_FALLBACK_HEIGHT_PX = 240
+
+export interface PopupAnchor {
+  left: number
+  top: number
+  bottom: number
+}
+
+export interface PopupSize {
+  width: number
+  height: number
+}
+
+export interface Viewport {
+  width: number
+  height: number
+}
+
+function clamp(value: number, min: number, max: number): number {
+  // Симметрично usePopoverPosition: если места впритык — держимся min.
+  return Math.min(Math.max(value, min), Math.max(min, max))
+}
+
+/**
+ * Позиция попапа [[...]]-ссылки, зажатая в вьюпорт. По горизонтали — не ближе
+ * EDGE к краю: список шириной до 360px у правого края редактора иначе вылезал
+ * за экран. По вертикали — под кареткой, а если снизу не влезает, то над ней;
+ * если не влезает ни там, ни там, — прижимается к верхнему краю с урезанной
+ * высотой (список и так скроллится). maxWidth/maxHeight != null означает,
+ * что контейнер нужно ужать под доступное место.
+ */
+export function computeWikiLinkPopupPosition(
+  anchor: PopupAnchor,
+  size: PopupSize,
+  viewport: Viewport
+): { left: number; top: number; maxWidth: number | null; maxHeight: number | null } {
+  const width = Math.min(size.width, viewport.width - 2 * POPUP_EDGE_PX)
+  const height = Math.min(size.height, viewport.height - 2 * POPUP_EDGE_PX)
+  const left = clamp(anchor.left, POPUP_EDGE_PX, viewport.width - POPUP_EDGE_PX - width)
+
+  const spaceBelow = viewport.height - POPUP_EDGE_PX - anchor.bottom
+  const spaceAbove = anchor.top - POPUP_EDGE_PX
+  let top: number
+  if (height + POPUP_GAP_PX <= spaceBelow) {
+    top = anchor.bottom + POPUP_GAP_PX
+  } else if (height + POPUP_GAP_PX <= spaceAbove) {
+    top = anchor.top - POPUP_GAP_PX - height
+  } else {
+    top = POPUP_EDGE_PX
+  }
+
+  return {
+    left,
+    top,
+    maxWidth: width < size.width ? width : null,
+    maxHeight: height < size.height ? height : null,
+  }
 }
 
 type SuggestionRenderer = {
@@ -25,8 +91,23 @@ function renderSuggestion(): SuggestionRenderer {
   const updateManualPosition = (props: SuggestionProps<WikiLinkItem>) => {
     const rect = props.clientRect?.()
     if (!rect || !container) return
-    container.style.left = `${rect.left}px`
-    container.style.top = `${rect.bottom + 4}px`
+    const box = container.getBoundingClientRect()
+    const position = computeWikiLinkPopupPosition(
+      { left: rect.left, top: rect.top, bottom: rect.bottom },
+      // Контейнер только что создан и ещё не отмерен — берём потолки списка.
+      {
+        width: box.width || POPUP_FALLBACK_WIDTH_PX,
+        height: box.height || POPUP_FALLBACK_HEIGHT_PX,
+      },
+      { width: window.innerWidth, height: window.innerHeight }
+    )
+    container.style.left = `${Math.round(position.left)}px`
+    container.style.top = `${Math.round(position.top)}px`
+    container.style.maxWidth =
+      position.maxWidth !== null ? `${Math.round(position.maxWidth)}px` : ''
+    container.style.maxHeight =
+      position.maxHeight !== null ? `${Math.round(position.maxHeight)}px` : ''
+    container.style.overflow = position.maxHeight !== null ? 'auto' : ''
   }
 
   const destroy = () => {
@@ -140,6 +221,10 @@ export const WikiLinkSuggestion = Extension.create<WikiLinkSuggestionOptions>({
         command: ({ editor, range, props }) => {
           insertWikiLink(editor, range, props)
         },
+        // flip (включён по умолчанию) открывает список над кареткой, если снизу
+        // не влезает; shift зажимает его горизонтально в экран — без него
+        // список шириной до 360px у правого края редактора вылезал за край.
+        floatingUi: { middleware: [shift({ padding: POPUP_EDGE_PX })] },
         render: renderSuggestion,
       }),
     ]

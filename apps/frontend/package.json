@@ -18,6 +18,7 @@
     "typecheck": "vue-tsc --build"
   },
   "dependencies": {
+    "@floating-ui/dom": "1.6.12",
     "@lucide/vue": "^1.88.0",
     "@tiptap/core": "^3.35.1",
     "@tiptap/extension-image": "^3.35.1",
