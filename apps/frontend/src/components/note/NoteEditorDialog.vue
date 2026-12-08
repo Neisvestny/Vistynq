@@ -127,7 +127,10 @@ function onCloseAutoFocus(event: Event): void {
       <Transition name="note-dialog-panel">
         <DialogContent
           class="note-dialog"
-          :class="{ 'note-dialog--no-sticker': !stickyProperties, 'note-dialog--auto-height': autoHeight }"
+          :class="{
+            'note-dialog--no-sticker': !stickyProperties,
+            'note-dialog--auto-height': autoHeight,
+          }"
           :aria-describedby="undefined"
           @escape-key-down="onDismiss"
           @pointer-down-outside="onPointerDownOutside"
