@@ -6,6 +6,7 @@ use Vistynq\Controllers\AccessController;
 use Vistynq\Controllers\AttachmentController;
 use Vistynq\Controllers\AuthController;
 use Vistynq\Controllers\CanvasController;
+use Vistynq\Controllers\DocsController;
 use Vistynq\Controllers\HealthController;
 use Vistynq\Controllers\InvitationController;
 use Vistynq\Controllers\NoteController;
@@ -81,3 +82,8 @@ $router->add('POST', '/api/v1/invitations/{id}/decline', [InvitationController::
 // Публичные read-only страницы (R16): без Bearer.
 $router->add('GET', '/api/v1/shared/canvases/{slug}', [SharedController::class, 'canvas']);
 $router->add('GET', '/api/v1/shared/canvases/{slug}/notes/{noteId}', [SharedController::class, 'note']);
+
+if ($config->isDev()) {
+    $router->add('GET', '/api/v1/docs', [DocsController::class, 'ui']);
+    $router->add('GET', '/api/v1/docs/openapi.yaml', [DocsController::class, 'spec']);
+}

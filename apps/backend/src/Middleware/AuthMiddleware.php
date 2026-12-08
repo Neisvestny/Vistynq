@@ -23,6 +23,7 @@ final class AuthMiddleware implements MiddlewareInterface
         '/api/v1/auth/forgot-password',
         '/api/v1/auth/reset-password',
         '/api/v1/shared',
+        '/api/v1/docs',
     ];
 
     public function __construct(private readonly JwtService $jwt)

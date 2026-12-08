@@ -110,7 +110,7 @@ final class ContainerFactory
             );
         });
 
-        $container->singleton(Router::class, static function (): Router {
+        $container->singleton(Router::class, static function () use ($config): Router {
             $router = new Router();
             require __DIR__ . '/../routes.php';
 

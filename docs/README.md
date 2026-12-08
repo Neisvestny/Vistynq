@@ -68,6 +68,11 @@ pnpm dev                                         # turbo: vite (5173) + bin/serv
 curl http://localhost:8000/api/v1/healthz       # {"status":"ok"}
 ```
 
+В dev-режиме (`APP_ENV != prod`) Swagger UI доступен на
+`http://localhost:8000/api/v1/docs` (или через прокси фронта
+`http://localhost:5173/api/v1/docs`) и отдаёт `docs/openapi.yaml`.
+В prod оба маршрута не регистрируются — отвечают 404.
+
 Инфраструктура в `docker-compose.yml` работает в host network и слушает
 `127.0.0.1` напрямую. Поэтому VPN, ломающий Docker NAT/forwarding, не мешает
 подключению к PostgreSQL, MinIO и Mailpit. `docker compose up -d` поднимает
