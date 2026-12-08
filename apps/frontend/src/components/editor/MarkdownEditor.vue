@@ -9,6 +9,7 @@ import { Markdown } from '@tiptap/markdown'
 import { WikiLink } from '@/components/editor/extensions/WikiLink'
 import { WikiLinkSuggestion } from '@/components/editor/extensions/wikiLinkSuggestion'
 import { SourceMarkers } from '@/components/editor/extensions/sourceMarkers'
+import { handleSmartBackspace } from '@/components/editor/extensions/smartBackspace'
 import { useWikiLinkStatuses } from '@/components/editor/useWikiLinkStatuses'
 import type { WikiLinkItem } from '@/components/editor/WikiLinkList.vue'
 import {
@@ -127,6 +128,7 @@ const editor = useEditor({
       class: 'note-editor__prose',
       'aria-label': t('editor.noteTextAria'),
     },
+    handleKeyDown: (view, event) => handleSmartBackspace(view, event, props.editable),
     handleDrop: (view, event, _slice, moved) => {
       if (moved || !props.editable) return false
       const files = filesFromDataTransfer(event.dataTransfer)

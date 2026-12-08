@@ -3,6 +3,9 @@ import { tGlobal } from '@/i18n'
 import { VueNodeViewRenderer } from '@tiptap/vue-3'
 import type { Ref } from 'vue'
 import type { LinkTargetStatus } from '@/api/notes'
+import { isHistoryTransaction } from '@tiptap/pm/history'
+import type { Node as ProseMirrorNode } from '@tiptap/pm/model'
+import { Plugin, type EditorState, type Transaction } from '@tiptap/pm/state'
 import WikiLinkChip from './WikiLinkChip.vue'
 
 export interface WikiLinkAttrs {
@@ -23,6 +26,36 @@ declare module '@tiptap/core' {
 }
 
 const WIKI_LINK_INPUT_RE = /^\[\[([^[\]|]+)(?:\|([^\]]+))?\]\]$/
+
+interface WikiLinkMatch {
+  from: number
+  to: number
+  attrs: WikiLinkAttrs
+}
+
+function collectWikiLinkMatches(
+  doc: ProseMirrorNode,
+  selection: { from: number; to: number }
+): WikiLinkMatch[] {
+  const pattern = /\[\[([^[\]|]+)(?:\|([^\]]+))?\]\]/g
+  const matches: WikiLinkMatch[] = []
+  doc.descendants((node: ProseMirrorNode, pos: number) => {
+    if (node.type.spec.code) return false
+    if (!node.isText || !node.text) return true
+    if (node.marks.some((mark) => mark.type.name === 'code')) return true
+    let match: RegExpExecArray | null
+    while ((match = pattern.exec(node.text)) !== null) {
+      const target = match[1]?.trim() ?? ''
+      if (!target) continue
+      const from = pos + match.index
+      const to = from + match[0].length
+      if (selection.from < to && selection.to > from) continue
+      matches.push({ from, to, attrs: { noteId: target, label: match[2]?.trim() || target } })
+    }
+    return true
+  })
+  return matches
+}
 
 export const WikiLink = Node.create<WikiLinkOptions>({
   name: 'wikiLink',
@@ -85,6 +118,37 @@ export const WikiLink = Node.create<WikiLinkOptions>({
             },
           }),
     }
+  },
+
+  addProseMirrorPlugins() {
+    const toTransaction = (
+      transactions: readonly Transaction[],
+      newState: EditorState
+    ): Transaction | null => {
+      if (!this.editor.isEditable) return null
+      if (this.editor.view.composing) return null
+      if (!transactions.some((tr) => tr.docChanged || tr.selectionSet)) return null
+      if (transactions.some(isHistoryTransaction)) return null
+      const wikiLinkType = newState.schema.nodes.wikiLink
+      if (!wikiLinkType) return null
+      const matches = collectWikiLinkMatches(newState.doc, newState.selection)
+      if (matches.length === 0) return null
+      const tr = newState.tr
+      for (let index = matches.length - 1; index >= 0; index -= 1) {
+        const match = matches[index]
+        if (!match) continue
+        const { from, to, attrs } = match
+        tr.replaceWith(from, to, wikiLinkType.create(attrs))
+      }
+      return tr
+    }
+
+    return [
+      new Plugin({
+        appendTransaction: (transactions, _oldState, newState) =>
+          toTransaction(transactions, newState),
+      }),
+    ]
   },
 
   markdownTokenizer: {
