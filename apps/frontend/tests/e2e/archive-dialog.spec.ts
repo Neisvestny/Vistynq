@@ -394,7 +394,7 @@ test.describe('archive dialog', () => {
     // Editing an archived note saves with 200 (no 409 read-only).
     const newTitle = 'Архивная заметка (изменена)'
     await sheet.getByPlaceholder('Название заметки').fill(newTitle)
-    await sheet.getByRole('button', { name: 'Сохранить' }).click()
+    await sheet.getByRole('button', { name: 'Сохранить', exact: true }).click()
     await expect
       .poll(async () => {
         const detail = await request.get(`${API_BASE}/notes/${noteId}`, {

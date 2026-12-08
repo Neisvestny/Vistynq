@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount, type VueWrapper } from '@vue/test-utils'
 import { createPinia, setActivePinia, type Pinia } from 'pinia'
 import type { Canvas, GraphNode, NoteDetail } from '@/api/types'
+import { notesApi } from '@/api/notes'
 import { notify } from '@/api/notify'
 import MarkdownEditor from '@/components/editor/MarkdownEditor.vue'
 import { useCanvasStore } from '@/stores/canvas'
@@ -308,7 +309,11 @@ describe('NoteEditorModal: режим «Только чтение»', () => {
       document.querySelector('.note-editor--readonly'),
       'одна колонка вместо сетки 1fr+300px'
     ).toBeTruthy()
+    expect(document.querySelector('.note-dialog__footer'), 'футер в read-only убран').toBeNull()
+    expect(document.querySelector('.note-editor__footer'), 'контента футера нет').toBeNull()
     expect(dialogButton('Сохранить'), 'в read-only нет сохранения').toBeNull()
+    expect(dialogButton('Сохранить и закрыть'), 'в read-only нет сохранения').toBeNull()
+    expect(dialogButton('Закрыть'), 'в read-only нет кнопки закрытия в футере').toBeNull()
     expect(visibleText()).toContain('Только чтение')
   })
 
@@ -378,6 +383,11 @@ describe('NoteEditorModal: архивная заметка', () => {
 
     expect(titleInput(), 'заголовок — инпут, а не статичный текст').toBeTruthy()
     expect(dialogButton('Сохранить'), 'кнопка сохранения на месте').toBeTruthy()
+    expect(
+      dialogButton('Сохранить и закрыть'),
+      'кнопка «сохранить и закрыть» на месте'
+    ).toBeTruthy()
+    expect(document.querySelector('.note-dialog__footer'), 'футер режима правки виден').toBeTruthy()
     const badges = [...document.querySelectorAll('.ui-badge')].map((el) => el.textContent?.trim())
     expect(badges).toContain('В архиве')
     expect(
@@ -391,5 +401,59 @@ describe('NoteEditorModal: архивная заметка', () => {
 
     const badges = [...document.querySelectorAll('.ui-badge')].map((el) => el.textContent?.trim())
     expect(badges).not.toContain('В архиве')
+  })
+})
+
+describe('NoteEditorModal: кнопки футера', () => {
+  /** Делает черновик «грязным», меняя название через реальный инпут. */
+  async function makeDirty(title = 'Новый заголовок'): Promise<void> {
+    const input = titleInput()
+    input!.value = title
+    input!.dispatchEvent(new Event('input'))
+    await flushPromises()
+  }
+
+  it('без правок обе кнопки сохранения заблокированы', async () => {
+    await mountModal(ID_A)
+
+    expect(dialogButton('Сохранить')!.disabled, '«Сохранить» заблокирована').toBe(true)
+    expect(
+      dialogButton('Сохранить и закрыть')!.disabled,
+      '«Сохранить и закрыть» заблокирована'
+    ).toBe(true)
+  })
+
+  it('«Сохранить» сохраняет, но попап не закрывает', async () => {
+    vi.mocked(notesApi.updateManifest).mockResolvedValue({
+      ...NOTES[ID_A],
+      title: 'Новый заголовок',
+    })
+    await mountModal(ID_A)
+    await makeDirty()
+
+    dialogButton('Сохранить')!.click()
+    await flushPromises()
+
+    expect(notesApi.updateManifest).toHaveBeenCalledWith(ID_A, { title: 'Новый заголовок' })
+    expect(
+      wrapper!.emitted('update:open'),
+      'попап остаётся открытым — без «закрыть»'
+    ).toBeUndefined()
+    expect(dialogButton('Сохранить'), 'кнопки на месте — футер не исчез').toBeTruthy()
+  })
+
+  it('«Сохранить и закрыть» сохраняет и закрывает попап', async () => {
+    vi.mocked(notesApi.updateManifest).mockResolvedValue({
+      ...NOTES[ID_A],
+      title: 'Новый заголовок',
+    })
+    await mountModal(ID_A)
+    await makeDirty()
+
+    dialogButton('Сохранить и закрыть')!.click()
+    await flushPromises()
+
+    expect(notesApi.updateManifest).toHaveBeenCalledWith(ID_A, { title: 'Новый заголовок' })
+    expect(wrapper!.emitted('update:open')).toEqual([[false]])
   })
 })

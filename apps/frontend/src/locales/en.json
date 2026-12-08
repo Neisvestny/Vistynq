@@ -347,6 +347,7 @@
     "statusSaved": "Saved",
     "saving": "Saving…",
     "save": "Save",
+    "saveAndClose": "Save and close",
     "close": "Close",
     "unsavedChanges": "There are unsaved changes",
     "titleLabel": "Title",

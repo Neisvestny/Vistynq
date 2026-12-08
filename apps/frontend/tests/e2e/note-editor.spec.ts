@@ -2,9 +2,9 @@ import { test, expect } from '@playwright/test'
 import type { APIRequestContext, BrowserContext, Locator, Page } from '@playwright/test'
 
 /**
- * R28 — панель редактора заметки: открытие двойным кликом по ноде,
- * манифест + markdown-тело, сохранение на API, Side-переключатель
- * и guard на закрытие с несохранённым черновиком.
+ * R28 — редактор заметки (по центру, `.note-dialog`): открытие двойным кликом
+ * по ноде, манифест + markdown-тело, сохранение на API, прокрутка тела
+ * со «липким» футером и guard на закрытие с несохранённым черновиком.
  *
  * Сессия браузера — API-логин через context.request (общий cookie-jar с
  * страницей), данные создаются через API, чтобы тест не зависел от UI-шагов
@@ -78,6 +78,21 @@ test.describe('note editor (R28)', () => {
     ).toBe(true)
   }
 
+  // Длинное тело — прокрутка `.note-dialog__body` в layout-тесте не должна
+  // зависеть от порядка тестов: соседний тест может затереть тело коротким.
+  const LONG_BODY = Array.from(
+    { length: 40 },
+    (_, i) => `Абзац ${i + 1}. ${'Содержимое заметки для прокрутки тела редактора. '.repeat(3)}`
+  ).join('\n\n')
+
+  async function putLongBody(request: APIRequestContext, id: string): Promise<void> {
+    const bodyPut = await request.put(`${API_BASE}/notes/${id}/body`, {
+      headers: authHeaders(),
+      data: { bodyMd: LONG_BODY },
+    })
+    expect(bodyPut.status(), `PUT /notes/:id/body → ${bodyPut.status()}`).toBe(200)
+  }
+
   async function ensureNote(
     request: APIRequestContext
   ): Promise<{ canvasId: string; noteId: string }> {
@@ -100,31 +115,35 @@ test.describe('note editor (R28)', () => {
     noteId = ((await note.json()).id as string) ?? null
     expect(noteId).toBeTruthy()
 
+    await putLongBody(request, noteId)
+
     return { canvasId: canvasId as string, noteId: noteId as string }
   }
 
   async function openEditor(page: Page): Promise<Locator> {
     await page.locator('.note-node').first().dblclick()
-    const sheet = page.locator('.ui-sheet__content')
+    const sheet = page.locator('.note-dialog')
     await expect(sheet).toBeVisible()
     return sheet
   }
 
-  async function expectEditorLayout(page: Page, side: 'left' | 'right'): Promise<void> {
-    const sheet = page.locator('.ui-sheet__content')
-    await expect(sheet).toHaveClass(new RegExp(`ui-sheet__content--${side}`))
+  async function expectEditorLayout(page: Page): Promise<void> {
+    const sheet = page.locator('.note-dialog')
 
     const readLayout = () =>
       sheet.evaluate((panel: HTMLElement) => {
         const rect = panel.getBoundingClientRect()
-        const body = panel.querySelector('.ui-sheet__body') as HTMLElement | null
-        const footer = panel.querySelector('.ui-sheet__footer') as HTMLElement | null
+        const body = panel.querySelector('.note-dialog__body') as HTMLElement | null
+        const footer = panel.querySelector('.note-dialog__footer') as HTMLElement | null
         const save = Array.from(panel.querySelectorAll('button')).find((button) =>
           button.textContent?.trim().startsWith('Сохранить')
         )
         const footerRect = footer?.getBoundingClientRect()
         const saveRect = save?.getBoundingClientRect()
+        // Стикер properties на ≥1280px намеренно выходит за правую границу
+        // диалога (см. NoteEditorModal) — его не считаем «вылезшим» контентом.
         const outside = Array.from(panel.querySelectorAll('*'))
+          .filter((element) => !element.closest('.note-editor__properties'))
           .filter((element) => {
             const r = element.getBoundingClientRect()
             return r.width > 0 && (r.left < rect.left - 1 || r.right > rect.right + 1)
@@ -154,7 +173,7 @@ test.describe('note editor (R28)', () => {
     expect(initial.footerVisible, 'панель действий должна быть внутри панели').toBe(true)
     expect(initial.saveVisible, 'кнопка «Сохранить» должна быть видна').toBe(true)
 
-    await sheet.locator('.ui-sheet__body').evaluate((body: HTMLElement) => {
+    await sheet.locator('.note-dialog__body').evaluate((body: HTMLElement) => {
       body.scrollTop = body.scrollHeight
     })
     const scrolled = await readLayout()
@@ -177,16 +196,24 @@ test.describe('note editor (R28)', () => {
     const sheet = await openEditor(page)
     const titleInput = sheet.getByPlaceholder('Название заметки')
     await expect(titleInput).toHaveValue(NOTE_TITLE)
-    await expect(sheet.getByText('Содержимое')).toBeVisible()
+    await expect(sheet.locator('.markdown-editor')).toBeVisible()
 
     await titleInput.fill('Заметка после редактирования')
     await sheet.locator('.note-editor__prose').click()
     await page.keyboard.type('## Новый раздел\n\nТекст из редактора R28')
 
     await expect(sheet.getByText('Есть несохранённые изменения')).toBeVisible()
-    await sheet.getByRole('button', { name: 'Сохранить' }).click()
+    // Пилюля статуса меняется на «Сохранение…» сразу по клику, поэтому ждём
+    // именно ответ PUT тела, а не исчезновения подсказки о несохранённости.
+    const putBody = page.waitForResponse(
+      (r) => r.request().method() === 'PUT' && r.url().includes(`/notes/${ids.noteId}/body`)
+    )
+    // «Сохранить» (а не «Сохранить и закрыть») — попап остаётся открытым.
+    await sheet.getByRole('button', { name: 'Сохранить', exact: true }).click()
+    expect((await putBody).status(), 'PUT /notes/:id/body').toBe(200)
 
-    await expect(sheet.getByText('Есть несохранённые изменения')).toBeHidden()
+    await expect(sheet.locator('.note-editor__status--saved')).toBeVisible()
+    await expect(sheet, '«Сохранить» не закрывает попап').toBeVisible()
     await expect(titleInput).toHaveValue('Заметка после редактирования')
 
     const detail = await request.get(`${API_BASE}/notes/${ids.noteId}`, { headers: authHeaders() })
@@ -196,52 +223,47 @@ test.describe('note editor (R28)', () => {
     expect(body.bodyMd).toContain('Текст из редактора R28')
   })
 
-  test('переключатель стороны панели сохраняется между перезагрузками', async ({
-    page,
-    context,
-    request,
-  }) => {
+  test('«Сохранить и закрыть» сохраняет и закрывает попап', async ({ page, context, request }) => {
     await loginViaApi(context)
     const ids = await ensureNote(request)
 
     await page.goto(`/canvas/${ids.canvasId}`)
-    await expect(page.locator('.note-node').first()).toBeVisible()
+    const sheet = await openEditor(page)
 
-    let sheet = await openEditor(page)
-    await expect(sheet).toHaveClass(/ui-sheet__content--right/)
+    await sheet.getByPlaceholder('Название заметки').fill('Заголовок с закрытием')
+    await expect(sheet.getByText('Есть несохранённые изменения')).toBeVisible()
 
-    await sheet.getByRole('button', { name: 'Переместить панель слева' }).click()
-    await expect(page.locator('.ui-sheet__content')).toHaveClass(/ui-sheet__content--left/)
-    expect(await page.evaluate(() => localStorage.getItem('vistynq:note-editor-side'))).toBe('left')
+    await sheet.getByRole('button', { name: 'Сохранить и закрыть', exact: true }).click()
+    await expect(page.locator('.note-dialog')).toBeHidden()
 
-    await page.reload()
-    await expect(page.locator('.note-node').first()).toBeVisible()
-    sheet = await openEditor(page)
-    await expect(sheet).toHaveClass(/ui-sheet__content--left/)
-
-    // Вернуть значение по умолчанию, чтобы не влиять на соседние тесты.
-    await sheet.getByRole('button', { name: 'Переместить панель справа' }).click()
-    await expect(page.locator('.ui-sheet__content')).toHaveClass(/ui-sheet__content--right/)
+    const detail = await request.get(`${API_BASE}/notes/${ids.noteId}`, { headers: authHeaders() })
+    expect(detail.status()).toBe(200)
+    expect((await detail.json()).title).toBe('Заголовок с закрытием')
   })
 
-  test('панель прокручивается, кнопка сохранения закреплена и содержимое не выходит за границы', async ({
+  test('тело прокручивается, кнопка сохранения закреплена и содержимое не выходит за границы', async ({
     page,
     context,
     request,
   }) => {
     await loginViaApi(context)
     const ids = await ensureNote(request)
+
+    // Соседний тест мог сохранить короткое тело — восстанавливаем длинное
+    // до открытия редактора, иначе прокрутка `.note-dialog__body` не возникает.
+    await putLongBody(request, ids.noteId)
 
     await page.setViewportSize({ width: 1280, height: 720 })
     await page.goto(`/canvas/${ids.canvasId}`)
     await expect(page.locator('.note-node').first()).toBeVisible()
 
     const sheet = await openEditor(page)
-    await expect(sheet.locator('.note-editor__title')).toHaveCSS('text-overflow', 'ellipsis')
-    await expectEditorLayout(page, 'right')
-
-    await sheet.getByRole('button', { name: 'Переместить панель слева' }).click()
-    await expectEditorLayout(page, 'left')
+    await expect(sheet.locator('.note-dialog__title')).toHaveCSS('text-overflow', 'ellipsis')
+    // Тело редактора рендерится только после загрузки заметки (v-else-if="detail"),
+    // иначе прокрутка меряется по скелетону «Загрузка…» и падает.
+    await expect(sheet.locator('.markdown-editor')).toBeVisible()
+    await expect(sheet.getByText('Абзац 40')).toBeVisible()
+    await expectEditorLayout(page)
   })
 
   test('закрытие с несохранёнными изменениями спрашивает подтверждение', async ({
@@ -258,13 +280,15 @@ test.describe('note editor (R28)', () => {
     await sheet.getByPlaceholder('Название заметки').fill('Черновик без сохранения')
     await expect(sheet.getByText('Есть несохранённые изменения')).toBeVisible()
 
-    // По умолчанию Playwright закрывает диалоги — явно подтверждаем закрытие.
-    page.once('dialog', (dialog) => void dialog.accept())
-    // «Закрыть» есть и в футере, и у крестика шторки — кликаем по футерному.
-    await sheet
-      .locator('.note-editor__footer')
-      .getByRole('button', { name: 'Закрыть', exact: true })
-      .click()
-    await expect(page.locator('.ui-sheet__content')).toBeHidden()
+    // ✕ в шапке: черновик грязный — вместо закрытия UiDialog с подтверждением.
+    await sheet.getByRole('button', { name: 'Закрыть', exact: true }).click()
+
+    const confirm = page
+      .locator('.ui-dialog__content')
+      .filter({ hasText: 'Закрыть редактор без сохранения изменений?' })
+    await expect(confirm).toBeVisible()
+    await confirm.locator('.ui-btn--danger').click()
+
+    await expect(page.locator('.note-dialog')).toBeHidden()
   })
 })

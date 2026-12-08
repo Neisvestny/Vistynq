@@ -173,12 +173,8 @@ test.describe('note editor: переходы по [[wikilink]]', () => {
     await expect(sheet.getByPlaceholder('Название заметки')).toHaveValue(TITLE_B)
     await expect(backButton(page)).toBeVisible()
 
-    // По умолчанию Playwright закрывает нативные диалоги — явно подтверждаем.
-    page.once('dialog', (dialog) => void dialog.accept())
-    await sheet
-      .locator('.note-editor__footer')
-      .getByRole('button', { name: 'Закрыть', exact: true })
-      .click()
+    // Черновик чистый — ✕ в шапке закрывает попап без подтверждения.
+    await sheet.getByRole('button', { name: 'Закрыть', exact: true }).click()
     await expect(page.locator('.note-dialog')).toBeHidden()
 
     await openEditor(page, TITLE_A)

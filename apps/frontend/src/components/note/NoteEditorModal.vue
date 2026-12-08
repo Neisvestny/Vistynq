@@ -129,6 +129,9 @@ const titleError = computed(() => {
   return error ?? null
 })
 
+/** Какая кнопка запустила сохранение — спиннер и «Сохранение…» на ней. */
+const savingAction = ref<'save' | 'save-close' | null>(null)
+
 const saveStatus = computed<SaveStatus>(() => {
   if (loading.value) return 'loading'
   if (loadError.value) return 'load-error'
@@ -314,8 +317,27 @@ async function performSave(): Promise<boolean> {
   }
 }
 
-async function save(): Promise<void> {
-  if (await performSave()) requestClose()
+/**
+ * Кнопка «Сохранить»: сохраняет черновик, попап остаётся открытым.
+ * `savingAction` подсвечивает спиннером именно нажатую кнопку.
+ */
+async function saveOnly(): Promise<void> {
+  savingAction.value = 'save'
+  try {
+    await performSave()
+  } finally {
+    savingAction.value = null
+  }
+}
+
+/** Кнопка «Сохранить и закрыть»: сохраняет и закрывает попап. */
+async function saveAndClose(): Promise<void> {
+  savingAction.value = 'save-close'
+  try {
+    if (await performSave()) requestClose()
+  } finally {
+    savingAction.value = null
+  }
 }
 
 /**
@@ -672,6 +694,7 @@ async function onMediaError(attachment: Attachment): Promise<void> {
     :prevent-close="dirty || saving"
     :can-go-back="canGoBack"
     :sticky-properties="!readOnly"
+    :show-footer="!readOnly"
     @update:open="onDialogOpenChange"
     @close-request="requestClose"
     @back="goBack"
@@ -816,19 +839,35 @@ async function onMediaError(attachment: Attachment): Promise<void> {
           <template v-else-if="saveStatus === 'dirty'">{{ t('note.unsavedChanges') }}</template>
         </span>
         <div class="note-editor__footer-actions">
-          <UiButton type="button" variant="ghost" :disabled="saving" @click="requestClose()">
-            {{ t('note.close') }}
+          <UiButton
+            type="button"
+            variant="ghost"
+            :disabled="!dirty || saving || Boolean(titleError)"
+            :aria-busy="savingAction === 'save' || undefined"
+            @click="saveOnly"
+          >
+            <Loader2
+              v-if="savingAction === 'save'"
+              :size="16"
+              class="note-editor__spin"
+              aria-hidden="true"
+            />
+            {{ savingAction === 'save' ? t('note.saving') : t('note.save') }}
           </UiButton>
           <UiButton
-            v-if="!readOnly"
             type="button"
             variant="primary"
             :disabled="!dirty || saving || Boolean(titleError)"
-            :aria-busy="saving || undefined"
-            @click="save"
+            :aria-busy="savingAction === 'save-close' || undefined"
+            @click="saveAndClose"
           >
-            <Loader2 v-if="saving" :size="16" class="note-editor__spin" aria-hidden="true" />
-            {{ saving ? t('note.saving') : t('note.save') }}
+            <Loader2
+              v-if="savingAction === 'save-close'"
+              :size="16"
+              class="note-editor__spin"
+              aria-hidden="true"
+            />
+            {{ savingAction === 'save-close' ? t('note.saving') : t('note.saveAndClose') }}
           </UiButton>
         </div>
       </div>

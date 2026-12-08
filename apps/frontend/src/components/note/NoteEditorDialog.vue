@@ -34,8 +34,13 @@ const props = withDefaults(
      * стикера нет — сдвиг отключается, диалог ровно по центру.
      */
     stickyProperties?: boolean
+    /**
+     * Нижний футер (кнопки действий). В read-only сохранение бессмысленно —
+     * модалка его не показывает вообще, а не пустой полоской.
+     */
+    showFooter?: boolean
   }>(),
-  { open: false, preventClose: false, canGoBack: false, stickyProperties: true }
+  { open: false, preventClose: false, canGoBack: false, stickyProperties: true, showFooter: true }
 )
 
 const emit = defineEmits<{
@@ -149,7 +154,7 @@ function onCloseAutoFocus(event: Event): void {
             <slot />
           </div>
 
-          <footer v-if="$slots.footer" class="note-dialog__footer">
+          <footer v-if="showFooter && $slots.footer" class="note-dialog__footer">
             <slot name="footer" />
           </footer>
         </DialogContent>
