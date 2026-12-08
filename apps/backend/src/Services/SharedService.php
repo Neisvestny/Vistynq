@@ -109,9 +109,53 @@ final class SharedService
         }
 
         return [
-            'note' => Note::fromRow($row, $tagIds)->toDetailArray($bodyMd, 'viewer', $attachments),
+            // Паритет с NoteService::detail(): автор и его аватар — те же
+            // поля NoteDetail, что видит viewer на обычном канвасе (иначе
+            // на публичной странице NoteSummary уходит в фолбэк-инициалы).
+            'note' => Note::fromRow($row, $tagIds)->toDetailArray(
+                $bodyMd,
+                'viewer',
+                $attachments,
+                self::authorDisplayName($row),
+                $this->authorAvatarUrl($row),
+            ),
             'bodyHtml' => $this->renderer->render($bodyMd, $resolved, $slug),
         ];
+    }
+
+    /**
+     * Display name of the note author, from the users join in
+     * NoteRepository::findById. Null when the account no longer exists.
+     *
+     * @param array<string, mixed> $row
+     */
+    private static function authorDisplayName(array $row): ?string
+    {
+        $name = $row['author_display_name'] ?? null;
+
+        return is_string($name) && $name !== '' ? $name : null;
+    }
+
+    /**
+     * Presigned/static URL of the author's avatar (users.avatar_attachment_id
+     * via the users join in NoteRepository::findById). Null without avatar or
+     * when the account no longer exists; the key is omitted from NoteDetail.
+     *
+     * @param array<string, mixed> $row
+     */
+    private function authorAvatarUrl(array $row): ?string
+    {
+        $attachmentId = $row['author_avatar_attachment_id'] ?? null;
+        if (!is_string($attachmentId) || $attachmentId === '') {
+            return null;
+        }
+
+        $attachment = $this->attachments->findById($attachmentId);
+        if ($attachment === null) {
+            return null;
+        }
+
+        return $this->storage->url((string) $attachment['s3_key'])['url'];
     }
 
     /**

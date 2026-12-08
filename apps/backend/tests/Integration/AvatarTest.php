@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 require_once __DIR__ . '/IntegrationTestCase.php';
 
+use Vistynq\Controllers\SharedController;
 use Vistynq\Http\Response;
 
 /**
@@ -113,6 +114,41 @@ final class AvatarTest extends IntegrationTestCase
         )));
 
         $this->assertArrayNotHasKey('authorAvatarUrl', $detail);
+    }
+
+    /**
+     * Публичная заметка (/shared) отдаёт authorAvatarUrl так же, как обычный
+     * NoteDetail: аноним на публичной странице видит настоящую аватарку автора,
+     * а не фолбэк-инициалы в NoteSummary.
+     */
+    public function testSharedNoteExposesAuthorAvatarUrl(): void
+    {
+        $avatarUrl = (string) $this->json($this->upload($this->png()))['avatarUrl'];
+
+        $canvasId = $this->createCanvas($this->userId);
+        $noteId = $this->createNote($canvasId, $this->userId, 'Публичная с аватаром');
+        $this->setCanvasAccessLevel($canvasId, 'public');
+
+        $stmt = $this->db->pdo()->prepare('SELECT public_slug FROM canvases WHERE id = :id');
+        $stmt->execute(['id' => $canvasId]);
+        $slug = $stmt->fetchColumn();
+        $this->assertIsString($slug);
+
+        $shared = $this->service(SharedController::class);
+        $data = $this->json($shared->note($this->request(
+            'GET',
+            "/api/v1/shared/canvases/{$slug}/notes/{$noteId}",
+            ['slug' => $slug, 'noteId' => $noteId],
+        )));
+
+        $this->assertArrayHasKey('authorAvatarUrl', $data['note']);
+        // Presigned URL пересоздаётся на каждый запрос — сверяем путь объекта.
+        $this->assertSame(
+            parse_url($avatarUrl, PHP_URL_PATH),
+            parse_url((string) $data['note']['authorAvatarUrl'], PHP_URL_PATH),
+        );
+        $this->assertStringContainsString('avatars/', (string) $data['note']['authorAvatarUrl']);
+        $this->assertSame('R11/R12 Test', $data['note']['authorDisplayName'] ?? null);
     }
 
     public function testReplacingAvatarDeletesOldObjectAndRow(): void
