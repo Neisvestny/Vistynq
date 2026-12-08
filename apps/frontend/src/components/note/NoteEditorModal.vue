@@ -75,7 +75,6 @@ const attachments = ref<Attachment[]>([])
 const pendingUploads = ref<PendingUpload[]>([])
 const editorRef = ref<Editor | null>(null)
 const titleInputRef = ref<HTMLInputElement | null>(null)
-const imageInputRef = ref<HTMLInputElement | null>(null)
 let requestSeq = 0
 const discardOpen = ref(false)
 let pendingAfterClose: (() => void) | null = null
@@ -566,7 +565,7 @@ async function uploadAttachmentFile(file: File, pos: number | null): Promise<voi
   }
 
   const uploadId = `${Date.now()}-${Math.random().toString(36).slice(2)}`
-  // Вызывается только для изображений (см. handleEditorFilesDrop/onImageInputChange).
+  // Вызывается только для изображений (см. handleEditorFilesDrop).
   const pending: PendingUpload = { id: uploadId, file, kind: 'image', progress: 0, error: null }
   pendingUploads.value = [...pendingUploads.value, pending]
 
@@ -628,25 +627,6 @@ async function handleEditorFilesDrop(payload: {
         description: t('note.unsupportedEditorFile'),
         status: 'error',
       })
-    }
-  }
-}
-
-function onPickImage(): void {
-  if (readOnly.value) return
-  imageInputRef.value?.click()
-}
-
-async function onImageInputChange(event: Event): Promise<void> {
-  const input = event.target as HTMLInputElement | null
-  const files = Array.from(input?.files ?? [])
-  if (input) input.value = ''
-  for (const file of files) {
-    const kind = fileKind(file)
-    if (kind === 'image') {
-      await uploadAttachmentFile(file, null)
-    } else {
-      notify({ title: t('note.selectImageOnly'), status: 'error' })
     }
   }
 }
@@ -844,20 +824,10 @@ async function onMediaError(attachment: Attachment): Promise<void> {
             :editable="!readOnly"
             :note-candidates="noteCandidates"
             :current-note-id="detail.id"
-            :can-upload-files="!readOnly"
             :canvas-id="canvasStore.canvas?.id ?? null"
             @ready="onEditorReady"
             @files-drop="handleEditorFilesDrop"
-            @pick-image="onPickImage"
             @open-link="onOpenLink"
-          />
-          <input
-            ref="imageInputRef"
-            type="file"
-            accept="image/png,image/jpeg,image/gif,image/webp"
-            class="note-editor__file-input"
-            multiple
-            @change="onImageInputChange"
           />
         </section>
 
@@ -1088,10 +1058,6 @@ async function onMediaError(attachment: Attachment): Promise<void> {
   display: flex;
   flex-wrap: wrap;
   gap: var(--space-2);
-}
-
-.note-editor__file-input {
-  display: none;
 }
 
 @media (max-width: 820px) {

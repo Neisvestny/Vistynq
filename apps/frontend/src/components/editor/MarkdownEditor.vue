@@ -11,9 +11,9 @@ import StarterKit from '@tiptap/starter-kit'
 import Image from '@tiptap/extension-image'
 import { Markdown } from '@tiptap/markdown'
 
-import EditorToolbar from '@/components/editor/EditorToolbar.vue'
 import { WikiLink } from '@/components/editor/extensions/WikiLink'
 import { WikiLinkSuggestion } from '@/components/editor/extensions/wikiLinkSuggestion'
+import { SourceMarkers } from '@/components/editor/extensions/sourceMarkers'
 import { useWikiLinkStatuses } from '@/components/editor/useWikiLinkStatuses'
 import type { WikiLinkItem } from '@/components/editor/WikiLinkList.vue'
 import {
@@ -38,7 +38,6 @@ const props = withDefaults(
     editable?: boolean
     noteCandidates?: NoteCandidate[]
     currentNoteId?: string | null
-    canUploadFiles?: boolean
     /** Канвас для запроса статусов ссылок (POST /notes/link-status). */
     canvasId?: string | null
   }>(),
@@ -46,7 +45,6 @@ const props = withDefaults(
     editable: true,
     noteCandidates: () => [],
     currentNoteId: null,
-    canUploadFiles: false,
     canvasId: null,
   }
 )
@@ -55,7 +53,6 @@ const emit = defineEmits<{
   'update:modelValue': [value: string]
   ready: [editor: Editor]
   'files-drop': [payload: { files: File[]; pos: number | null }]
-  'pick-image': []
   /** Ctrl/Cmd+клик по [[wikilink]] (или обычный клик в read-only). */
   'open-link': [payload: { noteId: string }]
 }>()
@@ -116,6 +113,8 @@ const editor = useEditor({
       link: {
         openOnClick: false,
         autolink: true,
+        // Набранный [текст](url) сразу превращается в ссылку (как в Obsidian).
+        markdownLinks: true,
         protocols: ['http', 'https', 'mailto'],
         HTMLAttributes: { rel: 'noopener noreferrer nofollow', target: '_blank' },
       },
@@ -131,6 +130,7 @@ const editor = useEditor({
     WikiLinkSuggestion.configure({
       getItems: getWikiLinkItems,
     }),
+    SourceMarkers,
     Markdown,
   ],
   content: prepared.markdown,
@@ -231,12 +231,6 @@ watch([() => props.noteCandidates, () => props.canvasId], () => syncLinkStatuses
 
 <template>
   <div class="markdown-editor" :class="{ 'markdown-editor--readonly': !editable }">
-    <EditorToolbar
-      v-if="editable"
-      :editor="editor"
-      :can-upload-image="canUploadFiles"
-      @pick-image="emit('pick-image')"
-    />
     <EditorContent class="markdown-editor__content" :editor="editor" />
   </div>
 </template>
@@ -294,17 +288,11 @@ watch([() => props.noteCandidates, () => props.canvasId], () => syncLinkStatuses
   font-size: 1.1rem;
 }
 
+/* Маркеры списков в режиме правки рисует live-preview-блок ниже
+   (исходниковые `-`/`1.`), в read-only остаются маркеры браузера. */
 .markdown-editor :deep(.note-editor__prose ul),
 .markdown-editor :deep(.note-editor__prose ol) {
   padding-left: 1.4rem;
-}
-
-.markdown-editor :deep(.note-editor__prose ul) {
-  list-style: disc;
-}
-
-.markdown-editor :deep(.note-editor__prose ol) {
-  list-style: decimal;
 }
 
 .markdown-editor :deep(.note-editor__prose code) {
@@ -339,5 +327,157 @@ watch([() => props.noteCandidates, () => props.canvasId], () => syncLinkStatuses
   margin: 0.75rem 0;
   border-radius: 8px;
   border: 1px solid var(--color-border);
+}
+</style>
+
+<style>
+/*
+  Live Preview в духе Obsidian: притушенные маркеры markdown-синтаксиса.
+
+  Нестрахованный блок — отдельно от scoped-стилей выше: псевдоэлементы и
+  :deep() дружат плохо, а конфликтующие list-style: disc/decimal оттуда
+  удалены. Маркеры — только псевдоэлементы, их нет в DOM-тексте: они не
+  выделяются, не копируются и не попадают в markdown на сервер.
+
+  Инлайн-маркеры (**, *, ~~, `, [..](..)) видны только в блоке с курсором
+  (класс md-block--active вешает плагин sourceMarkers), маркеры блоков
+  (#, -, 1., >) — всегда, но исключительно в режиме правки: read-only-рендер
+  (SharedNoteModal, viewer-канвас) остаётся чистым reading view.
+*/
+
+/* Общий вид маркеров: притушенный цвет, не участвуют в выделении и кликах. */
+.markdown-editor:not(.markdown-editor--readonly) .note-editor__prose .md-block--active :is(
+    strong,
+    em,
+    s,
+    code:not(pre code),
+    .md-linksrc
+  )::before,
+.markdown-editor:not(.markdown-editor--readonly) .note-editor__prose .md-block--active :is(
+    strong,
+    em,
+    s,
+    code:not(pre code),
+    .md-linksrc
+  )::after,
+.markdown-editor:not(.markdown-editor--readonly) .note-editor__prose h1::before,
+.markdown-editor:not(.markdown-editor--readonly) .note-editor__prose h2::before,
+.markdown-editor:not(.markdown-editor--readonly) .note-editor__prose h3::before,
+.markdown-editor:not(.markdown-editor--readonly) .note-editor__prose blockquote > p::before,
+.markdown-editor:not(.markdown-editor--readonly) .note-editor__prose ul > li::before,
+.markdown-editor:not(.markdown-editor--readonly) .note-editor__prose ol > li::before,
+.markdown-editor:not(.markdown-editor--readonly) .note-editor__prose pre.md-block--active::before {
+  color: var(--color-text-faint);
+  font-weight: 400;
+  font-style: normal;
+  opacity: 0.8;
+  user-select: none;
+  pointer-events: none;
+}
+
+/* Инлайн-маркеры — только пока курсор или выделение в блоке. */
+.markdown-editor:not(.markdown-editor--readonly) .note-editor__prose .md-block--active strong::before,
+.markdown-editor:not(.markdown-editor--readonly) .note-editor__prose .md-block--active strong::after {
+  content: "**";
+}
+
+.markdown-editor:not(.markdown-editor--readonly) .note-editor__prose .md-block--active em::before,
+.markdown-editor:not(.markdown-editor--readonly) .note-editor__prose .md-block--active em::after {
+  content: "*";
+}
+
+.markdown-editor:not(.markdown-editor--readonly) .note-editor__prose .md-block--active s::before,
+.markdown-editor:not(.markdown-editor--readonly) .note-editor__prose .md-block--active s::after {
+  content: "~~";
+}
+
+.markdown-editor:not(.markdown-editor--readonly) .note-editor__prose
+  .md-block--active code:not(pre code)::before,
+.markdown-editor:not(.markdown-editor--readonly) .note-editor__prose
+  .md-block--active code:not(pre code)::after {
+  content: "`";
+}
+
+/* Маркеры ссылки рисуются на decoration-span вокруг её текста
+   (.md-linksrc создаёт плагин sourceMarkers), href берётся из data-href. */
+.markdown-editor:not(.markdown-editor--readonly) .note-editor__prose
+  .md-block--active .md-linksrc::before {
+  content: "[";
+}
+
+.markdown-editor:not(.markdown-editor--readonly) .note-editor__prose
+  .md-block--active .md-linksrc::after {
+  content: "](" attr(data-href) ")";
+}
+
+/* Набранный URL (автолинк): исходник и есть ссылка — маркеры не нужны. */
+.markdown-editor:not(.markdown-editor--readonly) .note-editor__prose
+  .md-block--active .md-linksrc.md-autolink::before,
+.markdown-editor:not(.markdown-editor--readonly) .note-editor__prose
+  .md-block--active .md-linksrc.md-autolink::after {
+  content: none;
+}
+
+/* Маркеры блоков — видны всегда, но только в режиме правки. */
+.markdown-editor:not(.markdown-editor--readonly) .note-editor__prose h1::before {
+  content: "# ";
+}
+
+.markdown-editor:not(.markdown-editor--readonly) .note-editor__prose h2::before {
+  content: "## ";
+}
+
+.markdown-editor:not(.markdown-editor--readonly) .note-editor__prose h3::before {
+  content: "### ";
+}
+
+.markdown-editor:not(.markdown-editor--readonly) .note-editor__prose blockquote > p::before {
+  content: "> ";
+}
+
+/* Списки: в правке нативные маркеры заменяются исходниковыми (-, 1.). */
+.markdown-editor:not(.markdown-editor--readonly) .note-editor__prose ul,
+.markdown-editor:not(.markdown-editor--readonly) .note-editor__prose ol {
+  list-style: none;
+}
+
+.markdown-editor:not(.markdown-editor--readonly) .note-editor__prose ol {
+  counter-reset: vq-md-list;
+}
+
+.markdown-editor:not(.markdown-editor--readonly) .note-editor__prose li {
+  position: relative;
+}
+
+.markdown-editor:not(.markdown-editor--readonly) .note-editor__prose ol > li {
+  counter-increment: vq-md-list;
+}
+
+/* Маркер лежит в выемке слева от текста и выравнивается по правому краю:
+   так `10.` не наезжает на текст, а длинные номера лишь слегка выходят
+   за выемку (внутри внутреннего отступа редактора). */
+.markdown-editor:not(.markdown-editor--readonly) .note-editor__prose ul > li::before {
+  content: "-";
+  position: absolute;
+  top: 0;
+  left: -1.15rem;
+  width: 0.9rem;
+  text-align: right;
+}
+
+.markdown-editor:not(.markdown-editor--readonly) .note-editor__prose ol > li::before {
+  content: counter(vq-md-list) ".";
+  position: absolute;
+  top: 0;
+  left: -1.5rem;
+  width: 1.25rem;
+  text-align: right;
+}
+
+/* Решётки кода — только пока курсор в блоке кода. */
+.markdown-editor:not(.markdown-editor--readonly) .note-editor__prose pre.md-block--active::before {
+  content: "```";
+  display: block;
+  margin-bottom: 0.4em;
 }
 </style>

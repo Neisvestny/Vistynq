@@ -193,7 +193,6 @@ function onOpenLink(payload: { noteId: string }): void {
             :editable="false"
             :note-candidates="noteCandidates"
             :current-note-id="data.note.id"
-            :can-upload-files="false"
             :canvas-id="null"
             @open-link="onOpenLink"
           />

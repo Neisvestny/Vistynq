@@ -11,7 +11,6 @@ async function mountEditor(modelValue: string, editable: boolean): Promise<VueWr
     props: { modelValue, editable },
     global: {
       plugins: [createTestI18n()],
-      stubs: { EditorToolbar: true },
     },
     attachTo: document.body,
   })
