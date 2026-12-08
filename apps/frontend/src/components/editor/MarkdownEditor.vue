@@ -346,20 +346,14 @@ watch([() => props.noteCandidates, () => props.canvasId], () => syncLinkStatuses
 */
 
 /* Общий вид маркеров: притушенный цвет, не участвуют в выделении и кликах. */
-.markdown-editor:not(.markdown-editor--readonly) .note-editor__prose .md-block--active :is(
-    strong,
-    em,
-    s,
-    code:not(pre code),
-    .md-linksrc
-  )::before,
-.markdown-editor:not(.markdown-editor--readonly) .note-editor__prose .md-block--active :is(
-    strong,
-    em,
-    s,
-    code:not(pre code),
-    .md-linksrc
-  )::after,
+.markdown-editor:not(.markdown-editor--readonly)
+  .note-editor__prose
+  .md-block--active
+  :is(strong, em, s, code:not(pre code), .md-linksrc)::before,
+.markdown-editor:not(.markdown-editor--readonly)
+  .note-editor__prose
+  .md-block--active
+  :is(strong, em, s, code:not(pre code), .md-linksrc)::after,
 .markdown-editor:not(.markdown-editor--readonly) .note-editor__prose h1::before,
 .markdown-editor:not(.markdown-editor--readonly) .note-editor__prose h2::before,
 .markdown-editor:not(.markdown-editor--readonly) .note-editor__prose h3::before,
@@ -376,63 +370,81 @@ watch([() => props.noteCandidates, () => props.canvasId], () => syncLinkStatuses
 }
 
 /* Инлайн-маркеры — только пока курсор или выделение в блоке. */
-.markdown-editor:not(.markdown-editor--readonly) .note-editor__prose .md-block--active strong::before,
-.markdown-editor:not(.markdown-editor--readonly) .note-editor__prose .md-block--active strong::after {
-  content: "**";
+.markdown-editor:not(.markdown-editor--readonly)
+  .note-editor__prose
+  .md-block--active
+  strong::before,
+.markdown-editor:not(.markdown-editor--readonly)
+  .note-editor__prose
+  .md-block--active
+  strong::after {
+  content: '**';
 }
 
 .markdown-editor:not(.markdown-editor--readonly) .note-editor__prose .md-block--active em::before,
 .markdown-editor:not(.markdown-editor--readonly) .note-editor__prose .md-block--active em::after {
-  content: "*";
+  content: '*';
 }
 
 .markdown-editor:not(.markdown-editor--readonly) .note-editor__prose .md-block--active s::before,
 .markdown-editor:not(.markdown-editor--readonly) .note-editor__prose .md-block--active s::after {
-  content: "~~";
+  content: '~~';
 }
 
-.markdown-editor:not(.markdown-editor--readonly) .note-editor__prose
-  .md-block--active code:not(pre code)::before,
-.markdown-editor:not(.markdown-editor--readonly) .note-editor__prose
-  .md-block--active code:not(pre code)::after {
-  content: "`";
+.markdown-editor:not(.markdown-editor--readonly)
+  .note-editor__prose
+  .md-block--active
+  code:not(pre code)::before,
+.markdown-editor:not(.markdown-editor--readonly)
+  .note-editor__prose
+  .md-block--active
+  code:not(pre code)::after {
+  content: '`';
 }
 
 /* Маркеры ссылки рисуются на decoration-span вокруг её текста
    (.md-linksrc создаёт плагин sourceMarkers), href берётся из data-href. */
-.markdown-editor:not(.markdown-editor--readonly) .note-editor__prose
-  .md-block--active .md-linksrc::before {
-  content: "[";
+.markdown-editor:not(.markdown-editor--readonly)
+  .note-editor__prose
+  .md-block--active
+  .md-linksrc::before {
+  content: '[';
 }
 
-.markdown-editor:not(.markdown-editor--readonly) .note-editor__prose
-  .md-block--active .md-linksrc::after {
-  content: "](" attr(data-href) ")";
+.markdown-editor:not(.markdown-editor--readonly)
+  .note-editor__prose
+  .md-block--active
+  .md-linksrc::after {
+  content: '](' attr(data-href) ')';
 }
 
 /* Набранный URL (автолинк): исходник и есть ссылка — маркеры не нужны. */
-.markdown-editor:not(.markdown-editor--readonly) .note-editor__prose
-  .md-block--active .md-linksrc.md-autolink::before,
-.markdown-editor:not(.markdown-editor--readonly) .note-editor__prose
-  .md-block--active .md-linksrc.md-autolink::after {
+.markdown-editor:not(.markdown-editor--readonly)
+  .note-editor__prose
+  .md-block--active
+  .md-linksrc.md-autolink::before,
+.markdown-editor:not(.markdown-editor--readonly)
+  .note-editor__prose
+  .md-block--active
+  .md-linksrc.md-autolink::after {
   content: none;
 }
 
 /* Маркеры блоков — видны всегда, но только в режиме правки. */
 .markdown-editor:not(.markdown-editor--readonly) .note-editor__prose h1::before {
-  content: "# ";
+  content: '# ';
 }
 
 .markdown-editor:not(.markdown-editor--readonly) .note-editor__prose h2::before {
-  content: "## ";
+  content: '## ';
 }
 
 .markdown-editor:not(.markdown-editor--readonly) .note-editor__prose h3::before {
-  content: "### ";
+  content: '### ';
 }
 
 .markdown-editor:not(.markdown-editor--readonly) .note-editor__prose blockquote > p::before {
-  content: "> ";
+  content: '> ';
 }
 
 /* Списки: в правке нативные маркеры заменяются исходниковыми (-, 1.). */
@@ -457,7 +469,7 @@ watch([() => props.noteCandidates, () => props.canvasId], () => syncLinkStatuses
    так `10.` не наезжает на текст, а длинные номера лишь слегка выходят
    за выемку (внутри внутреннего отступа редактора). */
 .markdown-editor:not(.markdown-editor--readonly) .note-editor__prose ul > li::before {
-  content: "-";
+  content: '-';
   position: absolute;
   top: 0;
   left: -1.15rem;
@@ -466,7 +478,7 @@ watch([() => props.noteCandidates, () => props.canvasId], () => syncLinkStatuses
 }
 
 .markdown-editor:not(.markdown-editor--readonly) .note-editor__prose ol > li::before {
-  content: counter(vq-md-list) ".";
+  content: counter(vq-md-list) '.';
   position: absolute;
   top: 0;
   left: -1.5rem;
@@ -476,7 +488,7 @@ watch([() => props.noteCandidates, () => props.canvasId], () => syncLinkStatuses
 
 /* Решётки кода — только пока курсор в блоке кода. */
 .markdown-editor:not(.markdown-editor--readonly) .note-editor__prose pre.md-block--active::before {
-  content: "```";
+  content: '```';
   display: block;
   margin-bottom: 0.4em;
 }
