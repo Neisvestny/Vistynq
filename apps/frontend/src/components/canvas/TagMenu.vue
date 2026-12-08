@@ -339,10 +339,18 @@ function onDocumentPointerDown(event: PointerEvent) {
   setOpen(false)
 }
 
+/** Возврат фокуса на кнопку-триггер: сам <span> обёртки не фокусируется
+ *  (нет tabindex) — иначе после закрытия фокус теряется на body. */
+function focusTrigger(): void {
+  void nextTick(() => triggerEl.value?.querySelector<HTMLElement>('button')?.focus())
+}
+
 function onKeydown(event: KeyboardEvent) {
   if (event.key !== 'Escape' || !isOpen.value) return
   const target = event.target
-  if (!(target instanceof Node) || !panelEl.value?.contains(target)) return
+  // Меню подтверждения удаления рендерится в портале вне панели: его Esc
+  // закрывает сам reka-ui — панель тегов не трогаем (как в onDocumentPointerDown).
+  if (target instanceof Element && target.closest('.ui-menu__content')) return
   // Esc сначала закрывает палитру, затем всё меню. Esc в инпуте имени
   // обрабатывается самим инпутом: изменённый черновик откатывается и
   // событие не всплывает сюда.
@@ -351,9 +359,10 @@ function onKeydown(event: KeyboardEvent) {
     closePalette()
     return
   }
+  // Жёсткий Esc: закрываем, пока панель открыта, — где бы ни был фокус.
   event.stopPropagation()
   setOpen(false)
-  triggerEl.value?.focus()
+  focusTrigger()
 }
 
 watch(isOpen, (open, wasOpen) => {
@@ -362,11 +371,12 @@ watch(isOpen, (open, wasOpen) => {
       // read-only: иконок-кнопок в строках нет, «Сбросить» может быть
       // disabled — фокус на саму панель (tabindex=-1, как у dialog).
       const focusTarget =
-        panelEl.value?.querySelector<HTMLElement>('.tag-menu__icon-btn') ?? panelEl.value
+        panelEl.value?.querySelector<HTMLElement>('button:not(:disabled), input:not(:disabled)') ??
+        panelEl.value
       focusTarget?.focus()
     })
   } else if (wasOpen && panelEl.value?.contains(document.activeElement)) {
-    triggerEl.value?.focus()
+    focusTrigger()
   }
 })
 

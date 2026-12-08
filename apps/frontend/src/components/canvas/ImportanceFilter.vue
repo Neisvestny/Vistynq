@@ -80,21 +80,32 @@ function onDocumentPointerDown(event: PointerEvent) {
   setOpen(false)
 }
 
+/** Возврат фокуса на кнопку-триггер: сам <span> обёртки не фокусируется
+ *  (нет tabindex) — иначе после закрытия фокус теряется на body. */
+function focusTrigger(): void {
+  void nextTick(() => triggerEl.value?.querySelector<HTMLElement>('button')?.focus())
+}
+
 function onKeydown(event: KeyboardEvent) {
   if (event.key !== 'Escape' || !isOpen.value) return
-  const target = event.target
-  if (target instanceof Node && panelEl.value?.contains(target)) {
-    event.stopPropagation()
-    setOpen(false)
-    triggerEl.value?.focus()
-  }
+  // Жёсткий Esc: закрываем, пока панель открыта, — где бы ни был фокус.
+  event.stopPropagation()
+  setOpen(false)
+  focusTrigger()
 }
 
 watch(isOpen, (open, wasOpen) => {
   if (open) {
-    void nextTick(() => panelEl.value?.querySelector<HTMLElement>('button, input')?.focus())
+    // Первый АКТИВНЫЙ элемент: первый button в панели — «Сбросить», он
+    // отключён по умолчанию, и .focus() на нём no-op (фокус оставался на
+    // триггере — вне панели — и Esc не закрывал меню).
+    void nextTick(() =>
+      panelEl.value
+        ?.querySelector<HTMLElement>('button:not(:disabled), input:not(:disabled)')
+        ?.focus()
+    )
   } else if (wasOpen && panelEl.value?.contains(document.activeElement)) {
-    triggerEl.value?.focus()
+    focusTrigger()
   }
 })
 

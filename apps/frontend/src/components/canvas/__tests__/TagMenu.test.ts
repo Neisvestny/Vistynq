@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { defineComponent, h } from 'vue'
+import { defineComponent, h, ref, watch } from 'vue'
 import { enableAutoUnmount, flushPromises, mount, type VueWrapper } from '@vue/test-utils'
 import { TooltipProvider } from 'reka-ui'
 import { createPinia, setActivePinia, type Pinia } from 'pinia'
@@ -54,12 +54,36 @@ let pinia: Pinia
 // focus-guard'ом activeElement следующего.
 enableAutoUnmount(afterEach)
 
-/** UiTooltip требует TooltipProvider (в приложении — App.vue). */
+/** UiTooltip требует TooltipProvider (в приложении — App.vue).
+ *  Хост держит локальную копию v-model: без неё emit('update:open') никуда
+ *  не ведёт (props.open от test-utils не меняется) и панель не размонтируется. */
 const TagMenuHost = defineComponent({
   name: 'TagMenuHost',
   inheritAttrs: false,
-  setup(_, { attrs }) {
-    return () => h(TooltipProvider, { delayDuration: 400 }, { default: () => h(TagMenu, attrs) })
+  props: { open: { type: Boolean, default: false } },
+  setup(props, { attrs }) {
+    const local = ref(props.open)
+    watch(
+      () => props.open,
+      (value) => {
+        local.value = value
+      }
+    )
+    return () =>
+      h(
+        TooltipProvider,
+        { delayDuration: 400 },
+        {
+          default: () =>
+            h(TagMenu, {
+              ...attrs,
+              open: local.value,
+              'onUpdate:open': (value: boolean) => {
+                local.value = value
+              },
+            }),
+        }
+      )
   },
 })
 
@@ -288,7 +312,7 @@ describe('TagMenu: read-only канвас (viewer)', () => {
     expect(notes.highlightTagNames).toEqual([])
   })
 
-  it('при открытии фокус уходит на панель (иконок-кнопок нет)', async () => {
+  it('при открытии фокус уходит в панель на первый активный элемент', async () => {
     // attachTo: jsdom ставит activeElement только для элементов в document.
     const host = mount(TagMenuHost, {
       props: { open: false },
@@ -299,6 +323,72 @@ describe('TagMenu: read-only канвас (viewer)', () => {
     await host.setProps({ open: true })
     await flushPromises()
 
-    expect(document.activeElement).toBe(wrapper.find('.tag-menu').element)
+    const panel = wrapper.find('.tag-menu').element
+    // «Сбросить» disabled по умолчанию, иконок-кнопок нет — раньше фокус
+    // оставался на триггере (вне панели) и Esc не закрывал меню.
+    expect(document.activeElement).toBe(wrapper.find('.tag-menu__check').element)
+    expect(panel.contains(document.activeElement)).toBe(true)
+  })
+})
+
+describe('TagMenu: Esc закрывает панель', () => {
+  /** attachTo: jsdom ставит activeElement только для элементов в document. */
+  function mountAttached(): VueWrapper {
+    return mount(TagMenuHost, {
+      props: { open: false },
+      attachTo: document.body,
+      global: { plugins: [pinia, createTestI18n()] },
+    })
+  }
+
+  it('Esc с фокусом на кнопке-триггере (вне панели) закрывает панель и возвращает фокус', async () => {
+    const host = mountAttached()
+    await host.setProps({ open: true })
+    await flushPromises()
+
+    const trigger = host.find('.canvas-popover__trigger button')
+    trigger.element.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
+    await flushPromises()
+
+    expect(host.find('.tag-menu').exists()).toBe(false)
+    expect(document.activeElement).toBe(trigger.element)
+  })
+
+  it('Esc в портале меню подтверждения удаления панель тегов не закрывает', async () => {
+    const host = mountAttached()
+    await host.setProps({ open: true })
+    await flushPromises()
+
+    await host.find('[data-action="delete"]').trigger('click')
+    await flushPromises()
+    const menu = document.querySelector('.ui-menu__content')
+    expect(menu).not.toBeNull()
+
+    menu!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
+    await flushPromises()
+
+    // reka-ui закрывает свой дропдаун, панель тегов остаётся.
+    expect(host.find('.tag-menu').exists()).toBe(true)
+  })
+
+  it('Esc сначала закрывает палитру, затем панель тегов', async () => {
+    // jsdom не реализует scrollIntoView (вызывается при открытии палитры).
+    Element.prototype.scrollIntoView = vi.fn()
+    const host = mountAttached()
+    await host.setProps({ open: true })
+    await flushPromises()
+
+    await host.find('[data-action="palette"]').trigger('click')
+    await flushPromises()
+    expect(host.find('.tag-menu__palette').exists()).toBe(true)
+
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
+    await flushPromises()
+    expect(host.find('.tag-menu__palette').exists()).toBe(false)
+    expect(host.find('.tag-menu').exists()).toBe(true)
+
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
+    await flushPromises()
+    expect(host.find('.tag-menu').exists()).toBe(false)
   })
 })
