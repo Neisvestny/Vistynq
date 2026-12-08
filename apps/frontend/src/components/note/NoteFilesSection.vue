@@ -1,6 +1,6 @@
 <script setup lang="ts">
 /**
- * Note files section: image/audio attachments, upload progress, player and deletion.
+ * Note files section: image attachments, upload progress and deletion.
  */
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
@@ -10,7 +10,7 @@ import type { Attachment } from '@/api/types'
 export interface PendingUpload {
   id: string
   file: File
-  kind: 'image' | 'audio' | 'unknown'
+  kind: 'image' | 'unknown'
   progress: number
   error: string | null
 }
@@ -32,9 +32,7 @@ const emit = defineEmits<{
 
 const { t } = useI18n()
 
-const visibleAttachments = computed(() =>
-  props.attachments.filter((a) => a.kind === 'image' || a.kind === 'audio')
-)
+const visibleAttachments = computed(() => props.attachments.filter((a) => a.kind === 'image'))
 
 function formatBytes(size: number): string {
   if (size < 1024) return `${size} B`
@@ -44,10 +42,6 @@ function formatBytes(size: number): string {
 
 function isImage(attachment: Attachment): boolean {
   return attachment.kind === 'image' || attachment.mime.startsWith('image/')
-}
-
-function isAudio(attachment: Attachment): boolean {
-  return attachment.kind === 'audio' || attachment.mime.startsWith('audio/')
 }
 </script>
 
@@ -94,15 +88,6 @@ function isAudio(attachment: Attachment): boolean {
             </a>
             <span class="note-files__size">{{ formatBytes(attachment.sizeBytes) }}</span>
           </div>
-
-          <audio
-            v-if="isAudio(attachment)"
-            class="note-files__audio"
-            controls
-            preload="none"
-            :src="attachment.url"
-            @error="emit('mediaError', attachment)"
-          />
 
           <div v-if="canEdit" class="note-files__actions">
             <UiButton
@@ -253,11 +238,6 @@ a.note-files__name:hover {
   flex: 0 0 auto;
   color: var(--color-text-muted);
   font-size: 0.75rem;
-}
-
-.note-files__audio {
-  width: 100%;
-  margin-top: 0.5rem;
 }
 
 .note-files__actions {

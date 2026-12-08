@@ -90,10 +90,8 @@ const pendingNav = ref<{ targetId: string; direction: NavDirection } | null>(nul
 let internalNoteChange = false
 
 const IMAGE_MAX_BYTES = 5 * 1024 * 1024
-const AUDIO_MAX_BYTES = 25 * 1024 * 1024
 const TEXT_IMPORT_MAX_BYTES = 1024 * 1024
 const IMAGE_EXTS = ['png', 'jpg', 'jpeg', 'gif', 'webp']
-const AUDIO_EXTS = ['mp3', 'ogg', 'wav']
 const TEXT_EXTS = ['md', 'txt']
 
 type SaveStatus = 'loading' | 'load-error' | 'saving' | 'save-error' | 'dirty' | 'saved'
@@ -501,31 +499,19 @@ function extOf(name: string): string {
   return idx >= 0 ? name.slice(idx + 1).toLowerCase() : ''
 }
 
-function fileKind(file: File): 'image' | 'audio' | 'text' | 'unsupported' {
+function fileKind(file: File): 'image' | 'text' | 'unsupported' {
   const ext = extOf(file.name)
   const type = file.type.toLowerCase()
   const imageMimes = ['image/png', 'image/jpeg', 'image/gif', 'image/webp']
-  const audioMimes = [
-    'audio/mpeg',
-    'audio/mp3',
-    'audio/ogg',
-    'audio/wav',
-    'audio/x-wav',
-    'audio/wave',
-  ]
   const textMimes = ['text/plain', 'text/markdown', 'text/x-markdown']
 
   if (IMAGE_EXTS.includes(ext) || imageMimes.includes(type)) return 'image'
-  if (AUDIO_EXTS.includes(ext) || audioMimes.includes(type)) return 'audio'
   if (TEXT_EXTS.includes(ext) || textMimes.includes(type)) return 'text'
-  if (type.startsWith('image/')) return 'unsupported'
-  if (type.startsWith('audio/')) return 'unsupported'
   return 'unsupported'
 }
 
-function validateUploadFile(file: File, kind: 'image' | 'audio'): string | null {
-  if (kind === 'image' && file.size > IMAGE_MAX_BYTES) return t('note.imageTooLarge')
-  if (kind === 'audio' && file.size > AUDIO_MAX_BYTES) return t('note.audioTooLarge')
+function validateUploadFile(file: File): string | null {
+  if (file.size > IMAGE_MAX_BYTES) return t('note.imageTooLarge')
   return null
 }
 
@@ -556,16 +542,12 @@ function insertTextAt(pos: number | null, text: string): void {
   else chain.insertContent(text).run()
 }
 
-async function uploadAttachmentFile(
-  file: File,
-  kind: 'image' | 'audio',
-  pos: number | null
-): Promise<void> {
+async function uploadAttachmentFile(file: File, pos: number | null): Promise<void> {
   const noteId = detail.value?.id
   if (!noteId || readOnly.value) return
 
-  const validationError = validateUploadFile(file, kind)
-  if (!validationError && kind === 'image' && !(await matchesImageMime(file, file.type))) {
+  const validationError = validateUploadFile(file)
+  if (!validationError && !(await matchesImageMime(file, file.type))) {
     notify({
       title: t('note.fileNotUploaded'),
       description: t('note.imageInvalidType'),
@@ -579,7 +561,8 @@ async function uploadAttachmentFile(
   }
 
   const uploadId = `${Date.now()}-${Math.random().toString(36).slice(2)}`
-  const pending: PendingUpload = { id: uploadId, file, kind, progress: 0, error: null }
+  // Вызывается только для изображений (см. handleEditorFilesDrop/onImageInputChange).
+  const pending: PendingUpload = { id: uploadId, file, kind: 'image', progress: 0, error: null }
   pendingUploads.value = [...pendingUploads.value, pending]
 
   try {
@@ -591,9 +574,7 @@ async function uploadAttachmentFile(
     attachments.value = [...attachments.value, attachment]
     pendingUploads.value = pendingUploads.value.filter((u) => u.id !== uploadId)
 
-    if (kind === 'image') {
-      insertImageAt(pos, attachment.url, attachment.filename)
-    }
+    insertImageAt(pos, attachment.url, attachment.filename)
   } catch (error) {
     const message = error instanceof ApiError ? error.message : t('note.fileUploadFailed')
     pendingUploads.value = pendingUploads.value.map((u) =>
@@ -611,8 +592,8 @@ async function handleEditorFilesDrop(payload: {
 
   for (const file of payload.files) {
     const kind = fileKind(file)
-    if (kind === 'image' || kind === 'audio') {
-      await uploadAttachmentFile(file, kind, payload.pos)
+    if (kind === 'image') {
+      await uploadAttachmentFile(file, payload.pos)
     } else if (kind === 'text') {
       if (file.size > TEXT_IMPORT_MAX_BYTES) {
         notify({
@@ -650,7 +631,7 @@ async function onImageInputChange(event: Event): Promise<void> {
   for (const file of files) {
     const kind = fileKind(file)
     if (kind === 'image') {
-      await uploadAttachmentFile(file, 'image', null)
+      await uploadAttachmentFile(file, null)
     } else {
       notify({ title: t('note.selectImageOnly'), status: 'error' })
     }

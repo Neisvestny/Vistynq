@@ -12,12 +12,11 @@ use Vistynq\Support\ApiException;
  *
  * Доверять клиентскому Content-Type и расширению нельзя: mime определяется
  * finfo, расширение — из mime, оригинальное имя остаётся только для показа.
- * Лимиты: image 5 МБ, audio 25 МБ. SVG/HTML не принимаются (XSS).
+ * Лимит: image 5 МБ. SVG/HTML не принимаются (XSS).
  */
 final class UploadValidator
 {
     public const MAX_IMAGE_BYTES = 5 * 1024 * 1024;
-    public const MAX_AUDIO_BYTES = 25 * 1024 * 1024;
 
     /**
      * @var array<string, array{ext: string, kind: string, limit: int}>
@@ -27,17 +26,12 @@ final class UploadValidator
         'image/jpeg' => ['ext' => 'jpg', 'kind' => 'image', 'limit' => self::MAX_IMAGE_BYTES],
         'image/gif' => ['ext' => 'gif', 'kind' => 'image', 'limit' => self::MAX_IMAGE_BYTES],
         'image/webp' => ['ext' => 'webp', 'kind' => 'image', 'limit' => self::MAX_IMAGE_BYTES],
-        'audio/mpeg' => ['ext' => 'mp3', 'kind' => 'audio', 'limit' => self::MAX_AUDIO_BYTES],
-        'audio/ogg' => ['ext' => 'ogg', 'kind' => 'audio', 'limit' => self::MAX_AUDIO_BYTES],
-        'application/ogg' => ['ext' => 'ogg', 'kind' => 'audio', 'limit' => self::MAX_AUDIO_BYTES],
-        'audio/wav' => ['ext' => 'wav', 'kind' => 'audio', 'limit' => self::MAX_AUDIO_BYTES],
-        'audio/x-wav' => ['ext' => 'wav', 'kind' => 'audio', 'limit' => self::MAX_AUDIO_BYTES],
     ];
 
     /**
      * @param array<string, mixed>|null $file $_FILES['file']
      */
-    public static function inspect(?array $file, bool $imageOnly = false): UploadedFileData
+    public static function inspect(?array $file): UploadedFileData
     {
         if ($file === null) {
             throw self::missingFile();
@@ -68,10 +62,6 @@ final class UploadValidator
         $type = self::TYPES[$mime] ?? null;
         if ($type === null) {
             throw ApiException::make(415, 'UNSUPPORTED_MEDIA_TYPE', 'Недопустимый тип файла');
-        }
-
-        if ($imageOnly && $type['kind'] !== 'image') {
-            throw ApiException::make(415, 'UNSUPPORTED_MEDIA_TYPE', 'Аватар должен быть изображением');
         }
 
         if ($size > $type['limit']) {

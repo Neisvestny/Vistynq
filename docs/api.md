@@ -111,7 +111,7 @@
 |---|---|---|---|
 | POST | `/canvases/{id}/notes` | ≥editor канваса | `{title?, x?, y?, height?}` (height 40..400, отсутствует/null — авто по контенту) → 201 Note (автор — вызывающий; `visibility: public`); UI при создании передаёт автоимя «Заметка N» (`note.autoTitle`, макс. номер + 1) и `height: 60`, без `title` на бэкенде — «Без названия» |
 | POST | `/canvases/{id}/notes/from-text` | ≥editor канваса | multipart: `file` (.md/.txt ≤1 МБ), поля `title?`, `x?`, `y?`, `height?` → 201 Note; тело файла → `bodyMd`, заголовок — из поля, иначе из имени файла |
-| GET | `/notes/{id}` | ≥viewer | 200 NoteDetail — плоский объект: Note + `{bodyMd, myRole, attachments}`; `myRole` — роль по доступу к канвасу либо `author` для автора заметки; `attachments` — файлы заметки (image/audio) с актуальным `url` |
+| GET | `/notes/{id}` | ≥viewer | 200 NoteDetail — плоский объект: Note + `{bodyMd, myRole, attachments}`; `myRole` — роль по доступу к канвасу либо `author` для автора заметки; `attachments` — файлы заметки (image) с актуальным `url` |
 | PATCH | `/notes/{id}` | редактор заметки | манифест: `{title?, importance?, tagIds?}` → 200 NoteDetail; архивная заметка редактируется до восстановления (без 409); `tagIds` — только существующие теги этого канваса |
 | PUT | `/notes/{id}/body` | редактор заметки | `{bodyMd}` → 200 NoteDetail; сервер перепарсит `indirect_links`; архивная заметка редактируется до восстановления |
 | DELETE | `/notes/{id}` | owner/author, ≥editor канваса | окончательное удаление активной заметки (+ вложения и все ссылки на неё) → 204; архивная → 409 |
@@ -176,7 +176,7 @@
 
 | Метод | Путь | Доступ | Описание |
 |---|---|---|---|
-| POST | `/notes/{id}/attachments` | редактор заметки | multipart `file` (image png/jpg/gif/webp ≤5 МБ, audio mp3/ogg/wav ≤25 МБ) → 201 Attachment (с полем `url` — presigned GET); 413 / 415 |
+| POST | `/notes/{id}/attachments` | редактор заметки | multipart `file` (image png/jpg/gif/webp ≤5 МБ) → 201 Attachment (с полем `url` — presigned GET); 413 / 415 |
 | GET | `/attachments/{id}/url` | ≥viewer заметки | `{url, expiresIn}` — свежий presigned GET (TTL `S3_PRESIGN_TTL`, по умолчанию 3600 с) |
 | DELETE | `/attachments/{id}` | редактор заметки | удалить объект в S3 + строку → 204 |
 

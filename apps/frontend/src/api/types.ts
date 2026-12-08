@@ -36,7 +36,7 @@ export type NoteVisibility = 'public' | 'private'
 /** Прямые связи удалены (0010_drop_direct_links) — в графе только косвенные. */
 export type EdgeType = 'indirect'
 export type InviteStatus = 'pending'
-export type AttachmentKind = 'image' | 'audio' | 'avatar'
+export type AttachmentKind = 'image' | 'avatar'
 
 /** docs/openapi.yaml → Canvas */
 export interface Canvas {

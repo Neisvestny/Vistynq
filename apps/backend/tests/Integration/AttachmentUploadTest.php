@@ -76,22 +76,13 @@ final class AttachmentUploadTest extends IntegrationTestCase
         $this->assertSame($png, $this->download((string) $attachment['url']));
     }
 
-    public function testUploadDetectsAudioAndAllowsEditor(): void
+    public function testUploadRejectsAudio(): void
     {
-        $response = $this->upload($this->noteId, $this->editorId, self::MP3, 'voice.mp3');
-
-        $this->assertSame(201, $response->status());
-        $attachment = $this->json($response);
-
-        $this->assertSame('audio', $attachment['kind']);
-        $this->assertSame('audio/mpeg', $attachment['mime']);
-        $this->assertSame('voice.mp3', $attachment['filename']);
-        $this->assertNull($attachment['width']);
-        $this->assertNull($attachment['height']);
-
-        $row = $this->attachmentRow((string) $attachment['id']);
-        $this->assertStringEndsWith('.mp3', (string) $row['s3_key']);
-        $this->assertSame(self::MP3, $this->download((string) $attachment['url']));
+        $this->assertApiStatus(
+            415,
+            fn (): Response => $this->upload($this->noteId, $this->editorId, self::MP3, 'voice.mp3'),
+            'аудио не принимается',
+        );
     }
 
     public function testUploadEnforcesAccess(): void

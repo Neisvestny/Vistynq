@@ -43,7 +43,7 @@ final class AvatarService
             throw ApiException::unauthorized();
         }
 
-        $data = UploadValidator::inspect($file, imageOnly: true);
+        $data = UploadValidator::inspect($file);
         $key = sprintf('avatars/%s/%s.%s', $userId, Uuid::v4(), $data->extension);
 
         $oldId = $user->avatarAttachmentId;

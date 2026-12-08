@@ -85,7 +85,7 @@ flowchart LR
 │           │   │                   # TagMenu, ImportanceFilter, ArchivePanel,
 │           │   │                   # CanvasSearch, edges/LinkEdge (стрелка связи)
 │           │   ├── note/           # NoteEditorModal, ManifestForm,
-│           │   │                   # AttachmentList, AudioPlayer, DropZone
+│           │   │                   # NoteFilesSection, SharedNoteModal
 │           │   ├── editor/         # Tiptap-обвязка + расширение WikiLink
 │           │   ├── access/         # CanvasAccessDialog, ResourceAccessPanel
 │           │   └── ui/             # Button, Modal, Toast, Dropdown… (свой CSS)
@@ -140,10 +140,10 @@ sequenceDiagram
     participant B as Backend
     participant M as MinIO
     F->>B: POST /notes/{id}/attachments (multipart)
-    B->>B: проверка mime по содержимому и размера<br/>(image ≤5MB, audio ≤25MB)
+    B->>B: проверка mime по содержимому и размера<br/>(image ≤5MB)
     B->>M: PutObject (ключ canvases/{canvasId}/notes/{noteId}/{uuid}.{ext})
     B-->>F: 201 {…attachment, url: presigned GET (1 ч)}
-    F->>M: GET presigned url (картинка в тексте / аудио из плеера)
+    F->>M: GET presigned url (картинка в тексте)
 ```
 
 - Upload идёт **через бэкенд** (прокси), прямых presigned PUT не используем — проще валидация и права. Имя файла в ключ не попадает (только расширение), оригинальное имя хранится в БД.

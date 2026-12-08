@@ -596,7 +596,6 @@ async function onCanvasDrop(event: DragEvent) {
     const type = file.type.toLowerCase()
     const isText = name.endsWith('.md') || name.endsWith('.txt')
     const isImage = type.startsWith('image/') || /\.(png|jpe?g|gif|webp)$/i.test(name)
-    const isAudio = type.startsWith('audio/') || /\.(mp3|ogg|wav)$/i.test(name)
 
     if (isText) {
       if (!canEditCanvas.value) {
@@ -611,8 +610,8 @@ async function onCanvasDrop(event: DragEvent) {
       continue
     }
 
-    // Изображения и аудио добавляются внутри заметки — молча пропускаем.
-    if (isImage || isAudio) continue
+    // Изображения добавляются внутри заметки — молча пропускаем.
+    if (isImage) continue
 
     notify({
       title: t('canvas.unsupportedFile'),

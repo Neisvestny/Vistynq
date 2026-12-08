@@ -8,7 +8,7 @@ use Vistynq\Support\ApiException;
 
 /**
  * Проверка загрузок по содержимому (R17): клиентский Content-Type и имя
- * игнорируются, лимиты image 5 МБ / audio 25 МБ, SVG/HTML не принимаются.
+ * игнорируются, лимит image 5 МБ, SVG/HTML и аудио не принимаются.
  */
 final class UploadValidatorTest extends TestCase
 {
@@ -39,22 +39,11 @@ final class UploadValidatorTest extends TestCase
         $this->assertSame(strlen($this->png()), $data->size);
     }
 
-    public function testDetectsAudioByContent(): void
+    public function testAudioIsRejected(): void
     {
-        $data = UploadValidator::inspect($this->upload($this->mp3()));
+        $error = $this->expectApi(415, fn () => UploadValidator::inspect($this->upload($this->mp3())));
 
-        $this->assertSame('audio/mpeg', $data->mime);
-        $this->assertSame('mp3', $data->extension);
-        $this->assertSame('audio', $data->kind);
-        $this->assertNull($data->width);
-    }
-
-    public function testAudioBetweenImageAndAudioLimitsIsAccepted(): void
-    {
-        // Чуть больше 5 МБ: для image это 413, для audio лимит 25 МБ.
-        $data = UploadValidator::inspect($this->upload($this->mp3() . str_repeat("\0", 5 * 1024 * 1024)));
-
-        $this->assertSame('audio', $data->kind);
+        $this->assertSame('UNSUPPORTED_MEDIA_TYPE', $error->errorCode());
     }
 
     public function testImageOverFiveMiBIsRejected(): void
@@ -87,7 +76,7 @@ final class UploadValidatorTest extends TestCase
     public function testUploadIniSizeErrorIsPayloadTooLarge(): void
     {
         $this->expectApi(413, fn () => UploadValidator::inspect([
-            'name' => 'a.mp3',
+            'name' => 'a.png',
             'tmp_name' => '',
             'error' => UPLOAD_ERR_INI_SIZE,
             'size' => 0,
@@ -107,12 +96,7 @@ final class UploadValidatorTest extends TestCase
     {
         $file = $this->upload('<svg xmlns="http://www.w3.org/2000/svg"></svg>', 'x.svg');
 
-        $this->expectApi(415, fn () => UploadValidator::inspect($file, imageOnly: true));
-    }
-
-    public function testImageOnlyRejectsAudio(): void
-    {
-        $this->expectApi(415, fn () => UploadValidator::inspect($this->upload($this->mp3()), imageOnly: true));
+        $this->expectApi(415, fn () => UploadValidator::inspect($file));
     }
 
     public function testEmptyFileIsRejected(): void

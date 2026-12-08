@@ -132,7 +132,7 @@ components:
             attachments:
               type: array
               items: { $ref: '#/components/schemas/Attachment' }
-              description: "Файлы заметки (image/audio) с актуальным URL"
+              description: "Файлы заметки (image) с актуальным URL"
     SearchHit:
       type: object
       properties:
@@ -191,7 +191,7 @@ components:
       properties:
         id: { type: string, format: uuid }
         noteId: { type: [string, "null"], format: uuid }
-        kind: { type: string, enum: [image, audio, avatar] }
+        kind: { type: string, enum: [image, avatar] }
         filename: { type: string }
         mime: { type: string }
         sizeBytes: { type: integer }
@@ -905,8 +905,8 @@ paths:
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
-        '413': { description: "image>5MB или audio>25MB", content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
-        '415': { description: "не png/jpg/gif/webp и не mp3/ogg/wav", content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+        '413': { description: "image>5MB", content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+        '415': { description: "не png/jpg/gif/webp", content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
   /attachments/{id}/url:
     parameters: [{ name: id, in: path, required: true, schema: { type: string, format: uuid } }]
     get:

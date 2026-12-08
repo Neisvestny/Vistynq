@@ -187,7 +187,7 @@ CHECK: `canvas_id IS NOT NULL`. UNIQUE `(canvas_id, email)` среди `pending`
 | s3_key | text UNIQUE | заметки: `canvases/{canvasId}/notes/{noteId}/{uuid}.{ext}`; аватар: `avatars/{userId}/{uuid}.{ext}` |
 | filename | text | оригинальное имя (только для отображения, в ключ не попадает) |
 | mime | text | определяется по содержимому |
-| size_bytes | bigint | лимиты: image 5 МБ, audio 25 МБ |
+| size_bytes | bigint | лимит: image 5 МБ |
 | width / height | int NULL | только для картинок |
 | created_at | timestamptz | |
 

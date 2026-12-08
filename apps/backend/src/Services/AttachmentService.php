@@ -43,7 +43,7 @@ final class AttachmentService
             throw ApiException::notFound();
         }
 
-        $data = UploadValidator::inspect($file, imageOnly: false);
+        $data = UploadValidator::inspect($file);
         $canvasId = (string) $ctx['note']['canvas_id'];
         $key = sprintf('canvases/%s/notes/%s/%s.%s', $canvasId, $noteId, Uuid::v4(), $data->extension);
 
