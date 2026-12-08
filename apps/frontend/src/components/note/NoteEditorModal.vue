@@ -98,8 +98,6 @@ const TEXT_EXTS = ['md', 'txt']
 
 type SaveStatus = 'loading' | 'load-error' | 'saving' | 'save-error' | 'dirty' | 'saved'
 
-const dirty = computed(() => isDraftDirty(baseline.value, draft.value))
-
 const guard = useAccessGuard(
   computed(() =>
     detail.value ? { authorId: detail.value.authorId, myRole: detail.value.myRole } : null
@@ -108,6 +106,12 @@ const guard = useAccessGuard(
 const canEdit = computed(() => guard.canEditNote(detail.value))
 const canManageVisibility = computed(() => guard.canManageNoteVisibility(detail.value))
 const readOnly = computed(() => !canEdit.value || Boolean(detail.value?.deletedAt))
+/**
+ * В read-only правки невозможны в принципе — черновик не может быть грязным
+ * (защита от фантомных «изменений» — например от selection-транзакций Tiptap).
+ */
+const dirty = computed(() => !readOnly.value && isDraftDirty(baseline.value, draft.value))
+
 /** Архивная заметка: бейдж в шапке; правка разрешена до восстановления. */
 const inArchive = computed(() => detail.value?.isRelevant === false)
 const canCreateTags = computed(() => guard.canEditCanvas.value)

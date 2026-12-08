@@ -107,6 +107,12 @@ const editor = useEditor({
   extensions: [
     StarterKit.configure({
       heading: { levels: [1, 2, 3] },
+      // TrailingNode вставляет пустой абзац в конец doc на КАЖДОЙ транзакции,
+      // пока doc не заканчивается абзацем (список/код/цитата/заголовок) —
+      // включая смену выделения. В read-only это мутирует «нельзя трогать»
+      // тело и делает черновик грязным (фантомный «Не сохранено»). Плагин
+      // нужен только для правки (клик под хвостовым код-блоком).
+      trailingNode: props.editable ? undefined : false,
       link: {
         openOnClick: false,
         autolink: true,
@@ -173,6 +179,10 @@ const editor = useEditor({
     },
   },
   onUpdate: ({ editor: instance }) => {
+    // Read-only: единственный источник истины — сервер. Даже если doc
+    // каким-то транзакциями изменился (см. trailingNode выше), изменения
+    // не уходят в v-model — черновик не может стать грязным без правок.
+    if (!props.editable) return
     syncLinkStatuses(instance)
     const markdown = toStoredMarkdown(instance.getMarkdown(), wikiLinks.value)
     if (markdown === lastValue) return

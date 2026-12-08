@@ -346,6 +346,28 @@ describe('NoteEditorModal: режим «Только чтение»', () => {
     const fallback = document.querySelector('.note-summary__author-avatar')
     expect(fallback?.textContent?.trim(), 'фолбэк — инициалы').toBe('ИП')
   })
+
+  it('правка тела (фантомная) не даёт промпта о несохранённых изменениях', async () => {
+    // Read-only не может иметь несохранённых правок: даже если v-model
+    // пришёл с изменённым телом (TrailingNode-фантом), черновик чист.
+    getNote.mockImplementation((id: string) => Promise.resolve({ ...NOTES[id], myRole: 'viewer' }))
+
+    const w = await mountModal(ID_A)
+    const editor = w.findComponent(MarkdownEditor)
+    editor.vm.$emit('update:modelValue', `${NOTES[ID_A].bodyMd}\n\nфантомный абзац`)
+    await flushPromises()
+
+    w.vm.requestClose()
+    await flushPromises()
+
+    expect(
+      wrapper!.emitted('update:open'),
+      'закрытие без промпта — dirty всегда false в read-only'
+    ).toEqual([[false]])
+    expect(visibleText(), 'диалог «несохранённые изменения» не показан').not.toContain(
+      'Несохранённые изменения'
+    )
+  })
 })
 
 describe('NoteEditorModal: архивная заметка', () => {
