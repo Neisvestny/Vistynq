@@ -755,6 +755,7 @@ async function onMediaError(attachment: Attachment): Promise<void> {
     :can-go-back="canGoBack"
     :sticky-properties="!readOnly"
     :show-footer="!readOnly"
+    :auto-height="readOnly"
     @update:open="onDialogOpenChange"
     @close-request="requestClose"
     @back="goBack"

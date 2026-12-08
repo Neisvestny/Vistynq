@@ -39,8 +39,21 @@ const props = withDefaults(
      * модалка его не показывает вообще, а не пустой полоской.
      */
     showFooter?: boolean
+    /**
+     * Режим просмотра: диалог растёт по контенту заметки до потолка
+     * max-height, а не занимает фиксированные 85dvh — маленькая заметка
+     * не оставляет пустоты. В режиме правки не передаётся.
+     */
+    autoHeight?: boolean
   }>(),
-  { open: false, preventClose: false, canGoBack: false, stickyProperties: true, showFooter: true }
+  {
+    open: false,
+    preventClose: false,
+    canGoBack: false,
+    stickyProperties: true,
+    showFooter: true,
+    autoHeight: false,
+  }
 )
 
 const emit = defineEmits<{
@@ -114,7 +127,7 @@ function onCloseAutoFocus(event: Event): void {
       <Transition name="note-dialog-panel">
         <DialogContent
           class="note-dialog"
-          :class="{ 'note-dialog--no-sticker': !stickyProperties }"
+          :class="{ 'note-dialog--no-sticker': !stickyProperties, 'note-dialog--auto-height': autoHeight }"
           :aria-describedby="undefined"
           @escape-key-down="onDismiss"
           @pointer-down-outside="onPointerDownOutside"
@@ -195,6 +208,16 @@ function onCloseAutoFocus(event: Event): void {
   background: var(--color-surface);
   box-shadow: var(--shadow-lg);
   transform: translate(-50%, -50%);
+}
+
+/* Режим просмотра (autoHeight): попап подстраивается под высоту заметки —
+   растёт по контенту до потолка, тот же, что у режима правки
+   (min(85dvh, 900px)). Header/footer остаются закреплёнными
+   (flex: 0 0 auto), body сжимается и скроллится при упирании в потолок
+   (flex: 1 1 auto + min-height: 0 + overflow-y: auto). */
+.note-dialog--auto-height {
+  height: auto;
+  max-height: min(85dvh, 900px, calc(100dvh - 3rem));
 }
 
 .note-dialog__header {
@@ -332,6 +355,13 @@ function onCloseAutoFocus(event: Event): void {
     max-height: none;
   }
 
+  /* Как и на десктопе: авто-высота в режиме просмотра перекрывает
+     базовые height/max-height этого же блока (правило идёт после). */
+  .note-dialog--auto-height {
+    height: auto;
+    max-height: calc(100dvh - 1.5rem);
+  }
+
   .note-dialog__body {
     padding: var(--space-4);
   }
@@ -350,6 +380,15 @@ function onCloseAutoFocus(event: Event): void {
     max-height: 100dvh;
     border: 0;
     border-radius: 0;
+  }
+
+  /* Режим просмотра: не во весь экран, а по контенту до 100dvh —
+     с рамкой и скруглениями, раз диалог больше не «на весь экран». */
+  .note-dialog--auto-height {
+    height: auto;
+    max-height: 100dvh;
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-lg);
   }
 
   .note-dialog__header {

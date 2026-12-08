@@ -137,6 +137,7 @@ function onOpenLink(payload: { noteId: string }): void {
     :open="open && noteId !== null"
     :sticky-properties="false"
     :show-footer="false"
+    auto-height
     :can-go-back="canGoBack"
     @update:open="emit('update:open', $event)"
     @back="goBack"
