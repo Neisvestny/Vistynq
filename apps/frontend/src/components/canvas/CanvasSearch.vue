@@ -44,6 +44,7 @@ async function runSearch(q: string) {
   const trimmed = q.trim()
   if (!trimmed) {
     results.value = []
+    activeIndex.value = -1
     error.value = null
     loading.value = false
     return
@@ -58,10 +59,14 @@ async function runSearch(q: string) {
       : (await canvasApi.search(props.canvasId, { q: trimmed, page: 1, perPage: 20 })).items
     if (seq !== requestSeq) return
     results.value = items
+    // Предвыбор первого пункта, как в WikiLinkList: Enter/Tab выбирают
+    // сразу, без обязательного нажатия стрелок.
+    activeIndex.value = items.length > 0 ? 0 : -1
     open.value = true
   } catch (e) {
     if (seq !== requestSeq) return
     results.value = []
+    activeIndex.value = -1
     error.value = e instanceof Error ? e.message : t('search.error')
   } finally {
     if (seq === requestSeq) loading.value = false
@@ -72,10 +77,23 @@ const { run: debouncedSearch, cancel } = useDebounceFn((q: string) => {
   void runSearch(q)
 }, 300)
 
+/**
+ * Название, подставленное выбранным пунктом: watch(query) не должен открывать
+ * выпадашку и перезапускать поиск по уже выбранному названию.
+ */
+let filledBySelect = false
+
 watch(query, (q) => {
+  if (filledBySelect) {
+    // Название подставлено выбором пункта: список уже закрыт, поиск не гоняем.
+    filledBySelect = false
+    open.value = false
+    return
+  }
   if (!q.trim()) {
     cancel()
     results.value = []
+    activeIndex.value = -1
     error.value = null
     open.value = false
     return
@@ -99,12 +117,23 @@ watch(
 )
 
 function onFocus() {
-  if (hasQuery.value) open.value = true
+  if (!hasQuery.value) return
+  open.value = true
+  // При повторном открытии (после выбора) выделение сброшено — возвращаем
+  // предвыбор первого пункта, чтобы Enter/Tab снова работали сразу.
+  if (activeIndex.value < 0 && results.value.length > 0) activeIndex.value = 0
 }
 
-function onSelect(id: string) {
-  emit('select', id)
+function onSelect(hit: SearchHit) {
+  const title = hit.title || hit.id
+  // Подставляем в строку поиска название выбранной заметки (клик/Tab/Enter).
+  if (query.value !== title) {
+    filledBySelect = true
+    query.value = title
+  }
   open.value = false
+  activeIndex.value = -1
+  emit('select', hit.id)
 }
 
 function onKeydown(event: KeyboardEvent) {
@@ -131,7 +160,16 @@ function onKeydown(event: KeyboardEvent) {
   if (event.key === 'Enter' && activeIndex.value >= 0) {
     event.preventDefault()
     const hit = results.value[activeIndex.value]
-    if (hit) onSelect(hit.id)
+    if (hit) onSelect(hit)
+    return
+  }
+  if (event.key === 'Tab') {
+    // Паритет с WikiLinkList: Tab выбирает подсвеченный пункт, но только
+    // когда есть что выбирать — иначе остаётся стандартным переходом фокуса.
+    const hit = activeIndex.value >= 0 ? results.value[activeIndex.value] : undefined
+    if (!hit) return
+    event.preventDefault()
+    onSelect(hit)
   }
 }
 
@@ -200,12 +238,7 @@ onBeforeUnmount(() => {
           :aria-selected="index === activeIndex"
           @mouseenter="activeIndex = index"
         >
-          <button
-            type="button"
-            class="canvas-search__result"
-            tabindex="-1"
-            @click="onSelect(hit.id)"
-          >
+          <button type="button" class="canvas-search__result" tabindex="-1" @click="onSelect(hit)">
             <span class="canvas-search__title">{{ hit.title || t('note.untitled') }}</span>
             <span class="canvas-search__meta">
               <span

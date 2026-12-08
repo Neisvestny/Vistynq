@@ -1746,6 +1746,12 @@
   border-radius: var(--radius-sm);
 }
 
+/* aria-selected живёт на <li> (role="option"), подсветка — на кнопке внутри. */
+.canvas-search__item[aria-selected='true'] .canvas-search__result {
+  border-color: var(--color-accent-soft);
+  background: var(--color-accent-soft);
+}
+
 .canvas-search__result {
   display: flex;
   flex-direction: column;
@@ -1760,8 +1766,7 @@
   cursor: pointer;
 }
 
-.canvas-search__result:hover,
-.canvas-search__result[aria-selected='true'] {
+.canvas-search__result:hover {
   border-color: var(--color-accent-soft);
   background: var(--color-accent-soft);
 }
