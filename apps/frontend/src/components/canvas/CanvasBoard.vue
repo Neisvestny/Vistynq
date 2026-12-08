@@ -148,6 +148,7 @@ defineExpose({
       :nodes-draggable="layoutEditable"
       :nodes-connectable="false"
       :elements-selectable="layoutEditable"
+      :delete-key-code="null"
       :edges-focusable="false"
       :nodes-focusable="true"
       :edges-updatable="false"
@@ -168,6 +169,9 @@ defineExpose({
       @node-click="onNodeClick"
       @node-context-menu="onNodeContextMenu"
     >
+      <!-- delete-key-code=null: Vue Flow по умолчанию удаляет выделенные ноды
+           по Backspace — мимо правок и сервера, нода исчезала с доски до
+           перезагрузки. Удаление только через контекст-меню и хоткей Delete. -->
       <template #node-note="nodeProps">
         <NoteNode
           :id="nodeProps.id"
