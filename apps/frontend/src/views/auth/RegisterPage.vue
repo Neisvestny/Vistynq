@@ -46,7 +46,6 @@ async function onSubmit() {
       query: { sent: '1', email: email.value.trim() },
     })
   } catch (error) {
-    // 409 «email занят» → tol'ko podsvetka polya email, bez tosta «Проверьте форму».
     applyApiError(error, errors.value, { notifyValidation: false })
     void focusFirstInvalidField()
   } finally {

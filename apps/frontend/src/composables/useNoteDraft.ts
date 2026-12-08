@@ -1,8 +1,3 @@
-/**
- * Pure draft state for note editor (R28).
- * Builds minimal diff for PATCH/PUT without side effects -
- * easy to test and reuse in the modal.
- */
 import type { UpdateNoteManifestPayload } from '@/api/notes'
 import type { NoteDetail, NoteVisibility } from '@/api/types'
 import { normalizeMarkdown } from '@/lib/editorMarkdown'
@@ -62,7 +57,6 @@ function sameIds(a: string[], b: string[]): boolean {
   return a.length === b.length && a.every((id, index) => id === b[index])
 }
 
-/** Only actually changed fields - no extra PATCH/PUT. */
 export function buildSavePlan(before: NoteDraft, after: NoteDraft): SavePlan {
   const patch: UpdateNoteManifestPayload = {}
   const a = before.manifest

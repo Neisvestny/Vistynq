@@ -29,7 +29,6 @@ function mountSearch(searchFn: (q: string) => Promise<SearchHit[]>) {
 async function typeQuery(wrapper: VueWrapper<any>, value: string) {
   const input = wrapper.find('input.canvas-search__input')
   await input.setValue(value)
-  // Дебаунс 300мс → продвигаем таймеры и ждём промис searchFn.
   await vi.advanceTimersByTimeAsync(300)
   await nextTick()
 }
@@ -45,7 +44,6 @@ function activeIndex(wrapper: VueWrapper<any>): number {
 describe('CanvasSearch: навигация стрелками', () => {
   beforeEach(() => {
     vi.useFakeTimers()
-    // jsdom не реализует scrollIntoView — подсвечиваемый пункт скроллится в вид.
     Element.prototype.scrollIntoView = vi.fn()
   })
 
@@ -74,9 +72,9 @@ describe('CanvasSearch: навигация стрелками', () => {
     expect(activeIndex(wrapper)).toBe(1)
     await keyDown(wrapper, 'ArrowDown')
     expect(activeIndex(wrapper)).toBe(2)
-    await keyDown(wrapper, 'ArrowDown') // с конца — в начало
+    await keyDown(wrapper, 'ArrowDown')
     expect(activeIndex(wrapper)).toBe(0)
-    await keyDown(wrapper, 'ArrowUp') // с начала — в конец
+    await keyDown(wrapper, 'ArrowUp')
     expect(activeIndex(wrapper)).toBe(2)
     expect(wrapper.find('#canvas-search-option-n3').attributes('aria-selected')).toBe('true')
     wrapper.unmount()
@@ -150,7 +148,6 @@ describe('CanvasSearch: навигация стрелками', () => {
     await keyDown(wrapper, 'ArrowDown')
     expect(activeIndex(wrapper)).toBe(1)
 
-    // Уточняем запрос: выдача короче, индекс не должен «висеть».
     hits = [makeHit('x1'), makeHit('x2')]
     await typeQuery(wrapper, 'заме')
     expect(wrapper.findAll('.canvas-search__item').length).toBe(2)
@@ -240,7 +237,6 @@ describe('CanvasSearch: подстановка названия выбранно
 
     await keyDown(wrapper, 'Enter')
     await nextTick()
-    // Подстановка названия не должна открывать список и слать новый запрос.
     expect(wrapper.find('.canvas-search__dropdown').exists()).toBe(false)
     expect(searchFn).toHaveBeenCalledTimes(1)
 

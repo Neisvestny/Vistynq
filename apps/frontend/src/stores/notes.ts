@@ -1,8 +1,3 @@
-/**
- * Zametki (nody grafa) aktivnogo kanvasa (docs/architecture.md §stores, R04).
- * Zapolnyaetsya iz store `canvas` pri zagruzke GraphResponse.
- * Filtry vidimosti (vazhnost/aktualnost) — lokalnye (R27).
- */
 import { computed, ref } from 'vue'
 import { defineStore } from 'pinia'
 import type { GraphNode, NoteVisibility } from '@/api/types'
@@ -14,7 +9,6 @@ export interface NodeGeometryPatch {
   x?: number
   y?: number
   width?: number
-  /** Explicit height, or null to return to auto height by content. */
   height?: number | null
 }
 
@@ -33,17 +27,11 @@ export const useNotesStore = defineStore('notes', () => {
   const nodes = ref<GraphNode[]>([])
   const selectedId = ref<string | null>(null)
 
-  // R27: lokalnye filtry (ne vliyayut na BD)
   const importanceFilter = ref<Record<number, boolean>>(allImportanceLevels())
 
-  /** Имена тегов, отмеченных галочками в меню тегов: заметки без ВСХ
-   *  отмеченных тегов показываются полупрозрачными (локальный фильтр, R27). */
   const highlightTagNames = ref<string[]>([])
 
-  /** Все загруженные заметки видимы: архив в граф не попадает вовсе, а
-   *  важность не прячет ноды — невыбранные уровни приглушаются (useGraph). */
   const visibleNodes = computed(() => nodes.value)
-  /** id vidimykh nod — dlya filtratsii ryober v view. */
   const visibleNodeIds = computed(() => new Set(visibleNodes.value.map((node) => node.id)))
   const count = computed(() => nodes.value.length)
 
@@ -91,7 +79,6 @@ export const useNotesStore = defineStore('notes', () => {
 
   function renameTagInNodes(fromName: string, toName: string): void {
     if (fromName === toName) return
-    // Галочка-подсветка следует за переименованием тега.
     if (highlightTagNames.value.includes(fromName)) {
       highlightTagNames.value = Array.from(
         new Set(highlightTagNames.value.map((name) => (name === fromName ? toName : name)))
@@ -108,7 +95,6 @@ export const useNotesStore = defineStore('notes', () => {
   }
 
   function removeTagFromNodes(tagName: string): void {
-    // Удалённый тег больше не может быть отмечен галочкой.
     if (highlightTagNames.value.includes(tagName)) {
       highlightTagNames.value = highlightTagNames.value.filter((name) => name !== tagName)
     }
@@ -121,7 +107,6 @@ export const useNotesStore = defineStore('notes', () => {
     if (changed) nodes.value = copy
   }
 
-  /** Lokalnoe (optimistichnoe) obnovlenie pozitsii/shiriny/vysoty nody (R26). */
   function updateNodeGeometry(id: string, patch: NodeGeometryPatch): void {
     const index = nodes.value.findIndex((node) => node.id === id)
     if (index === -1) return
@@ -137,7 +122,6 @@ export const useNotesStore = defineStore('notes', () => {
       ...(patch.height !== undefined ? { height: patch.height } : {}),
     }
 
-    // Izbegaem lishney reaktivnoy zapisi, esli znacheniya ne izmenilis.
     if (
       next.x === current.x &&
       next.y === current.y &&
@@ -162,14 +146,12 @@ export const useNotesStore = defineStore('notes', () => {
     importanceFilter.value = { 1: enabled, 2: enabled, 3: enabled, 4: enabled, 5: enabled }
   }
 
-  /** Отметить/снять галочку тега в меню тегов. */
   function toggleHighlightTag(name: string): void {
     highlightTagNames.value = highlightTagNames.value.includes(name)
       ? highlightTagNames.value.filter((item) => item !== name)
       : [...highlightTagNames.value, name]
   }
 
-  /** Снять все галочки тегов (кнопка «Сбросить» в меню тегов). */
   function resetHighlightTags(): void {
     highlightTagNames.value = []
   }

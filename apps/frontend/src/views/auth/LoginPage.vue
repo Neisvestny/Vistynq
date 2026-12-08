@@ -19,9 +19,7 @@ const email = ref('')
 const password = ref('')
 const loading = ref(false)
 const errors = ref<Record<string, string>>({})
-/** Krasnyy label pod knopkoy «Voyti» vmesto error-banner i tostov. */
 const formError = ref('')
-/** Pokazyvat' ssylku na stranitsu otpravki pis'ma (email ne podtverzhden). */
 const needsResend = ref(false)
 
 async function onSubmit() {
@@ -48,7 +46,6 @@ async function onSubmit() {
     await router.replace(redirect)
   } catch (error) {
     if (error instanceof ApiError && error.code === 'EMAIL_NOT_VERIFIED') {
-      // Bez tosta i bez paneli resenda — tol'ko label so ssylkoy na stranitsu otpravki.
       formError.value = t('auth.loginEmailNotVerified')
       needsResend.value = true
     } else if (error instanceof ApiError && error.status === 401) {

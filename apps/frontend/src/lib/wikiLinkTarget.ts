@@ -1,12 +1,3 @@
-/**
- * Резолв цели [[wikilink]] при клике и правила жеста открытия заметки.
- *
- * Семантика резолва повторяет бэкенд (LinkParserService::resolve): цель,
- * похожая на uuid, ищется только по id (без учёта регистра), остальные —
- * только по заголовку заметки (без учёта регистра). Кандидаты — видимые
- * заметки активного канваса (notes store).
- */
-
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
 export interface WikiLinkNodeLike {
@@ -19,11 +10,6 @@ export interface WikiLinkClickLike {
   metaKey: boolean
 }
 
-/**
- * Нота узла wikiLink + жест: в редактировании — только Ctrl/Cmd+клик,
- * в read-only (editable=false) — обычный клик.
- * Возвращает noteId цели либо null, если открывать нечего.
- */
 export function wikiLinkOpenTarget(
   node: WikiLinkNodeLike | null | undefined,
   event: WikiLinkClickLike,
@@ -41,7 +27,6 @@ export interface WikiLinkCandidate {
   title?: string | null
 }
 
-/** rawTarget (uuid или заголовок) → id заметки канваса либо null. */
 export function resolveWikiLinkTarget(
   candidates: readonly WikiLinkCandidate[],
   rawTarget: string
@@ -58,15 +43,10 @@ export function resolveWikiLinkTarget(
   return candidates.find((note) => (note.title ?? '').trim().toLowerCase() === needle)?.id ?? null
 }
 
-/** Набор doc-узлов, по которым собираются цели (для collectWikiLinkTargets). */
 export interface WikiLinkDocLike {
   descendants(callback: (node: WikiLinkNodeLike) => boolean | void): void
 }
 
-/**
- * Уникальные сырые цели [[wikilink]] из doc редактора — в порядке появления.
- * Используются для запроса статусов (POST /notes/link-status).
- */
 export function collectWikiLinkTargets(doc: WikiLinkDocLike): string[] {
   const targets: string[] = []
   const seen = new Set<string>()

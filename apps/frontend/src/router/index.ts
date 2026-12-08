@@ -1,6 +1,3 @@
-/**
- * Karta marshrutov (docs/ui-ux.md; reshenie: Dashboard na /dashboard, lending na /).
- */
 import { createMemoryHistory, createRouter, createWebHistory } from 'vue-router'
 import { setupGuards } from './guards'
 import AppLayout from '@/layouts/AppLayout.vue'
@@ -20,7 +17,6 @@ export const router = createRouter({
       children: [{ path: '', name: 'home', component: () => import('@/views/HomePage.vue') }],
     },
     {
-      // Auth-ekrany: tsentrirovannaya kartochka bez shapki prilozheniya.
       path: '/',
       component: () => import('@/layouts/AuthLayout.vue'),
       children: [
@@ -74,7 +70,6 @@ export const router = createRouter({
           path: 'canvas/:id',
           name: 'canvas',
           component: () => import('@/views/CanvasViewPage.vue'),
-          // Канвас рендерит собственную объединённую шапку (см. CanvasViewPage).
           meta: { requiresAuth: true, hideAppHeader: true },
         },
         {

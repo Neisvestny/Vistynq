@@ -5,11 +5,6 @@ import { rectEntryPoint, rectExitPoint } from './edgeGeometry'
 
 const props = defineProps<EdgeProps>()
 
-/**
- * Центр ноды в координатах потока: position + измеренные размеры.
- * Высота берётся из `dimensions` (по DOM), а не из стора — у нод с
- * автовысотой `height` в сторе не задан.
- */
 function nodeCenter(node: EdgeProps['sourceNode']) {
   return {
     x: node.position.x + node.dimensions.width / 2,
@@ -17,15 +12,6 @@ function nodeCenter(node: EdgeProps['sourceNode']) {
   }
 }
 
-/**
- * Связь — прямой отрезок строго от центра исходной заметки к центру
- * целевой, но путь обрезается по границам обеих карточек: линия выходит
- * с края исходной заметки и входит в край целевой, где и стоит наконечник
- * стрелки (слой рёбер в Vue Flow ниже слоя нод, под карточками линия
- * всё равно не видна). Если границу найти не удалось (размеры ещё не
- * измерены, заметки перекрываются) — используем центр соответствующей
- * заметки.
- */
 const path = computed(() => {
   const from = nodeCenter(props.sourceNode)
   const to = nodeCenter(props.targetNode)

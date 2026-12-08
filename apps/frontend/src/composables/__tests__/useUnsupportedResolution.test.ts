@@ -24,7 +24,6 @@ function resizeTo(width: number, height: number): void {
   window.dispatchEvent(new Event('resize'))
 }
 
-/** Хост монтирует комопозабл внутри setup — иначе onMounted не сработает. */
 function mountHost(): { wrapper: VueWrapper; unsupported: Ref<boolean> } {
   let unsupported!: Ref<boolean>
   const wrapper = mount(

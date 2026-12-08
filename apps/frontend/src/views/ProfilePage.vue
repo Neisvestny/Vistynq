@@ -1,5 +1,4 @@
 <script setup lang="ts">
-/** Profil: imya, email, pendingEmail, avatar. */
 import { computed, onMounted, reactive, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'

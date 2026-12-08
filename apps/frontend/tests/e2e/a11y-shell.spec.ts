@@ -1,9 +1,5 @@
 import { test, expect } from '@playwright/test'
 
-/**
- * Проверки каркаса, не требующие бэкенда: доступная навигация, язык, 404.
- * Запускаются на тех же baseURL/локali, что и остальные e2e-спеки.
- */
 test.describe('доступный каркас', () => {
   test('skip-link появляется при фокусе и переводит в main', async ({ page }) => {
     await page.goto('/')
@@ -51,10 +47,7 @@ test.describe('доступный каркас', () => {
 
     await expect(page.getByRole('heading', { level: 1, name: /404/ })).toBeVisible()
     await expect(page.locator('main#main')).toBeVisible()
-    // Ссылка не «схлопывается» в другой маршрут — пользователь видит адрес,
-    // по которому пришёл.
     await expect(page).toHaveURL(/\/shared\/canvas\/does-not-exist/)
-    // Возврат на главную доступен прямо со страницы 404.
     await expect(page.getByRole('link', { name: 'На главную', exact: true })).toBeVisible()
   })
 })

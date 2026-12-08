@@ -44,7 +44,6 @@ async function mountDialog(): Promise<VueWrapper> {
     props: {
       open: true,
       canvasId: 'c-1',
-      /** runAction ждёт before-action (синхронизация позиций) — отвечаем сразу. */
       onBeforeAction: (done: () => void) => done(),
     },
     global: { plugins: [createTestI18n(), pinia] },
@@ -54,7 +53,6 @@ async function mountDialog(): Promise<VueWrapper> {
   return wrapper
 }
 
-/** Контент диалога живёт в Teleport — ищем по document, а не по wrapper. */
 function cards(): HTMLElement[] {
   return [...document.querySelectorAll<HTMLElement>('.archive-dialog__item')]
 }
@@ -85,7 +83,6 @@ function menuItem(label: string): HTMLElement {
   return el!
 }
 
-/** Подтверждение удаления — отдельный popup, а не строка в карточке. */
 function confirmDialog(): HTMLElement {
   const el = [...document.querySelectorAll<HTMLElement>('.ui-dialog__content')].find((node) =>
     node.querySelector('.archive-dialog__confirm')
@@ -145,7 +142,6 @@ describe('ArchiveDialog: карточки в стиле дашборда', () =>
       'var(--importance-3)'
     )
 
-    // Строка 1: заголовок и точка тега (имя — скрытый текст для a11y).
     const top = first.querySelector('.archive-dialog__item-top')!
     expect(top.querySelector('.archive-dialog__item-title')?.textContent?.trim()).toBe('Первая')
     const dot = top.querySelector<HTMLElement>('.archive-dialog__tag')!
@@ -154,7 +150,6 @@ describe('ArchiveDialog: карточки в стиле дашборда', () =>
     expect(dot.getAttribute('style')).toMatch(/#ff0000|rgb\(255,\s*0,\s*0\)/i)
     expect(dot.querySelector('.archive-dialog__tag-name')?.textContent).toBe('vazhnoe')
 
-    // Строка 2: дата слева, кнопка меню справа.
     const metaRow = first.querySelector('.archive-dialog__item-meta-row')!
     expect(metaRow.querySelector('.archive-dialog__item-meta')?.textContent).toContain('обновлена')
     const trigger = metaRow.querySelector<HTMLButtonElement>('.archive-dialog__menu-btn')!
@@ -163,7 +158,6 @@ describe('ArchiveDialog: карточки в стиле дашборда', () =>
   })
 
   it('точки не влезают после заголовка — вместо них «+N»', async () => {
-    // jsdom без раскладки: подменяем ширины, чтобы строка «не вместилась».
     const clientWidth = vi
       .spyOn(Element.prototype, 'clientWidth', 'get')
       .mockImplementation(function (this: Element) {
@@ -340,11 +334,8 @@ describe('ArchiveDialog: догрузка страниц', () => {
 })
 
 describe('ArchiveDialog: поиск не теряет фокус и не мигает', () => {
-  /** Запрос поиска в полёте: мок отвечает промисом, резолвим его сами. */
   function pendingSearch(): { resolve: (value: Paginated<Note>) => void } {
     let resolve!: (value: Paginated<Note>) => void
-    // Промис создаётся сразу: экзекьютор присваивает resolve синхронно,
-    // и он гарантированно есть в объекте до первого вызова archive().
     const promise = new Promise<Paginated<Note>>((r) => {
       resolve = r
     })
@@ -352,7 +343,6 @@ describe('ArchiveDialog: поиск не теряет фокус и не миг�
     return { resolve }
   }
 
-  /** Ввод в поиск + дебаунс 300мс; запрос уже ушёл и висит (loading=true). */
   async function typeQuery(query: string): Promise<void> {
     vi.useFakeTimers()
     const input = document.querySelector<HTMLInputElement>('#archive-search')!

@@ -1,10 +1,4 @@
 // @vitest-environment jsdom
-/**
- * Регресс Backspace: у CanvasBoard отключён встроенный delete-key-code
- * Vue Flow (см. комментарий в CanvasBoard.vue). Хоткей удалял выделенные
- * ноды из ЛОКАЛЬНОГО стора — без правок и сервера; нода исчезала с канваса
- * до перезагрузки страницы. Удаление только через контекст-меню и Delete.
- */
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount, type VueWrapper } from '@vue/test-utils'
 import { defineComponent, h, nextTick } from 'vue'
@@ -13,7 +7,6 @@ import { createTestI18n } from '@/test/i18n'
 import type { NoteNodeData } from '@/components/canvas/NoteNode.vue'
 import CanvasBoard from '../CanvasBoard.vue'
 
-/** jsdom не реализует ResizeObserver/DOMMatrix — vue-flow создаёт их при монтировании. */
 class NoopResizeObserver {
   observe(): void {}
   unobserve(): void {}
@@ -33,7 +26,6 @@ class StubMatrix {
 
 const GLOBAL_STUBS: Record<string, unknown> = {
   ResizeObserver: NoopResizeObserver,
-  // vue-flow читает их и как window.X, и как глобальные имена.
   DOMMatrixReadOnly: StubMatrix,
   DOMMatrix: StubMatrix,
   WebKitCSSMatrix: StubMatrix,
@@ -53,9 +45,7 @@ afterAll(() => {
 type Flow = ReturnType<typeof useVueFlow>
 
 let wrapper: VueWrapper | null = null
-/** Стор canvas'а: создаётся в setup probe-родителя и прокидывается в VueFlow через provide. */
 let flow: Flow | null = null
-/** Все nodes-change, дошедшие от CanvasBoard (ловим remove мимо контекст-меню/Delete). */
 let changes: NodeChange[] = []
 
 afterEach(() => {
@@ -71,13 +61,11 @@ function makeNode(): Node<NoteNodeData> {
     id: 'n1',
     type: 'note',
     position: { x: 0, y: 0 },
-    // В приложении нода выделена кликом (CanvasViewPage передаёт selectable: true).
     selected: true,
     data: { title: 'Заметка', importance: 3, tags: [], tagColors: {} },
   }
 }
 
-/** Родитель вызывает useVueFlow() первым — так и делает CanvasBoard в проде. */
 const Probe = defineComponent({
   setup() {
     flow = useVueFlow()
@@ -110,7 +98,6 @@ describe('CanvasBoard: Backspace не удаляет ноду', () => {
     await mountBoard()
 
     expect(flow).not.toBeNull()
-    // Стор действительно тот, что рендерит граф (иначе проверка ниже пустая).
     expect(flow?.nodes.value.map((node) => node.id)).toContain('n1')
     expect(flow?.deleteKeyCode.value).toBeNull()
   })
@@ -128,11 +115,9 @@ describe('CanvasBoard: Backspace не удаляет ноду', () => {
     await nextTick()
     await flushPromises()
 
-    // Нода осталась и в сторе, и в DOM — сразу и после перезагрузки.
     expect(flow?.nodes.value.map((node) => node.id)).toContain('n1')
     expect(board.findAll('.vue-flow__node')).toHaveLength(1)
 
-    // И никакого локального remove мимо контекст-меню/хоткея Delete.
     expect(changes.some((change) => change.type === 'remove')).toBe(false)
   })
 })

@@ -12,18 +12,12 @@ export interface MenuItem {
   label: string
   onSelect?: () => void
   disabled?: boolean
-  /** Опасное действие (например, удаление) — подсветка цветом danger. */
   danger?: boolean
 }
 
 const props = defineProps<{
   items: MenuItem[]
-  /** Невыделенный заголовок сверху меню (вопрос подтверждения и т.п.). */
   label?: string
-  /**
-   * Раскладка пунктов: 'stack' — столбик (обычное меню), 'row' — в одну
-   * строку (подтверждение действия: вопрос сверху, кнопки рядом).
-   */
   layout?: 'stack' | 'row'
 }>()
 </script>

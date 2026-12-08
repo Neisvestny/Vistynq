@@ -1,8 +1,3 @@
-/**
- * Testy http-klienta (roadmap R04): Bearer, single-flight refresh pri
- * parallelnykh 401, povtor zaprosa, povtornyy 401 = logout-callback,
- * auth:false bez refresh, setevoy retry GET.
- */
 import { describe, expect, it, vi, beforeEach, afterEach } from 'vitest'
 
 import {
@@ -35,7 +30,6 @@ describe('http-klient (R04)', () => {
   beforeEach(() => {
     fetchMock.mockReset()
     vi.stubGlobal('fetch', fetchMock)
-    // setAccessToken(non-null) sbrasyvaet sessionExpiredNotified, zatem chistim token.
     setAccessToken('seed')
     setAccessToken(null)
     setOnUnauthorized(vi.fn())
@@ -66,7 +60,6 @@ describe('http-klient (R04)', () => {
         return jsonResponse(200, { accessToken: 'new-token', accessTokenExpiresIn: 900 })
       }
       apiCalls += 1
-      // pervaya volna — vse tri 401, povtory — 200
       return apiCalls <= 3 ? error401() : jsonResponse(200, { items: [] })
     })
 
@@ -76,14 +69,12 @@ describe('http-klient (R04)', () => {
       request<{ items: unknown[] }>('/canvases/invites'),
     ])
 
-    // 3 zaprosa + 1 refresh + 3 povtora
     expect(fetchMock).toHaveBeenCalledTimes(7)
     const refreshCalls = fetchMock.mock.calls.filter(([url]) =>
       String(url).endsWith('/auth/refresh')
     )
     expect(refreshCalls).toHaveLength(1)
 
-    // povtory ushli s obnovlyonnym tokenom
     const retryHeaders = fetchMock.mock.calls
       .slice(3)
       .filter(([url]) => !String(url).endsWith('/auth/refresh'))
@@ -127,12 +118,12 @@ describe('http-klient (R04)', () => {
         return jsonResponse(200, { accessToken: 'new-token', accessTokenExpiresIn: 900 })
       }
       apiCalls += 1
-      return error401() // i pervaya volna, i povtor
+      return error401()
     })
 
     await expect(request('/data')).rejects.toMatchObject({ status: 401 })
 
-    expect(apiCalls).toBe(2) // iskhodnyy + rovno odin povtor
+    expect(apiCalls).toBe(2)
     const refreshCalls = fetchMock.mock.calls.filter(([url]) =>
       String(url).endsWith('/auth/refresh')
     )

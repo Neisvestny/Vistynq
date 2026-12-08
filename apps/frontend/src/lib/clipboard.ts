@@ -7,9 +7,7 @@ export async function copyText(text: string): Promise<boolean> {
       await navigator.clipboard.writeText(text)
       return true
     }
-  } catch {
-    // fallback below
-  }
+  } catch {}
 
   try {
     const textarea = document.createElement('textarea')
@@ -25,9 +23,7 @@ export async function copyText(text: string): Promise<boolean> {
     if (ok) {
       return true
     }
-  } catch {
-    // ignore
-  }
+  } catch {}
 
   notify({ title: tGlobal('common.copyError'), status: 'error' })
   return false

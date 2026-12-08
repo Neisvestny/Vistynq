@@ -35,15 +35,9 @@ const emit = defineEmits<{
 const { t } = useI18n()
 const email = ref('')
 const role = ref<'viewer' | 'editor'>('viewer')
-/* Клиентские ошибки поля email (формат, дубликат). Серверные приходят
-   пропом inviteErrors — показываем то, что есть, локальная важнее. */
 const localEmailError = ref<string | null>(null)
-/* Зелёный лейбл «Приглашение отправлено» под кнопкой после успеха. */
 const inviteSent = ref(false)
 
-/* Правка в поле снимает клиентскую ошибку: не висит после исправления.
-   Лейбл успеха гаснет при начале нового ввода, но не при очистке формы
-   после самой отправки (там email ставится в '' — значение пустое). */
 watch(email, (value) => {
   localEmailError.value = null
   if (value.trim()) inviteSent.value = false
@@ -53,9 +47,6 @@ function revokeKey(entry: AccessEntry): string {
   return entry.invitationId ?? entry.userId ?? entry.email
 }
 
-/* Меню-мусорка карточки: вопрос подтверждения в шапке (label) +
-   «Отозвать» (danger) и «Отмена». Меню рендерится в портале —
-   верстка карточки от него не зависит. */
 function revokeMenuItems(entry: AccessEntry): MenuItem[] {
   return [
     {
@@ -67,7 +58,6 @@ function revokeMenuItems(entry: AccessEntry): MenuItem[] {
   ]
 }
 
-/* Вопрос подтверждения в шапке меню. */
 function revokeMenuLabel(entry: AccessEntry): string {
   return entry.pending
     ? t('access.revokeInviteConfirm', { email: entry.email })
@@ -81,24 +71,17 @@ const sortedEntries = computed(() => {
   })
 })
 
-/* Ошибка под полем email: локальная (валидация до запроса) имеет
-   приоритет над серверной из inviteErrors. */
 const emailError = computed(() => localEmailError.value ?? props.inviteErrors.email ?? null)
 
 function onInvite(): void {
   const value = email.value.trim()
   if (!value) return
 
-  /* Пузырь браузера отключён (novalidate) — валидируем сами, тем же
-     regex, что в auth-формах, и показываем сообщение под инпутом. */
   if (!isValidEmail(value)) {
     localEmailError.value = t('access.emailInvalid')
     return
   }
 
-  /* Дубликаты проверяем по уже загруженному списку: pending-инвайт или
-     выданный доступ — ошибка без ухода запроса (бэкенд при этом не
-     меняется, upsert роли для повторного инвайта остаётся). */
   const normalized = value.toLowerCase()
   const duplicate = props.entries.find((entry) => entry.email.trim().toLowerCase() === normalized)
   if (duplicate) {
@@ -304,16 +287,12 @@ defineExpose({ onInviteSuccess })
   padding: 0;
   display: grid;
   gap: 0.5rem;
-  /* Большой список участников прокручивается внутри диалога, чтобы
-     форма выдачи оставалась на виду. */
   max-height: 320px;
   overflow-y: auto;
   overscroll-behavior: contain;
 }
 .access-panel__item {
   display: flex;
-  /* Карточка участника: два ряда фиксированной высоты — строка email
-     и ряд контролов (селект/бейдж + мусорка). */
   flex-direction: column;
   justify-content: space-between;
   gap: 0.75rem;

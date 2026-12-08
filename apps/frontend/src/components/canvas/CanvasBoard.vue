@@ -169,9 +169,6 @@ defineExpose({
       @node-click="onNodeClick"
       @node-context-menu="onNodeContextMenu"
     >
-      <!-- delete-key-code=null: Vue Flow по умолчанию удаляет выделенные ноды
-           по Backspace — мимо правок и сервера, нода исчезала с доски до
-           перезагрузки. Удаление только через контекст-меню и хоткей Delete. -->
       <template #node-note="nodeProps">
         <NoteNode
           :id="nodeProps.id"
@@ -226,7 +223,6 @@ defineExpose({
   stroke-width: 3;
 }
 
-/* Стрелка из приглушённой заметки (галочка тега) гаснет вместе с ней. */
 .canvas-board :deep(.canvas-edge--dimmed .vue-flow__edge-path) {
   opacity: 0.35;
   transition: opacity 0.15s ease;
@@ -259,7 +255,6 @@ defineExpose({
   background: var(--color-accent-soft);
 }
 
-/* Кнопки зума и центрирования крупнее под палец на телефонах (40px). */
 @media (max-width: 767px) {
   .canvas-board :deep(.vue-flow__controls-button) {
     width: 40px;
@@ -272,18 +267,12 @@ defineExpose({
   }
 }
 
-/* На очень узких экранах (≤302px) правый ряд кнопок действий доезжает
-   до контролов зума в левом нижнем углу — поднимаем контролы на 56px.
-   У панели margin: 15px, поэтому фактический отступ от края экрана
-   становится 71px, с зазором 15px над кнопками действий. */
 @media (max-width: 302px) {
   .canvas-board :deep(.vue-flow__controls) {
     bottom: 56px;
   }
 }
 
-/* Галочка тега в меню тегов: заметки не имеющие всех отмеченных тегов
-   гаснут. Выделенная заметка (`.selected`) остаётся обычной — её видно. */
 .canvas-board :deep(.note-flow-node--dimmed:not(.selected) .note-node) {
   opacity: 0.35;
   transition: opacity 0.15s ease;

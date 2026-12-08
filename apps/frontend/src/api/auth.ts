@@ -1,7 +1,3 @@
-/**
- * Auth-endpointy (docs/api.md §Auth i profil). Tokeny verifikatsii/sbrosa
- * peredayutsya v tele zaprosa — ne v URL, chtoby ne popadat v logi (architecture.md §2).
- */
 import { request } from './http'
 import type { AccessTokenResponse, User } from './types'
 
@@ -23,12 +19,10 @@ export const authApi = {
     })
   },
 
-  /** 201: pismo verifikatsii, refresh-kuka ne vydayotsya do verifikatsii. */
   register(payload: RegisterPayload): Promise<void> {
     return request<void>('/auth/register', { method: 'POST', body: payload, auth: false })
   },
 
-  /** Rotatsiya cherez httpOnly-cookie; rezultat prokidyvaetsya v store cherez setOnTokenRefreshed. */
   refresh(): Promise<AccessTokenResponse> {
     return request<AccessTokenResponse>('/auth/refresh', { method: 'POST', auth: false })
   },
@@ -45,7 +39,6 @@ export const authApi = {
     return request<void>('/auth/verify-email', { method: 'POST', body: { token }, auth: false })
   },
 
-  /** Vsegda 202 — bez utechki sushchestvovaniya email. */
   resendVerification(email: string): Promise<void> {
     return request<void>('/auth/resend-verification', {
       method: 'POST',
@@ -54,12 +47,10 @@ export const authApi = {
     })
   },
 
-  /** Vsegda 202. */
   forgotPassword(email: string): Promise<void> {
     return request<void>('/auth/forgot-password', { method: 'POST', body: { email }, auth: false })
   },
 
-  /** 204 + otzyv vsekh refresh-tokenov. */
   resetPassword(token: string, password: string): Promise<void> {
     return request<void>('/auth/reset-password', {
       method: 'POST',

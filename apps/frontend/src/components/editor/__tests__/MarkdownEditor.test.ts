@@ -19,10 +19,6 @@ async function mountEditor(modelValue: string, editable: boolean): Promise<VueWr
   return w
 }
 
-/**
- * Смена выделения — та же транзакция, что и клик/драг по тексту:
- * именно она триггерит appendTransaction у TrailingNode.
- */
 function changeSelection(w: VueWrapper): void {
   const editor = w.vm.editor as unknown as {
     state: {
@@ -44,8 +40,6 @@ beforeEach(() => {
 })
 
 describe('MarkdownEditor: фантомные изменения при выделении текста', () => {
-  // Тело, оканчивающееся списком: без отключённого trailingNode смена
-  // выделения вставляла пустой абзац в конец doc -> update -> «Не сохранено».
   const BODY = '- odin\n- dva\n'
 
   it('read-only: смена выделения не эмитит update:modelValue', async () => {
@@ -79,7 +73,6 @@ describe('MarkdownEditor: фантомные изменения при выде�
     changeSelection(w)
     await flushPromises()
 
-    // TrailingNode добавляет пустой абзац — doc меняется, v-model обновляется.
     expect(editor.getMarkdown()).not.toBe(before)
   })
 })

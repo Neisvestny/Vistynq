@@ -5,7 +5,6 @@ const LH = 1.35
 
 describe('findFitFontSize', () => {
   it('ищет наибольший кегль, при котором текст ещё влезает по высоте', () => {
-    // Высота линейна: s * 1.35 ≤ 135 (порог строгий, без допуска) → предел 100px
     const size = findFitFontSize({
       availH: 135,
       min: 12,
@@ -22,14 +21,13 @@ describe('findFitFontSize', () => {
       availH: 10,
       min: 12,
       base: 14.4,
-      measure: (s) => s * LH * 2, // 2 строки даже в минимуме
+      measure: (s) => s * LH * 2,
     })
 
     expect(size).toBe(12)
   })
 
   it('база уже не влезает — ищет между min и base', () => {
-    // fits(12)=16.2 ≤ 17 ✓, fits(14.4)=19.44 > 17 ✗ → предел 17/1.35 ≈ 12.59
     const size = findFitFontSize({
       availH: 17,
       min: 12,
@@ -47,18 +45,16 @@ describe('findFitFontSize', () => {
       availH: 100,
       min: 12,
       base: 14.4,
-      measure: () => 50, // мок без реального макета
+      measure: () => 50,
     })
 
     expect(size).toBe(640)
   })
 
   it('высота растёт ступенчато (перенос) — берёт последний влезающий кегль', () => {
-    // До 40px — одна строка, дальше перенос в 2 строки.
     const measure = (s: number): number => (s <= 40 ? s * LH : s * LH * 2)
     const size = findFitFontSize({ availH: 150, min: 12, base: 14.4, measure })
 
-    // 2 строки: 150/2/1.35 ≈ 55.5 → максимум в районе 55.
     expect(size).toBeGreaterThan(50)
     expect(size).toBeLessThan(57)
   })
@@ -66,8 +62,6 @@ describe('findFitFontSize', () => {
   it('перерост даже на полпикселя — не «влезает» (иначе в боксе появляется скролл)', () => {
     const availH = 50
     const measure = (s: number): number => (s <= 40 ? 10 : 50.5)
-    // Старый допуск 1px пропускал 50.5 ≤ 51 и кегль уходил на потолок 640 —
-    // нода получала текст выше бокса и overflow давал полосу прокрутки.
     const size = findFitFontSize({ availH, min: 12, base: 14.4, measure })
 
     expect(size).toBeLessThan(41)
@@ -77,7 +71,6 @@ describe('findFitFontSize', () => {
 
 describe('clampLineCount', () => {
   it('сколько строк влезает по высоте', () => {
-    // Строгий floor: 6 строк × 16.2 = 97.2 ≤ 100; 7 строк = 113.4 > 100.
     expect(clampLineCount(100, 12, LH)).toBe(Math.floor(100 / 16.2))
     expect(clampLineCount(100, 12, LH)).toBe(6)
   })

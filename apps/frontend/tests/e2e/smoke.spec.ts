@@ -13,11 +13,6 @@ test.describe('smoke', () => {
     expect(res.status()).toBe(200)
   })
 
-  /**
-   * Прокси dev-сервера (vite `server.proxy['/api']` → VITE_API_TARGET).
-   * Без него ВСЕ UI-шаги (login и дальше) падают с невнятными ошибками —
-   * ловим первым тестом и с понятным сообщением.
-   */
   test('frontend proxies /api to backend', async ({ request }) => {
     const res = await request.get('http://localhost:5173/api/v1/healthz')
     expect(

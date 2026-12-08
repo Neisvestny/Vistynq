@@ -1,12 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { computeWikiLinkPopupPosition } from '../wikiLinkSuggestion'
 
-/**
- * Попап [[...]]-ссылок живёт в fixed-контейнере у каретки и раньше копировал
- * её координаты как есть: у правого края редактора список (до 360px) вылезал
- * за экран, снизу — тоже. Функция зажимает его в вьюпорт; сам рантайм-путь
- * держит то же гарантирует shift() из @floating-ui/dom (см. wikiLinkSuggestion).
- */
 describe('computeWikiLinkPopupPosition', () => {
   const viewport = { width: 1024, height: 768 }
 
@@ -32,7 +26,6 @@ describe('computeWikiLinkPopupPosition', () => {
       viewport
     )
 
-    // 1024 − 8 (EDGE) − 360 = 656: правый край списка ровно в 8px от края.
     expect(position.left).toBe(656)
     expect(position.top).toBe(228)
   })
@@ -65,8 +58,6 @@ describe('computeWikiLinkPopupPosition', () => {
       { width: 1024, height: 300 }
     )
 
-    // Ни снизу (284 + 4 > 68), ни сверху (192 < 288) не влезает — прижимаемся
-    // к верхнему краю, высота режется до 300 − 16 = 284 (внутри скролл).
     expect(position.maxHeight).toBe(284)
     expect(position.top).toBe(8)
   })

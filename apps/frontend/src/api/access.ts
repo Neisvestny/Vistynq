@@ -10,12 +10,10 @@ import type {
 } from './types'
 
 export const accessApi = {
-  /** Uchastniki i ozhidayushchie invayty kanvasa (owner). */
   listCanvasAccess(canvasId: string): Promise<AccessEntry[]> {
     return request<AccessEntry[]>(`/canvases/${canvasId}/access`)
   },
 
-  /** Uroven dostupa kanvasa i publichnaya ssylka (owner). */
   setCanvasAccessLevel(canvasId: string, level: AccessLevel): Promise<CanvasAccessLevelResult> {
     return request<CanvasAccessLevelResult>(`/canvases/${canvasId}/access-level`, {
       method: 'PUT',
@@ -23,7 +21,6 @@ export const accessApi = {
     })
   },
 
-  /** Vydat dostup ili priglasit po email na kanvas (owner). */
   inviteToCanvas(canvasId: string, payload: InviteRequest): Promise<InviteResult> {
     return request<InviteResult>(`/canvases/${canvasId}/access/invite`, {
       method: 'POST',
@@ -38,10 +35,6 @@ export const accessApi = {
     })
   },
 
-  /**
-   * Otzyvaet dostup uchastnika: vladelec — chuzhogo, uchastnik —
-   * sobstvennyy dostup (self-revoke, docs/api.md).
-   */
   revokeCanvasAccess(canvasId: string, userId: string): Promise<void> {
     return request<void>(`/canvases/${canvasId}/access/${userId}`, { method: 'DELETE' })
   },
@@ -50,7 +43,6 @@ export const accessApi = {
     return request<void>(`/canvases/${canvasId}/invitations/${invitationId}`, { method: 'DELETE' })
   },
 
-  /** Vidimost zametki (owner/author). */
   setNoteVisibility(
     noteId: string,
     visibility: NoteVisibility

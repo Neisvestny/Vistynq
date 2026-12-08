@@ -1,8 +1,4 @@
 <script setup lang="ts">
-/**
- * Dashboard (docs/ui-ux.md §1) — spisok kanvasov iz GET /canvases (postranichno),
- * sozdanie kanvasa, sektsiya priglasheniy v nizu spiska (dazhe pustaya).
- */
 import { computed, onMounted, ref } from 'vue'
 import { RouterLink, useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
@@ -27,12 +23,10 @@ const auth = useAuthStore()
 const store = useCanvasesStore()
 const invites = useInvitationsStore()
 
-/** Lokalnoe sostoyanie formy dialoga (ne globalnoe). */
 const createErrors = ref<Record<string, string>>({})
 const newTitle = ref('')
 const createOpen = ref(false)
 
-/** Dialog udaleniya: cel (kanvas) + otkryt (computed cherez nabor). */
 const deleteTarget = ref<Canvas | null>(null)
 const deleteOpen = computed({
   get: () => deleteTarget.value !== null,
@@ -41,7 +35,6 @@ const deleteOpen = computed({
   },
 })
 
-/** Dialog otkaza ot dostupa (self-revoke): cel — kanvas, k kotorymu priglasili. */
 const leaveTarget = ref<Canvas | null>(null)
 const leaving = ref(false)
 const leaveOpen = computed({
@@ -51,7 +44,6 @@ const leaveOpen = computed({
   },
 })
 
-/** Dialog izmeneniya nazvaniya. */
 const renameTarget = ref<Canvas | null>(null)
 const renameTitle = ref('')
 const renameErrors = ref<Record<string, string>>({})
@@ -98,7 +90,6 @@ async function onDeleteCanvas(canvas: Canvas) {
   }
 }
 
-/** Otkazivaetsya ot dostupa k kanvasu (self-revoke) i ubiraet kartochku. */
 async function onLeaveCanvas() {
   if (leaving.value || !leaveTarget.value || !auth.user) return
 
@@ -118,7 +109,6 @@ async function onLeaveCanvas() {
   }
 }
 
-/** Otkryvaet dialog izmeneniya nazvaniya s tekushchim zagolovkom kanvasa. */
 function openRename(canvas: Canvas) {
   renameTarget.value = canvas
   renameTitle.value = canvas.title
@@ -152,15 +142,10 @@ async function onRenameCanvas() {
   }
 }
 
-/** Podtverzhdaet udalenie iz dialoga (cel vsegda est, poka dialog otkryt). */
 function confirmDelete() {
   if (deleteTarget.value) void onDeleteCanvas(deleteTarget.value)
 }
 
-/**
- * Kontekstnoe menyu kartochki. Vladelec: izmenenie nazvaniya, udalenie.
- * Priglashennyj (editor/viewer): otkaz ot dostupa k kanvasu. Otmena — vsegda.
- */
 function canvasMenuItems(canvas: Canvas): MenuItem[] {
   if (canvas.access.myRole === 'owner') {
     return [
@@ -201,7 +186,6 @@ function formatDate(iso: string): string {
   })
 }
 
-/** Ton bejdzha roli — obschiy dlya kartochek kanvasov i kartochek priglasheniy. */
 function roleTone(role: AccessRole): 'owner' | 'editor' | 'viewer' | undefined {
   if (role === 'owner') return 'owner'
   if (role === 'editor') return 'editor'
@@ -209,7 +193,6 @@ function roleTone(role: AccessRole): 'owner' | 'editor' | 'viewer' | undefined {
   return undefined
 }
 
-/** Podpis' roli — obschaya dlya kartochek kanvasov i kartochek priglasheniy. */
 function roleLabel(role: AccessRole): string {
   switch (role) {
     case 'owner':
@@ -223,10 +206,6 @@ function roleLabel(role: AccessRole): string {
   }
 }
 
-/**
- * Klik po kartochke otkryvaet kanvas. Knopka menyu (i ssylka zagolovka)
- * ne schitaetsya klikom po kartochke, vydelenie tekstya tozhe ne otkryvaet.
- */
 function openCanvas(canvas: Canvas, event: MouseEvent) {
   const target = event.target as HTMLElement | null
   if (target?.closest('button, a, [role="menuitem"]')) return
@@ -273,7 +252,6 @@ async function onDeclineInvitation(invitation: Invitation) {
 }
 
 onMounted(async () => {
-  // guard uzhe vosstanovil sessiyu, no posle pryamogo F5 /auth/me mozhet ne byt
   if (!auth.user) {
     try {
       await auth.fetchMe()
@@ -321,7 +299,6 @@ onMounted(async () => {
       </UiDialog>
     </header>
 
-    <!-- Loading -->
     <div
       v-if="store.loading"
       class="dashboard__grid"
@@ -332,7 +309,6 @@ onMounted(async () => {
       <UiCard v-for="n in 3" :key="n" class="dashboard__skeleton" />
     </div>
 
-    <!-- Error zagruzki -->
     <UiCard v-else-if="store.loadFailed" role="alert">
       <p class="dashboard__hint">{{ t('dashboard.loadErrorHint') }}</p>
       <UiButton variant="ghost" size="sm" @click="store.load(store.page || 1)">
@@ -340,13 +316,11 @@ onMounted(async () => {
       </UiButton>
     </UiCard>
 
-    <!-- Pusto -->
     <UiCard v-else-if="store.items.length === 0">
       <h2 class="dashboard__empty-title">{{ t('dashboard.emptyTitle') }}</h2>
       <p class="dashboard__hint">{{ t('dashboard.emptyHint') }}</p>
     </UiCard>
 
-    <!-- Spisok -->
     <template v-else>
       <ul class="dashboard__grid">
         <li
@@ -430,7 +404,6 @@ onMounted(async () => {
       </nav>
     </template>
 
-    <!-- Priglasheniya: vsegda v nizu spiska, dazhe bez aktivnyh priglasheniy. -->
     <section class="dashboard__invites" aria-labelledby="dashboard-invites-title">
       <h2 id="dashboard-invites-title" class="dashboard__invites-title">
         {{ t('dashboard.invitesTitle') }}
@@ -484,7 +457,6 @@ onMounted(async () => {
       </ul>
     </section>
 
-    <!-- Otkaz ot dostupa: podtverzhdenie po centru ekrana, ostalnoe zatemnyato. -->
     <UiDialog
       v-model:open="leaveOpen"
       :title="t('dashboard.leaveCanvas')"
@@ -503,7 +475,6 @@ onMounted(async () => {
       </div>
     </UiDialog>
 
-    <!-- Udalenie: podtverzhdenie po centru ekrana, ostalnoe zatemnyato. -->
     <UiDialog
       v-model:open="deleteOpen"
       :title="t('dashboard.deleteCanvas')"
@@ -522,7 +493,6 @@ onMounted(async () => {
       </div>
     </UiDialog>
 
-    <!-- Izmenenie nazvaniya: dialog po centru ekrana, ostalnoe zatemnyato. -->
     <UiDialog
       v-model:open="renameOpen"
       :title="t('dashboard.renameCanvas')"

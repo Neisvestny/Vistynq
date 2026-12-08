@@ -1,7 +1,3 @@
-/**
- * Active canvas (docs/architecture.md §stores, R04): canvas/edges/tags from
- * GraphResponse. Nodes go to `notes` store - no duplication.
- */
 import { ref } from 'vue'
 import { defineStore } from 'pinia'
 import { canvasApi } from '@/api/canvas'
@@ -17,10 +13,8 @@ export const useCanvasStore = defineStore('canvas', () => {
   const loading = ref(true)
   const error = ref<ApiError | null>(null)
 
-  /** Reject commits from requests started before a later load/reset. */
   let loadSequence = 0
 
-  /** Full load: nodes go to notes-store, rest goes here. */
   async function load(id: string): Promise<void> {
     const sequence = ++loadSequence
 

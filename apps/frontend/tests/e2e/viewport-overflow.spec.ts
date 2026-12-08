@@ -1,29 +1,11 @@
 import { test, expect } from '@playwright/test'
 import type { BrowserContext, Locator, Page } from '@playwright/test'
 
-/**
- * Регрессия на переполнение вьюпорта в узком окне (≤767px). Три бага,
- * которые раньше уводили элементы за край экрана:
- *
- * 1. Выпадашка поиска в шапке канваса центрировалась по строке поиска
- *    (а не по экрану): медиа-правило в screens.css перебивалось базовым
- *    left: 0 / right: 0, стоящим в файле позже, и уходило за левый край.
- * 2. Подменю «Теги»/«Важность» контекстного меню всегда открывалось вправо
- *    (left: calc(100% − 4px)) без проверки вьюпорта — у правого/нижнего
- *    края экрана вылезало за него (ContextMenu.vue, positionSubmenu).
- * 3. Попап [[...]]-ссылок копировал координаты каретки как есть — у правого
- *    края редактора список (до 360px) вылезал за экран
- *    (wikiLinkSuggestion: shift() из @floating-ui/dom + clamp-функция).
- *
- * Bootstrap как в canvas-resize: register → verify через Mailpit (:8025) →
- * login (куки шарятся с браузерным контекстом) → канвас → заметки → UI-шаги.
- */
 test.describe('viewport overflow on narrow screens', () => {
   const API_BASE = process.env.E2E_API_BASE ?? 'http://localhost:8000/api/v1'
   const UI_BASE = process.env.E2E_UI_BASE ?? 'http://localhost:5173'
   const MAILPIT_API = 'http://127.0.0.1:8025'
 
-  // Модуль шарится тестами в одном worker — email делаем свежим перед каждым bootstrap.
   let uniqueEmail = newEmail()
   const password = 'e2e-password-12345'
   const CANVAS_TITLE = 'E2E Overflow Canvas'
@@ -34,7 +16,6 @@ test.describe('viewport overflow on narrow screens', () => {
     return `e2e-overflow-${Date.now()}-${Math.floor(Math.random() * 100000)}@vistynq.test`
   }
 
-  /** Токен подтверждения — из письма в Mailpit (SMTP-приёмник dev/CI). */
   async function fetchVerifyToken(context: BrowserContext): Promise<string> {
     for (let attempt = 0; attempt < 10; attempt++) {
       const search = await context.request.get(
@@ -59,7 +40,6 @@ test.describe('viewport overflow on narrow screens', () => {
     throw new Error(`нет письма с verify-токеном для ${uniqueEmail} в Mailpit (${MAILPIT_API})`)
   }
 
-  /** register → verify (Mailpit) → login: cookie-jar контекста даёт UI-сессию. */
   async function bootstrap(context: BrowserContext): Promise<void> {
     const reg = await context.request.post(`${API_BASE}/auth/register`, {
       data: { ...{ email: uniqueEmail, password }, displayName: 'E2E Overflow' },
@@ -119,7 +99,6 @@ test.describe('viewport overflow on narrow screens', () => {
     return ((await res.json()).id as string) ?? ''
   }
 
-  /** bbox первого совпадения обязан лежать внутри вьюпорта (±1px на субпиксели). */
   async function expectInViewport(page: Page, locator: Locator): Promise<void> {
     const vp = page.viewportSize()
     expect(vp, 'у теста должен быть задан вьюпорт').not.toBeNull()
@@ -139,7 +118,6 @@ test.describe('viewport overflow on narrow screens', () => {
     test.setTimeout(120_000)
     uniqueEmail = newEmail()
 
-    // Граница медиа-запроса ≤767px + запас: шапка ещё шире 100px, поиск виден.
     await page.setViewportSize({ width: 700, height: 800 })
     await bootstrap(context)
     const canvasId = await createCanvas(context)
@@ -149,13 +127,12 @@ test.describe('viewport overflow on narrow screens', () => {
     const input = page.locator('.canvas-search__input')
     await expect(input).toBeVisible()
     await input.click()
-    await input.fill('а') // открыт сразу по непустому запросу (до ответа поиска)
+    await input.fill('а')
 
     const dropdown = page.locator('.canvas-search__dropdown')
     await expect(dropdown).toBeVisible()
     await expectInViewport(page, dropdown)
 
-    // Список отцентрован по экрану (left: 50% от шапки = центр вьюпорта).
     const box = (await dropdown.boundingBox())!
     expect(
       Math.abs(box.x + box.width / 2 - 350),
@@ -178,8 +155,6 @@ test.describe('viewport overflow on narrow screens', () => {
     const node = page.locator('.vue-flow__node-note').filter({ hasText: NOTE_TITLE })
     await expect(node).toBeVisible()
 
-    // ПКМ у правой нижней грани заметки: меню открывается вплотную к краю
-    // экрана — ровно там, где раньше подменю «Теги» вылезало вправо.
     const noteBox = (await node.boundingBox())!
     const px = Math.min(noteBox.x + noteBox.width - 8, 700 - 16)
     const py = Math.min(noteBox.y + noteBox.height - 8, 500 - 16)
@@ -189,14 +164,11 @@ test.describe('viewport overflow on narrow screens', () => {
     await expect(rootMenu).toBeVisible()
     await expectInViewport(page, rootMenu)
 
-    // Подменю открывается на mouseenter; клик по уже открытому пункту
-    // тоггл-закрывает его (onItemClick), поэтому только наведение.
     await page.getByRole('menuitem', { name: 'Теги' }).hover()
     const submenu = page.locator('.canvas-context-menu__submenu')
     await expect(submenu).toBeVisible()
     await expectInViewport(page, submenu)
 
-    // Если без флипа подменю не влезало — оно обязано открыться СЛЕВА от меню.
     const menuBox = (await rootMenu.boundingBox())!
     const subBox = (await submenu.boundingBox())!
     if (menuBox.x + menuBox.width - 4 + subBox.width > 700) {
@@ -216,7 +188,6 @@ test.describe('viewport overflow on narrow screens', () => {
     await bootstrap(context)
     const canvasId = await createCanvas(context)
     await createNote(context, canvasId, NOTE_TITLE, 80, 60)
-    // Вторая заметка — кандидат для [[...]]-автодополнения.
     await createNote(context, canvasId, LINK_TARGET_TITLE, 400, 300)
 
     await page.goto(`${UI_BASE}/canvas/${canvasId}`)
@@ -224,27 +195,20 @@ test.describe('viewport overflow on narrow screens', () => {
     await expect(node).toBeVisible()
     await node.dblclick()
 
-    // На узком экране редактор — полноэкранный dialog, а не боковой sheet,
-    // поэтому берём сам ProseMirror-узел, а не контейнер панели.
     const prose = page.locator('.note-editor__prose')
     await expect(prose).toBeVisible()
     await prose.click()
-    // Текст двигает каретку вправо: [[ в конце строки — попап у правого края.
-    // Пробел перед [[ обязателен: allowedPrefixes по умолчанию = [' '].
     await page.keyboard.type('слово слово слово слово слово слово слово слово ')
     await page.keyboard.type('[[цел')
 
     const popup = page.locator('.wiki-link-list')
     await expect(popup).toBeVisible()
 
-    // Диагностика: якорь suggestion — декорация [[цел (а не схлопнутая
-    // каретка). Без фикса попап (min-width 220) встал бы от её left и вылез
-    // бы за правый край — иначе тест ничего не ловит.
     const diag = await page.evaluate(() => {
       const selection = window.getSelection()
       const caret = selection?.rangeCount ? selection.getRangeAt(0).getBoundingClientRect() : null
       const el = document.querySelector('.wiki-link-list')
-      const box = el?.parentElement // контейнер, который позиционирует suggestion
+      const box = el?.parentElement
       const deco = document.querySelector('[data-decoration-id]')
       const rect = (r: DOMRect | null | undefined) =>
         r
@@ -256,7 +220,7 @@ test.describe('viewport overflow on narrow screens', () => {
         container: box
           ? {
               ...rect(box.getBoundingClientRect())!,
-              position: box.style.position, // fixed = ручной путь, absolute = mount/floating-ui
+              position: box.style.position,
             }
           : null,
         decoration: rect(deco?.getBoundingClientRect()),

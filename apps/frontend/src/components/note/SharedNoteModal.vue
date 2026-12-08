@@ -1,14 +1,4 @@
 <script setup lang="ts">
-/**
- * Публичная (анонимная) заметка — read-only попап (R32).
- *
- * Верстка один-в-один повторяет read-only режим NoteEditorModal (роль
- * «Зритель»): тело рендерит тот же MarkdownEditor в editable=false из
- * bodyMd, а не санитайзенный bodyHtml. Клик по [[wikilink]] резолвится
- * локально по графу публичного канваса и переключает заметку в попапе
- * (emit 'select-note' → query ?note=); цель вне графа — тост, серверный
- * fallback (POST /notes/link-status) анониму недоступен.
- */
 import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { AlertCircle, Loader2 } from '@lucide/vue'
@@ -34,7 +24,6 @@ const props = defineProps<{
 
 const emit = defineEmits<{
   'update:open': [value: boolean]
-  /** Переход по [[wikilink]] внутри тела: родитель подменяет заметку в query ?note=. */
   'select-note': [noteId: string]
 }>()
 
@@ -42,7 +31,6 @@ const { t } = useI18n()
 const canvasStore = useCanvasStore()
 const notesStore = useNotesStore()
 
-/** История переходов по ссылкам; сбрасывается при закрытии попапа. */
 const navigation = useNoteNavigation()
 const canGoBack = navigation.canGoBack
 
@@ -50,13 +38,10 @@ const loading = ref(false)
 const loadError = ref<ApiError | null>(null)
 const data = ref<SharedNoteResponse | null>(null)
 let requestSeq = 0
-/** Переход по ссылке/«назад» сохраняет историю; внешняя подмена сбрасывает её. */
 let internalNoteChange = false
 
-/** Теги канваса для мета-строки (важность/теги/автор) — из графа в сторе. */
 const tags = computed(() => canvasStore.tags)
 
-/** Кандидаты для статусов [[wikilink]] — публичный граф заметок. */
 const noteCandidates = computed(() =>
   notesStore.nodes.map((node) => ({ id: node.id, title: node.title }))
 )
@@ -88,7 +73,6 @@ watch(
       internalNoteChange = false
       return
     }
-    // Внешняя подмена заметки (не по ссылке) начинает историю заново.
     if (!internalNoteChange) navigation.reset()
     internalNoteChange = false
     void load(noteId)
@@ -96,7 +80,6 @@ watch(
   { immediate: true }
 )
 
-/** Переход к целевой заметке: история — вперёд, родитель подменяет ?note=. */
 function selectNote(noteId: string): void {
   if (!props.noteId || noteId === props.noteId) return
   navigation.push(props.noteId)
@@ -112,11 +95,6 @@ function goBack(): void {
   emit('select-note', target)
 }
 
-/**
- * Клик по [[wikilink]] в read-only: цель (uuid или заголовок) резолвится
- * локально по видимым заметкам публичного графа. Серверный fallback
- * анониму недоступен — цель вне графа показываем тостом.
- */
 function onOpenLink(payload: { noteId: string }): void {
   const rawTarget = payload.noteId
   const target = resolveWikiLinkTarget(notesStore.nodes, rawTarget)
@@ -145,9 +123,6 @@ function onOpenLink(payload: { noteId: string }): void {
     <template #title>{{ data?.note.title || t('note.untitled') }}</template>
 
     <template #status>
-      <!-- Как у «Зрителя» (NoteEditorModal): пока заметка не загружена —
-           пилюля со спиннером, на ошибке — AlertCircle; после загрузки —
-           бейдж «Только чтение». -->
       <span
         v-if="loading || loadError"
         class="note-editor__status"
@@ -182,7 +157,6 @@ function onOpenLink(payload: { noteId: string }): void {
 
     <div v-else-if="data" class="note-editor note-editor--readonly">
       <div class="note-editor__main">
-        <!-- Мета-строка как в read-only редакторе: важность, теги, автор. -->
         <section class="note-editor__meta" :aria-label="t('note.properties')">
           <NoteSummary :detail="data.note" :tags="tags" />
         </section>

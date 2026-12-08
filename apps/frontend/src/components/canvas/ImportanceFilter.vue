@@ -38,8 +38,6 @@ const levels = computed(
 
 const isOpen = computed(() => props.open)
 
-// Панель не вылезает за экран: зажимается к краям вьюпорта и переворачивается
-// над триггером, если снизу не хватает места (на мобильном — CSS из screens.css).
 const { panelStyle } = usePopoverPosition({
   open: isOpen,
   root: rootEl,
@@ -65,8 +63,6 @@ function onReset() {
   notesStore.resetFilters()
 }
 
-/** Кнопка «Сбросить» неактивна, пока сбрасывать нечего: фильтр важности
- *  не меняли и галочек тегов нет. */
 const canReset = computed(
   () =>
     !Object.values(notesStore.importanceFilter).every(Boolean) ||
@@ -80,15 +76,12 @@ function onDocumentPointerDown(event: PointerEvent) {
   setOpen(false)
 }
 
-/** Возврат фокуса на кнопку-триггер: сам <span> обёртки не фокусируется
- *  (нет tabindex) — иначе после закрытия фокус теряется на body. */
 function focusTrigger(): void {
   void nextTick(() => triggerEl.value?.querySelector<HTMLElement>('button')?.focus())
 }
 
 function onKeydown(event: KeyboardEvent) {
   if (event.key !== 'Escape' || !isOpen.value) return
-  // Жёсткий Esc: закрываем, пока панель открыта, — где бы ни был фокус.
   event.stopPropagation()
   setOpen(false)
   focusTrigger()
@@ -96,9 +89,6 @@ function onKeydown(event: KeyboardEvent) {
 
 watch(isOpen, (open, wasOpen) => {
   if (open) {
-    // Первый АКТИВНЫЙ элемент: первый button в панели — «Сбросить», он
-    // отключён по умолчанию, и .focus() на нём no-op (фокус оставался на
-    // триггере — вне панели — и Esc не закрывал меню).
     void nextTick(() =>
       panelEl.value
         ?.querySelector<HTMLElement>('button:not(:disabled), input:not(:disabled)')
@@ -189,12 +179,9 @@ onBeforeUnmount(() => {
 
 .canvas-popover__panel {
   position: absolute;
-  /* Координаты считает usePopoverPosition: зажим к краям вьюпорта и
-     переворот над триггером, если снизу не хватает места. */
   left: var(--panel-left, 0px);
   top: var(--panel-top, calc(100% + 6px));
   max-height: var(--panel-max-h, none);
-  /* Панель сама скроллится, когда высота ограничена потолком. */
   overflow-y: auto;
   z-index: 40;
   min-width: 240px;
@@ -257,7 +244,6 @@ onBeforeUnmount(() => {
   flex: 0 0 auto;
 }
 
-/* --- Мобильная раскладка (<768px): пункты под палец, чекбоксы крупнее --- */
 @media (max-width: 767px) {
   .importance-filter__header {
     margin-bottom: 0.25rem;

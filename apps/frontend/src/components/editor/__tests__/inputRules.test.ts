@@ -1,12 +1,4 @@
 // @vitest-environment jsdom
-/**
- * Прямой ввод маркдауна — вместо удалённой панели тулбара: то, что раньше
- * давала кнопка, теперь набирается текстом (#, **, [текст](url)).
- *
- * Input rule срабатывает на «ввод» (handleTextInput), а не на insertContent,
- * поэтому тест имитирует ввод через someProp — так же, как это делает
- * ProseMirror при наборе с клавиатуры.
- */
 import { beforeEach, describe, expect, it } from 'vitest'
 import { flushPromises, mount, type VueWrapper } from '@vue/test-utils'
 import { createTestI18n } from '@/test/i18n'
@@ -43,7 +35,6 @@ function editorOf(w: VueWrapper): EditorInstance {
   return w.vm.editor as unknown as EditorInstance
 }
 
-/** Имитация одного ввода: input rule видит текст до каретки + введённый текст. */
 function typeText(ed: EditorInstance, text: string): boolean {
   const { from, to } = ed.view.state.selection
   return ed.view.someProp('handleTextInput', (handler) => handler(ed.view, from, to, text)) ?? false
@@ -80,7 +71,6 @@ describe('input rules: разметка вводится напрямую', () =
     expect(link?.getAttribute('href')).toBe('https://example.com')
     expect(link?.textContent).toBe('Текст')
 
-    // В v-model уходит markdown — ссылка переживает цикл Tiptap → markdown.
     const emitted = w.emitted('update:modelValue')
     const last = emitted?.[emitted.length - 1]?.[0] as string | undefined
     expect(last).toContain('[Текст](https://example.com)')
@@ -90,7 +80,6 @@ describe('input rules: разметка вводится напрямую', () =
     const w = await mountEditor()
     const ed = editorOf(w)
 
-    // Вставляем открывающие "**" и текст, вводом закрываем пару.
     ed.commands.insertContent('**жирный')
     await flushPromises()
 

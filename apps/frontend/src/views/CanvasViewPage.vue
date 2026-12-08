@@ -1,9 +1,4 @@
 <script setup lang="ts">
-/**
- * CanvasView (docs/ui-ux.md §2) - canvas page: loading/errors/header,
- * interactive graph render (R25), drag/resize + persist (R26),
- * menus/filters/search/tags (R27).
- */
 import {
   computed,
   defineAsyncComponent,
@@ -55,17 +50,12 @@ import { useCanvasStore } from '@/stores/canvas'
 import { useNotesStore } from '@/stores/notes'
 import { useI18n } from 'vue-i18n'
 
-/** Tiptap is heavy - load editor panel only on first open (R28). */
 const NoteEditorModal = defineAsyncComponent(() => import('@/components/note/NoteEditorModal.vue'))
 
 type PaneMenuContext = { kind: 'pane'; flowPosition: XYPosition }
 type NodeMenuContext = { kind: 'node'; nodeId: string }
 type MenuContext = PaneMenuContext | NodeMenuContext
 
-/**
- * Высота новой заметки на канвасе, px: фиксированная (а не авто по контенту),
- * нижняя граница диапазона ресайза 40..400 (0012_note_min_size_40).
- */
 const NEW_NOTE_HEIGHT_PX = 60
 
 const { t } = useI18n()
@@ -77,7 +67,6 @@ const notesStore = useNotesStore()
 const { canEditCanvas, canManageCanvasAccess, canReadOnly, isOwner, isEditor, userId } =
   useAccessGuard()
 
-/** Флаг доступа ко второму хэдеру: роль владельца/редактора или «Только чтение». */
 const accessBadge = computed<{ tone: 'owner' | 'editor' | 'viewer'; label: string } | null>(() => {
   if (isOwner.value) return { tone: 'owner', label: t('canvas.roleOwner') }
   if (isEditor.value) return { tone: 'editor', label: t('canvas.roleEditor') }
@@ -86,13 +75,11 @@ const accessBadge = computed<{ tone: 'owner' | 'editor' | 'viewer'; label: strin
 })
 const userMenuItems = useUserMenuItems()
 
-/** Экран «неподдерживаемое разрешение»: окно уже 236px или ниже 420px. */
 const unsupportedResolution = useUnsupportedResolution()
 
 const tagMenuOpen = ref(false)
 const importanceMenuOpen = ref(false)
 
-/** Note editor panel (R28). Kept mounted after the first open for close animations. */
 const editorMounted = ref(false)
 const editorOpen = ref(false)
 const editorRef = ref<{ requestClose: (after?: () => void) => boolean } | null>(null)
@@ -100,11 +87,9 @@ const deleteTargetId = ref<string | null>(null)
 const deletingNote = ref(false)
 const editorNoteId = ref<string | null>(null)
 
-/** Archive panel (R29). */
 const archiveOpen = ref(false)
 const canvasAccessOpen = ref(false)
 
-/** Selected node (R34 hotkeys). */
 const selectedNodeId = ref<string | null>(null)
 const hoveredNodeId = ref<string | null>(null)
 
@@ -118,7 +103,6 @@ const { flowNodes, flowEdges, visibleNodes } = useGraph({
 const boardRef = ref<InstanceType<typeof CanvasBoard> | null>(null)
 const canvasSearchRef = ref<InstanceType<typeof CanvasSearch> | null>(null)
 
-/** Мобильный режим (≤767px): используется для видимости строки поиска. */
 const isNarrow = ref(false)
 const narrowMediaQuery =
   typeof window !== 'undefined' ? window.matchMedia('(max-width: 767px)') : null
@@ -127,7 +111,6 @@ const syncNarrow = () => {
   updateSearchVisibility()
 }
 
-/** Строка поиска: на мобильном прячем, если ей остаётся меньше 100px. */
 const headerRowRef = ref<HTMLElement | null>(null)
 const searchHidden = ref(false)
 let headerResizeObserver: ResizeObserver | null = null
@@ -139,8 +122,6 @@ const updateSearchVisibility = () => {
     searchHidden.value = false
     return
   }
-  // Левая и правая части не сжимаются — их ширина стабильна, значит
-  // доступная ширину поиска считаем из ширины строки без угадывания.
   const start = row.querySelector<HTMLElement>('.canvas-view__header-start')
   const end = row.querySelector<HTMLElement>('.canvas-view__header-end')
   const gap = Number.parseFloat(getComputedStyle(row).gap) || 0
@@ -158,20 +139,14 @@ const isCanvasFileDragging = computed(() => canvasFileDragDepth.value > 0)
 const canvasId = computed(() => store.canvas?.id ?? null)
 const positionSync = useNodePositionSync(canvasId)
 
-/** Store aliases for template (v-if narrows type like local refs). */
 const graph = computed(() => store.canvas)
 const loading = computed(() => store.loading)
 const error = computed(() => store.error)
 
-/**
- * Read-only канвас (viewer) не даёт двигать/ресайзить вообще — включая
- * собственные заметки: бэкенд PATCH /nodes/{id} требует ≥editor.
- */
 const canLayoutInteract = computed(() => canEditCanvas.value)
 
 let graphLoadSeq = 0
 
-/** Reject commits from requests started before a canvas switch/reload. */
 function isCurrentGraph(canvasIdAtStart: string | null | undefined, seq: number): boolean {
   return seq === graphLoadSeq && Boolean(canvasIdAtStart) && canvasIdAtStart === canvasId.value
 }
@@ -194,7 +169,6 @@ function applyPositionChange(id: string, position?: XYPosition) {
 function onNodesChange(changes: NodeChange[]) {
   for (const change of changes) {
     if (change.type === 'position' && change.position) {
-      // During drag, update locally and debounce persistence.
       if (change.dragging) {
         positionSync.beginGesture(change.id)
         notesStore.updateNodeGeometry(change.id, { x: change.position.x, y: change.position.y })
@@ -204,7 +178,6 @@ function onNodesChange(changes: NodeChange[]) {
       }
     }
     if (change.type === 'dimensions' && change.dimensions && change.resizing) {
-      // Intermediate resize: update width/height locally, persist on resize-end.
       notesStore.updateNodeGeometry(change.id, {
         width: change.dimensions.width,
         height: change.dimensions.height,
@@ -264,7 +237,6 @@ function openEditor(nodeId: string) {
   proceed()
 }
 
-/** Переход по ссылке внутри редактора: подсвечиваем целевую заметку на канвасе. */
 watch(editorNoteId, (id) => {
   if (editorOpen.value && id) notesStore.select(id)
 })
@@ -294,11 +266,6 @@ function onCanvasAccessLevelChanged(payload: {
   }
 }
 
-/**
- * Silent graph refresh after changes affecting edges/visibility (R28/R29).
- * Flush pending geometry first, otherwise a debounced position PATCH
- * may overwrite fresh data.
- */
 async function refreshGraphSilently(notifyOnError = true): Promise<boolean> {
   const cid = canvasId.value
   if (!cid) return false
@@ -323,16 +290,10 @@ async function refreshGraphSilently(notifyOnError = true): Promise<boolean> {
   }
 }
 
-/**
- * After editor save (R28): body/tags affect edges, so refresh graph for them;
- * other fields use a local node upsert.
- */
 async function onNoteSaved(detail: NoteDetail, plan: SavePlan): Promise<void> {
   const needsGraphRefresh = plan.bodyMd !== undefined || plan.manifestPatch?.tagIds !== undefined
 
   if (needsGraphRefresh) {
-    // Silent refresh must not break an already saved note - fall back
-    // to local node update.
     if (await refreshGraphSilently(false)) return
   } else {
     await positionSync.flushAll()
@@ -343,23 +304,19 @@ async function onNoteSaved(detail: NoteDetail, plan: SavePlan): Promise<void> {
   )
 }
 
-/** Tag list changed on the server: flush pending geometry, then refresh once. */
 async function onTagsChanged(): Promise<void> {
   await positionSync.flushAll()
   await refreshGraphSilently(false)
 }
 
-/** Sync archive action result with the graph (R29). */
 async function onArchiveChange(change: ArchiveChange): Promise<void> {
   if (change.kind === 'restore') {
-    // Node returns to its preserved position, links to it reappear.
     if (!(await refreshGraphSilently())) {
       notesStore.upsertNode(noteToGraphNode(change.note, store.tags, userId.value ?? ''))
     }
     return
   }
 
-  // Permanent delete drops the node and every incident edge server-side.
   await refreshGraphSilently()
 }
 
@@ -378,7 +335,6 @@ async function createNoteAt(position: XYPosition) {
   const seq = graphLoadSeq
   if (!cid) return
   try {
-    // Авто-имя: «Заметка N» / «Note N» — макс. номер среди существующих + 1.
     const note = await notesApi.create(cid, {
       title: nextAutoTitle(
         notesStore.nodes.map((node) => node.title),
@@ -415,8 +371,6 @@ async function setImportance(nodeId: string, importance: number) {
 
 async function archiveNode(nodeId: string) {
   try {
-    // Persist the current position before the note leaves the canvas so it
-    // comes back to the same place on restore.
     await positionSync.flushAll()
     await notesApi.archive(nodeId)
     await refreshGraphSilently()
@@ -610,7 +564,6 @@ async function onCanvasDrop(event: DragEvent) {
       continue
     }
 
-    // Изображения добавляются внутри заметки — молча пропускаем.
     if (isImage) continue
 
     notify({
@@ -738,8 +691,6 @@ onMounted(() => {
   updateSearchVisibility()
 })
 
-/* Шапка монтируется заново после экрана неподдерживаемого разрешения —
-   подключаем наблюдатель её размеров к новому элементу. */
 watch(unsupportedResolution, async (unsupported) => {
   if (unsupported) return
   await nextTick()
@@ -749,7 +700,6 @@ watch(unsupportedResolution, async (unsupported) => {
   updateSearchVisibility()
 })
 
-// Navigating between canvases on the same route reloads the graph
 watch(
   () => route.params.id,
   async (id, prev) => {
@@ -777,8 +727,6 @@ onBeforeUnmount(() => {
 
 <template>
   <div class="canvas-view" :class="{ 'canvas-view--unsupported': unsupportedResolution }">
-    <!-- Неподдерживаемое разрешение (окно < 236px или < 420px):
-         только кнопка на главную, аватар и сообщение. -->
     <template v-if="unsupportedResolution">
       <div class="canvas-view__topbar">
         <header class="canvas-view__header">
@@ -801,8 +749,6 @@ onBeforeUnmount(() => {
     </template>
 
     <template v-else>
-      <!-- Unified canvas header: brand | search | actions -->
-      <!-- Оверлей шапки: первая строка + второй хэдер под ней -->
       <div class="canvas-view__topbar">
         <header ref="headerRowRef" class="canvas-view__header">
           <div class="canvas-view__header-start">
@@ -853,8 +799,6 @@ onBeforeUnmount(() => {
           </div>
         </header>
 
-        <!-- Второй хэдер: слева название канваса, справа флаг доступа.
-           Одинаково на десктопе и на мобильном (≤767px). -->
         <div v-if="graph || accessBadge" class="canvas-view__subheader">
           <div v-if="graph" class="canvas-view__canvas-name">
             <h1 class="canvas-view__title">{{ graph.title }}</h1>
@@ -863,12 +807,10 @@ onBeforeUnmount(() => {
         </div>
       </div>
 
-      <!-- Loading -->
       <div v-if="loading" class="canvas-view__board canvas-view__board--loading" aria-busy="true">
         <div class="canvas-view__skeleton" />
       </div>
 
-      <!-- Error -->
       <div v-else-if="error" class="canvas-view__error">
         <p class="canvas-view__error-title">
           {{
@@ -893,7 +835,6 @@ onBeforeUnmount(() => {
         </div>
       </div>
 
-      <!-- Graph -->
       <div
         v-else
         class="canvas-view__board"
@@ -934,7 +875,6 @@ onBeforeUnmount(() => {
           @node-hover="onNodeHover"
           @node-delete="onNodeDelete"
         >
-          <!-- Empty canvas -->
           <div v-if="visibleNodes.length === 0" class="canvas-view__empty">
             <p class="canvas-view__empty-title">{{ t('canvas.emptyTitle') }}</p>
             <p class="canvas-view__empty-text">
@@ -952,7 +892,6 @@ onBeforeUnmount(() => {
           @close="contextMenu.close()"
         />
 
-        <!-- R28: note editor dialog (read-only determined inside) -->
         <NoteEditorModal
           v-if="editorMounted"
           ref="editorRef"
@@ -961,7 +900,6 @@ onBeforeUnmount(() => {
           @saved="onNoteSaved"
         />
 
-        <!-- R29: archive of not relevant/deleted notes (>=editor) -->
         <ArchiveDialog
           v-if="canEditCanvas && archiveOpen"
           v-model:open="archiveOpen"

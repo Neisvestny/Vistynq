@@ -1,7 +1,3 @@
-/**
- * Canvas context menus and hotkeys (docs/ui-ux.md §2, §7).
- * Keeps menu construction and Esc/Ctrl+F/Del out of the page SFC.
- */
 import { onBeforeUnmount, onMounted, type Ref } from 'vue'
 import type { XYPosition } from '@vue-flow/core'
 import type { GraphNode, Tag } from '@/api/types'
@@ -57,7 +53,6 @@ export function buildCanvasNodeMenu(
     {
       id: 'tag-new',
       label: actions.t('canvas.newTagMenu'),
-      // Vvod v samom podmenyu vmesto window.prompt.
       input: {
         placeholder: actions.t('canvas.newTagPrompt'),
         onSubmit: (name) => actions.createAndAssignTag(node, name),
@@ -158,7 +153,6 @@ export interface CanvasHotkeysOptions {
   onDeleteSelected: (nodeId: string) => void
 }
 
-/** Esc closes the context menu; Ctrl/Cmd+F focuses search; Delete removes the selected note. */
 export function useCanvasHotkeys(options: CanvasHotkeysOptions): void {
   function onGlobalKeydown(event: KeyboardEvent) {
     const typing = isTypingTarget(event.target) || isTypingTarget(document.activeElement)

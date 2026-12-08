@@ -23,10 +23,6 @@ function tryOnScopeDispose(fn: () => void): void {
   }
 }
 
-/**
- * Debauns-sokhranenie pozitsiy/shiriny nod (R26): 500 ms vo vremya izmeneniy,
- * nemedlennyy flush na zavershenie zhesta, serializatsiya zaprosov na nodu.
- */
 export function useNodePositionSync(canvasId: Ref<string | null>) {
   const notesStore = useNotesStore()
 
@@ -44,7 +40,6 @@ export function useNodePositionSync(canvasId: Ref<string | null>) {
     return { x: node.x, y: node.y, width: node.width, height: node.height ?? null }
   }
 
-  /** Zafiksirovat servernoe/aktualnoe sostoyanie nod (posle zagruzki grafa). */
   function syncFromNodes(): void {
     epoch += 1
     for (const timer of timers.values()) clearTimeout(timer)
@@ -81,14 +76,12 @@ export function useNodePositionSync(canvasId: Ref<string | null>) {
     snapshotBeforeGesture.clear()
   }
 
-  /** Nachalo zhesta: zapomnit tochku otkata, esli eshchyo ne v "gryaznom" sostoyanii. */
   function beginGesture(id: string): void {
     if (snapshotBeforeGesture.has(id)) return
     const current = readCurrent(id)
     if (current) snapshotBeforeGesture.set(id, current)
   }
 
-  /** Zaplanirovat sokhranenie (debounce 500 ms). */
   function scheduleSave(id: string, delay = 500): void {
     const current = readCurrent(id)
     if (!current) return
@@ -131,7 +124,6 @@ export function useNodePositionSync(canvasId: Ref<string | null>) {
 
     const running = inFlight.get(id)
     if (running) {
-      // Posle zaversheniya tekushchego zaprosa povtorim s aktualnym pending.
       pending.set(id, payload)
       await running
       return
@@ -144,7 +136,6 @@ export function useNodePositionSync(canvasId: Ref<string | null>) {
           x: payload.x,
           y: payload.y,
           width: payload.width,
-          // null = auto height: the server keeps whatever it has (no reset).
           ...(payload.height !== null ? { height: payload.height } : {}),
         })
         if (requestEpoch !== epoch) return
@@ -153,7 +144,6 @@ export function useNodePositionSync(canvasId: Ref<string | null>) {
         dirty.delete(id)
       } catch (error) {
         if (requestEpoch !== epoch) return
-        // Rollback only if no newer geometry is queued for this node.
         if (!pending.has(id)) {
           const fallback = snapshotBeforeGesture.get(id) ?? lastSaved.get(id)
           if (fallback) {
@@ -170,8 +160,6 @@ export function useNodePositionSync(canvasId: Ref<string | null>) {
             : tGlobal('canvas.saveLayoutErrorDescription')
         notify({ title: tGlobal('canvas.saveLayoutError'), description: message, status: 'error' })
       } finally {
-        // A replacement request cannot start while this one is in inFlight,
-        // so the entry is always ours.
         inFlight.delete(id)
       }
     })()
@@ -180,7 +168,6 @@ export function useNodePositionSync(canvasId: Ref<string | null>) {
 
     await task
     if (requestEpoch !== epoch) return
-    // Esli vo vremya zaprosa prishli novye izmeneniya — otpravim ikh.
     if (pending.has(id) && !timers.has(id)) await flushOne(id)
   }
 
@@ -188,25 +175,21 @@ export function useNodePositionSync(canvasId: Ref<string | null>) {
     const ids = new Set<string>([...timers.keys(), ...pending.keys(), ...dirty])
     for (const id of ids) {
       clearTimer(id)
-      // Prostavim aktualnoe sostoyanie v pending, esli ego net
       if (!pending.has(id)) {
         const current = readCurrent(id)
         if (current) pending.set(id, current)
       }
       await flushOne(id)
     }
-    // Dozhdemsya zaprosov, kotorye uzhe byli v polete do nachala flush.
     await Promise.all([...new Set(inFlight.values())])
   }
 
-  /** Primenit lokalnoe izmenenie geometrii i zaplanirovat sokhranenie. */
   function applyAndSchedule(id: string, patch: NodeGeometryPatch): void {
     beginGesture(id)
     notesStore.updateNodeGeometry(id, patch)
     scheduleSave(id)
   }
 
-  /** Primenit lokalnoe izmenenie i nemedlenno sokhranit (konets zhesta). */
   function applyAndFlush(id: string, patch: NodeGeometryPatch): void {
     beginGesture(id)
     notesStore.updateNodeGeometry(id, patch)
@@ -216,7 +199,6 @@ export function useNodePositionSync(canvasId: Ref<string | null>) {
   }
 
   tryOnScopeDispose(() => {
-    // Ne otmenyaem uzhe ukedshie zaprosy: flushAll() v potrebitеле dzhdet ikh.
     for (const timer of timers.values()) clearTimeout(timer)
     timers.clear()
   })

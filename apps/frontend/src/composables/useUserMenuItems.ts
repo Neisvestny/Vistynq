@@ -4,10 +4,6 @@ import { useI18n } from 'vue-i18n'
 import type { MenuItem } from '@/components/ui/UiDropdownMenu.vue'
 import { useAuthStore } from '@/stores/auth'
 
-/**
- * Пункты меню пользователя для кнопки-аватара в шапках
- * (лендинг, дашборд, профиль): канвасы, профиль, выход.
- */
 export function useUserMenuItems() {
   const { t } = useI18n()
   const router = useRouter()

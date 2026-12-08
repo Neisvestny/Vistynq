@@ -28,7 +28,6 @@ const panelRef = ref<InstanceType<typeof ResourceAccessPanel> | null>(null)
 const level = ref<AccessLevel>(props.accessLevel)
 const publicSlug = ref<string | null>(props.publicSlug)
 const levelSaving = ref(false)
-/** Инлайн-подтверждение копирования ссылки (success-тостов в проекте нет). */
 const copied = ref(false)
 let copiedTimer: ReturnType<typeof setTimeout> | undefined
 

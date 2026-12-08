@@ -1,8 +1,4 @@
 <script setup lang="ts">
-/**
- * Smena parolya po odnorazovomu tokenu iz pisma (?token=…).
- * Uspekh otzyvaet vse refresh-tokeny (api.md) — dalshe vkhod zanovo.
- */
 import { ref } from 'vue'
 import { useRoute } from 'vue-router'
 import { useI18n } from 'vue-i18n'
@@ -117,7 +113,6 @@ async function onSubmit() {
       </UiButton>
     </template>
 
-    <!-- Posle uspechnogo sbrosa ssylka na vkhod uzhe est' naverhu (UiButton), footer ne nuzhen. -->
     <div v-if="!success" class="auth-form__footer">
       <span>
         {{ t('auth.resetRemembered') }}

@@ -2,11 +2,6 @@
 import { describe, expect, it } from 'vitest'
 import { sanitizeHtml } from '../sanitize'
 
-/**
- * R18: klientskiy sanitayzer dlya budushchego Tiptap (R28) i /shared (R32).
- * Proveryaem, chto opasnyy HTML/URL ne vyzhivayut, a razreshyonnaya razmetka —
- * sokhranyaetsya.
- */
 describe('sanitizeHtml', () => {
   it('removes scripts and event handlers', () => {
     const html = sanitizeHtml('<p onclick="alert(1)">ok</p><script>alert(2)</script>')

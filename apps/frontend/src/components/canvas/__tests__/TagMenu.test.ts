@@ -50,13 +50,8 @@ const TAG: Tag = { id: 't1', name: 'vazhnoe', color: '#ff0000' }
 
 let pinia: Pinia
 
-// Порталы UiDropdownMenu (меню удаления) иначе переживают тест и уводят
-// focus-guard'ом activeElement следующего.
 enableAutoUnmount(afterEach)
 
-/** UiTooltip требует TooltipProvider (в приложении — App.vue).
- *  Хост держит локальную копию v-model: без неё emit('update:open') никуда
- *  не ведёт (props.open от test-utils не меняется) и панель не размонтируется. */
 const TagMenuHost = defineComponent({
   name: 'TagMenuHost',
   inheritAttrs: false,
@@ -102,7 +97,6 @@ beforeEach(() => {
   c.canvas = canvas()
   c.tags = [TAG]
   c.edges = []
-  // Две заметки с тегом — счётчик в строке показывает 2.
   n.setNodes([graphNode('n1', [TAG.name]), graphNode('n2', [TAG.name])])
   vi.mocked(tagsApi.remove).mockReset().mockResolvedValue(undefined)
   vi.mocked(tagsApi.update).mockReset()
@@ -116,7 +110,6 @@ describe('TagMenu: строка тега', () => {
     expect(wrapper.find('.tag-menu__name-input').attributes('data-tag-id')).toBe(TAG.id)
     expect(wrapper.find('.tag-menu__count').exists()).toBe(true)
     expect(wrapper.find('.tag-menu__count').text()).toBe('2')
-    // Кнопка-карандаш удалена: фокус в инпуте и есть режим редактирования.
     expect(wrapper.find('button[data-action="rename"]').exists()).toBe(false)
   })
 
@@ -131,7 +124,6 @@ describe('TagMenu: строка тега', () => {
     await input.trigger('keydown', { key: 'Enter' })
     await flushPromises()
 
-    // Выход из фокуса — коммит идёт через onNameEnter, запрос ровно один.
     expect(blurSpy).toHaveBeenCalledTimes(1)
     expect(tagsApi.update).toHaveBeenCalledTimes(1)
     expect(tagsApi.update).toHaveBeenCalledWith(TAG.id, { name: 'novoe' })
@@ -171,10 +163,8 @@ describe('TagMenu: строка тега', () => {
 
     const dot = wrapper.find('.tag-menu__dot')
     expect(dot.exists()).toBe(true)
-    // jsdom нормализует hex → rgb при сериализации style.
     expect(dot.element.style.backgroundColor).toBe('rgb(255, 0, 0)')
 
-    // Порядок в строке: галочка → цвет → имя.
     const row = wrapper.find('.tag-menu__row')
     expect(row.find('.tag-menu__check').exists()).toBe(true)
     expect(row.find('.tag-menu__dot').exists()).toBe(true)
@@ -290,7 +280,6 @@ describe('TagMenu: read-only канвас (viewer)', () => {
     expect(name.text()).toBe(TAG.name)
     expect(name.attributes('data-tag-id')).toBe(TAG.id)
     expect(wrapper.find('.tag-menu__name-input').exists()).toBe(false)
-    // Палитра и счётчик на месте.
     expect(wrapper.find('.tag-menu__dot').exists()).toBe(true)
     expect(wrapper.find('.tag-menu__count').text()).toBe('2')
   })
@@ -313,7 +302,6 @@ describe('TagMenu: read-only канвас (viewer)', () => {
   })
 
   it('при открытии фокус уходит в панель на первый активный элемент', async () => {
-    // attachTo: jsdom ставит activeElement только для элементов в document.
     const host = mount(TagMenuHost, {
       props: { open: false },
       attachTo: document.body,
@@ -324,15 +312,12 @@ describe('TagMenu: read-only канвас (viewer)', () => {
     await flushPromises()
 
     const panel = wrapper.find('.tag-menu').element
-    // «Сбросить» disabled по умолчанию, иконок-кнопок нет — раньше фокус
-    // оставался на триггере (вне панели) и Esc не закрывал меню.
     expect(document.activeElement).toBe(wrapper.find('.tag-menu__check').element)
     expect(panel.contains(document.activeElement)).toBe(true)
   })
 })
 
 describe('TagMenu: Esc закрывает панель', () => {
-  /** attachTo: jsdom ставит activeElement только для элементов в document. */
   function mountAttached(): VueWrapper {
     return mount(TagMenuHost, {
       props: { open: false },
@@ -367,12 +352,10 @@ describe('TagMenu: Esc закрывает панель', () => {
     menu!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
     await flushPromises()
 
-    // reka-ui закрывает свой дропдаун, панель тегов остаётся.
     expect(host.find('.tag-menu').exists()).toBe(true)
   })
 
   it('Esc сначала закрывает палитру, затем панель тегов', async () => {
-    // jsdom не реализует scrollIntoView (вызывается при открытии палитры).
     Element.prototype.scrollIntoView = vi.fn()
     const host = mountAttached()
     await host.setProps({ open: true })

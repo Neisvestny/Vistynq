@@ -1,16 +1,4 @@
 <script setup lang="ts">
-/**
- * Публичная (анонимная) страница канваса — read-only (R32).
- *
- * Дизайн и логика — как у CanvasViewPage в режиме «Только чтение»:
- * та же шапка/субхэдер (.canvas-view__* из screens.css), фильтры тегов
- * и важности, локальный поиск, контекстное меню и горячие клавиши.
- * Граф живёт в Pinia-сторах с синтезированным viewer-доступом (бэкенд
- * отдаёт публичный канвас без поля access), поэтому read-only ветки
- * useAccessGuard и фильтры/димминг работают как на обычном канвасе.
- * Заметки открываются попапом (SharedNoteModal), состояние синхронизируется
- * с query ?note=<id> — обновление страницы сохраняет открытую заметку.
- */
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
@@ -52,20 +40,13 @@ const route = useRoute()
 const router = useRouter()
 const auth = useAuthStore()
 
-/** Гостевое меню: кнопка-аватарка «G» вместо кнопки «Войти». */
 const guestMenuItems = computed<MenuItem[]>(() => [
   { label: t('nav.login'), onSelect: () => void router.push({ name: 'login' }) },
   { label: t('nav.register'), onSelect: () => void router.push({ name: 'register' }) },
 ])
 
-/** Меню авторизованного пользователя: канвасы, профиль, выход. */
 const userMenuItems = useUserMenuItems()
 
-/**
- * Публичная ссылка открывается и залогиненным пользователем (тот же браузер):
- * пока сессия не восстановлена — гостевое меню, после refresh-cookie —
- * аватарка и пункты «Канвасы»/«Профиль»/«Выход».
- */
 const avatarMenuItems = computed<MenuItem[]>(() =>
   auth.isAuthenticated ? userMenuItems.value : guestMenuItems.value
 )
@@ -73,21 +54,15 @@ const avatarMenuItems = computed<MenuItem[]>(() =>
 const canvasStore = useCanvasStore()
 const notesStore = useNotesStore()
 
-/** Экран «неподдерживаемое разрешение»: окно уже 236px или ниже 420px. */
 const unsupportedResolution = useUnsupportedResolution()
 
 const loading = ref(true)
 const error = ref<ApiError | null>(null)
 let loadSequence = 0
 
-/**
- * Slug не найден / канвас не public (бэкенд отдаёт 404 и на битый slug) —
- * рендерим полноценную страницу 404 вместо канваса, URL не меняем.
- */
 const isNotFound = computed(() => error.value?.status === 404)
 
 const slug = computed(() => String(route.params.slug ?? ''))
-/** Активный канвас из стора: после load() — синтезированный viewer-граф. */
 const graph = computed(() => canvasStore.canvas)
 
 async function load(): Promise<void> {
@@ -104,8 +79,6 @@ async function load(): Promise<void> {
   try {
     const next = await sharedApi.canvas(slug.value)
     if (sequence !== loadSequence) return
-    // SharedService::canvas убирает поле access — синтезируем viewer-доступ,
-    // иначе useAccessGuard упадёт/запретит read-only ветки.
     canvasStore.canvas = {
       ...next.canvas,
       access: { level: 'public', publicSlug: slug.value, myRole: 'viewer' },
@@ -122,7 +95,6 @@ async function load(): Promise<void> {
   }
 }
 
-/** Selected/hovered ноды — подсветка рёбер (useGraph). */
 const selectedNodeId = ref<string | null>(null)
 const hoveredNodeId = ref<string | null>(null)
 
@@ -139,7 +111,6 @@ const canvasSearchRef = ref<InstanceType<typeof CanvasSearch> | null>(null)
 const tagMenuOpen = ref(false)
 const importanceMenuOpen = ref(false)
 
-/** Мобильный режим (≤767px) — влияет на видимость строки поиска. */
 const isNarrow = ref(false)
 const narrowMediaQuery =
   typeof window !== 'undefined' ? window.matchMedia('(max-width: 767px)') : null
@@ -148,7 +119,6 @@ const syncNarrow = () => {
   updateSearchVisibility()
 }
 
-/** Строка поиска: на мобильном прячем, если ей остаётся меньше 100px. */
 const headerRowRef = ref<HTMLElement | null>(null)
 const searchHidden = ref(false)
 let headerResizeObserver: ResizeObserver | null = null
@@ -167,10 +137,6 @@ const updateSearchVisibility = () => {
   searchHidden.value = available < 100
 }
 
-/**
- * Локальный поиск по заголовкам и тегам: авторизованный canvasApi.search
- * анониму недоступен, поэтому ищем по уже загруженному графу.
- */
 async function localSearch(query: string): Promise<SearchHit[]> {
   const needle = query.trim().toLowerCase()
   if (!needle) return []
@@ -193,11 +159,8 @@ function onSearchSelect(nodeId: string): void {
   })
 }
 
-/* --- Открытие заметки: попап + query ?note=<id> ------------------------- */
-
 const openNoteId = ref<string | null>(null)
 const modalOpen = computed(() => openNoteId.value !== null)
-/** Попап остаётся смонтированным после первого открытия (анимация закрытия). */
 const modalMounted = ref(false)
 
 function syncOpenNoteFromQuery(): void {
@@ -228,8 +191,6 @@ watch(openNoteId, (id) => {
   if (id) modalMounted.value = true
 })
 
-/* --- Выделение/ховер нод ---------------------------------------------- */
-
 function onPaneClick(): void {
   selectedNodeId.value = null
   notesStore.select(null)
@@ -247,8 +208,6 @@ function onNodeFocus(nodeId: string): void {
 function onNodeHover(nodeId: string | null): void {
   hoveredNodeId.value = nodeId
 }
-
-/* --- Контекстное меню (read-only: «Открыть» / «Зум в центр») ----------- */
 
 const contextMenu = useContextMenu<MenuContext>()
 const contextMenuRef = ref<InstanceType<typeof ContextMenu> | null>(null)
@@ -326,8 +285,6 @@ function onNodeContextMenu(payload: { event: MouseEvent; nodeId: string }): void
   contextMenu.open(payload.event, { kind: 'node', nodeId: payload.nodeId })
 }
 
-/* --- Горячие клавиши (Esc/Ctrl+F; Del выключен правами) ---------------- */
-
 useCanvasHotkeys({
   contextMenuOpen: () => contextMenu.state.open,
   closeContextMenu: () => contextMenu.close(),
@@ -342,11 +299,7 @@ useCanvasHotkeys({
   onDeleteSelected: noop,
 })
 
-/* --- Жизненный цикл ---------------------------------------------------- */
-
 onMounted(() => {
-  // Тихое восстановление сессии по refresh-cookie (паттерн TheSiteHeader):
-  // гость остаётся гостем, залогиненный получает аватарку и своё меню.
   void auth.ensureRestored()
   syncOpenNoteFromQuery()
   void load()
@@ -357,8 +310,6 @@ onMounted(() => {
   updateSearchVisibility()
 })
 
-/* Шапка монтируется заново после экрана неподдерживаемого разрешения —
-   подключаем наблюдатель её размеров к новому элементу. */
 watch(unsupportedResolution, async (unsupported) => {
   if (unsupported) return
   await nextTick()
@@ -368,7 +319,6 @@ watch(unsupportedResolution, async (unsupported) => {
   updateSearchVisibility()
 })
 
-// Смена slug (навигация между публичными канвасами) перезагружает граф.
 watch(
   () => route.params.slug,
   () => {
@@ -376,7 +326,6 @@ watch(
   }
 )
 
-// Клик по ссылке/браузерная «назад» меняет query — синхронизируем попап.
 watch(() => route.query.note, syncOpenNoteFromQuery)
 
 onBeforeUnmount(() => {
@@ -384,19 +333,14 @@ onBeforeUnmount(() => {
   headerResizeObserver?.disconnect()
   headerResizeObserver = null
   loadSequence += 1
-  // Публичный граф не должен жить дальше страницы (читаемые ветки guard).
   canvasStore.clear()
 })
 </script>
 
 <template>
-  <!-- Несуществующая/приватная публичная ссылка — полноценная страница 404
-       на весь экран (URL /shared/canvas/<slug> сохраняется). -->
   <NotFoundPage v-if="isNotFound" />
 
   <div v-else class="canvas-view" :class="{ 'canvas-view--unsupported': unsupportedResolution }">
-    <!-- Неподдерживаемое разрешение (окно < 236px или < 420px):
-         только кнопка на главную/«Войти» и сообщение. -->
     <template v-if="unsupportedResolution">
       <div class="canvas-view__topbar">
         <header class="canvas-view__header">
@@ -419,7 +363,6 @@ onBeforeUnmount(() => {
     </template>
 
     <template v-else>
-      <!-- Unified canvas header: brand | search | actions (как CanvasViewPage) -->
       <div class="canvas-view__topbar">
         <header ref="headerRowRef" class="canvas-view__header">
           <div class="canvas-view__header-start">
@@ -447,8 +390,6 @@ onBeforeUnmount(() => {
           </div>
         </header>
 
-        <!-- Второй хэдер: слева название канваса, справа бейдж публичного
-             просмотра — паритет с флагом доступа на обычном канвасе. -->
         <div v-if="graph" class="canvas-view__subheader">
           <div class="canvas-view__canvas-name">
             <h1 class="canvas-view__title">{{ graph.title }}</h1>
@@ -457,12 +398,10 @@ onBeforeUnmount(() => {
         </div>
       </div>
 
-      <!-- Loading -->
       <div v-if="loading" class="canvas-view__board canvas-view__board--loading" aria-busy="true">
         <div class="canvas-view__skeleton" />
       </div>
 
-      <!-- Error (не-404: сеть/сервер — с кнопкой повтора) -->
       <div v-else-if="error" class="canvas-view__error">
         <p class="canvas-view__error-title">{{ t('shared.canvasLoadError') }}</p>
         <p class="canvas-view__error-text">{{ error.message }}</p>
@@ -474,7 +413,6 @@ onBeforeUnmount(() => {
         </div>
       </div>
 
-      <!-- Graph -->
       <div v-else class="canvas-view__board">
         <CanvasBoard
           ref="boardRef"
@@ -489,7 +427,6 @@ onBeforeUnmount(() => {
           @node-focus="onNodeFocus"
           @node-hover="onNodeHover"
         >
-          <!-- Пустой публичный канвас -->
           <div v-if="visibleNodes.length === 0" class="canvas-view__empty">
             <p class="canvas-view__empty-title">{{ t('shared.noPublicNotes') }}</p>
           </div>
@@ -505,7 +442,6 @@ onBeforeUnmount(() => {
         />
       </div>
 
-      <!-- Публичная заметка — read-only попап, состояние в query ?note= -->
       <SharedNoteModal
         v-if="modalMounted"
         :open="modalOpen"

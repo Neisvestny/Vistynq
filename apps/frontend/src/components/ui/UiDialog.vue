@@ -18,11 +18,8 @@ import { isEventOnToast } from '@/lib/toastLayer'
 const props = defineProps<{
   title?: string
   description?: string
-  /** Controlled mode. If omitted, dialog manages its own open state (trigger slot). */
   open?: boolean
-  /** Keep the dialog open during an in-flight submit. */
   busy?: boolean
-  /** Additional CSS classes for DialogContent (e.g., for min-height). */
   contentClass?: string
 }>()
 
@@ -33,14 +30,8 @@ const emit = defineEmits<{
 const { t } = useI18n()
 
 const slots = useSlots()
-/** Reka.UI подставляет aria-describedby на несуществующий id без описания. */
 const hasDescription = computed(() => Boolean(props.description || slots.description))
 
-/**
- * Vue castira otsutstvuyushchiy Boolean-prop v false, poetomu `props.open !== undefined`
- * vsegda true i nekontroliruemyy dialog nikogda ne otkryvaetsya. Smotrim nalicie
- * proda v originalnom vnode — tam ego net, esli <UiDialog> ispolzuetsya bez :open.
- */
 const instance = getCurrentInstance()
 const isControlled = computed(() => instance?.vnode.props != null && 'open' in instance.vnode.props)
 const rootProps = computed(() =>
@@ -66,10 +57,6 @@ function onDismiss(event: { preventDefault: () => void }) {
   event.preventDefault()
 }
 
-/**
- * Тосты лежат вне слоя диалога: reka-ui трактует pointerdown по ним как
- * клик снаружи и закрыл бы модалку вместе с уведомлением.
- */
 function onPointerDownOutside(event: PointerDownOutsideEvent) {
   if (isEventOnToast(event)) {
     event.preventDefault()

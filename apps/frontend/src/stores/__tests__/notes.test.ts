@@ -132,7 +132,6 @@ describe('notes store', () => {
     expect(store.getNodeById('a')).toBe(beforeA)
     expect(store.getNodeById('b')).toBe(beforeB)
 
-    // явный null — возврат к авто-высоте
     store.updateNodeGeometry('b', { height: null })
     expect(store.getNodeById('b')?.height).toBeNull()
   })
@@ -144,10 +143,8 @@ describe('notes store', () => {
       node('b', { importance: 5 }),
       node('c', { importance: 3 }),
     ])
-    // Архив в граф не попадает вовсе, поэтому видимы все загруженные ноды.
     expect(store.visibleNodes.map((n) => n.id)).toEqual(['a', 'b', 'c'])
 
-    // Важность не прячет ноды — они остаются видимыми (гаснут в useGraph).
     store.setImportanceEnabled(1, false)
     expect(store.visibleNodes.map((n) => n.id)).toEqual(['a', 'b', 'c'])
     expect(store.visibleNodeIds).toEqual(new Set(['a', 'b', 'c']))
@@ -200,23 +197,19 @@ describe('notes store', () => {
     store.toggleHighlightTag('blue')
     expect(store.highlightTagNames).toEqual(['red', 'blue'])
 
-    // Переименование тега обновляет отмеченное имя.
     store.renameTagInNodes('red', 'krasnoe')
     expect(store.highlightTagNames).toEqual(['krasnoe', 'blue'])
 
-    // Удаление тега снимает его галочку.
     store.removeTagFromNodes('krasnoe')
     expect(store.highlightTagNames).toEqual(['blue'])
 
     store.resetFilters()
     expect(store.highlightTagNames).toEqual([])
 
-    // clear() тоже сбрасывает (уход с канваса).
     store.toggleHighlightTag('blue')
     store.clear()
     expect(store.highlightTagNames).toEqual([])
 
-    // Кнопка «Сбросить» в меню тегов снимает только галочки.
     store.toggleHighlightTag('red')
     store.setImportanceEnabled(3, false)
     store.resetHighlightTags()

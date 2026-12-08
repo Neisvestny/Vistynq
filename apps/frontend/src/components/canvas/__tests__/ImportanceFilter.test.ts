@@ -10,12 +10,8 @@ import ImportanceFilter from '../ImportanceFilter.vue'
 
 let pinia: Pinia
 
-// Порталы и attachTo-хосты иначе переживают тест и уводят activeElement следующего.
 enableAutoUnmount(afterEach)
 
-/** UiTooltip требует TooltipProvider (в приложении — App.vue).
- *  Хост держит локальную копию v-model: без неё emit('update:open') никуда
- *  не ведёт (props.open от test-utils не меняется) и панель не размонтируется. */
 const Host = defineComponent({
   name: 'ImportanceFilterHost',
   inheritAttrs: false,
@@ -104,7 +100,6 @@ describe('ImportanceFilter: кнопка «Сбросить»', () => {
 })
 
 describe('ImportanceFilter: фокус при открытии', () => {
-  /** attachTo: jsdom ставит activeElement только для элементов в document. */
   function mountAttached(): VueWrapper {
     return mount(Host, {
       props: { open: false },
@@ -120,8 +115,6 @@ describe('ImportanceFilter: фокус при открытии', () => {
 
     const panel = host.find('.importance-filter')
     expect(panel.exists()).toBe(true)
-    // «Сбросить» отключена по умолчанию: раньше .focus() на ней был no-op
-    // и фокус оставался на триггере — вне панели.
     expect(document.activeElement).not.toBe(host.find('.importance-filter__reset').element)
     expect(panel.element.contains(document.activeElement)).toBe(true)
     expect(document.activeElement?.tagName).toBe('INPUT')
@@ -188,7 +181,6 @@ describe('ImportanceFilter: Esc закрывает панель', () => {
     await flushPromises()
     expect(host.find('.importance-filter').exists()).toBe(false)
 
-    // Повторный Esc — ранний выход, ничего не падает.
     document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
     await flushPromises()
     expect(host.find('.importance-filter').exists()).toBe(false)

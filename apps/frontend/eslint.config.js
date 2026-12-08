@@ -64,6 +64,9 @@ export default tseslint.config(
         parser: tseslint.parser,
       },
     },
+    rules: {
+      'no-empty': ['error', { allowEmptyCatch: true }],
+    },
   },
   {
     name: 'app/prettier-compat',

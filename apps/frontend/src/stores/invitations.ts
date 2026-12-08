@@ -1,7 +1,3 @@
-/**
- * Входящие приглашения для дашборда (docs/architecture.md §stores, R16).
- * Доступ выдаётся только после явного accept.
- */
 import { ref } from 'vue'
 import { defineStore } from 'pinia'
 import { invitationsApi } from '@/api/invitations'
@@ -30,9 +26,6 @@ export const useInvitationsStore = defineStore('invitations', () => {
     }
   }
 
-  /**
-   * Принимает приглашение. Ошибка НЕ глотается — DashboardPage показывает тост.
-   */
   async function accept(id: string): Promise<AcceptInvitationResult> {
     if (busyId.value) throw new Error('invitation action already in progress')
     busyId.value = id
@@ -45,9 +38,6 @@ export const useInvitationsStore = defineStore('invitations', () => {
     }
   }
 
-  /**
-   * Отклоняет приглашение. Ошибка НЕ глотается — DashboardPage показывает тост.
-   */
   async function decline(id: string): Promise<void> {
     if (busyId.value) return
     busyId.value = id

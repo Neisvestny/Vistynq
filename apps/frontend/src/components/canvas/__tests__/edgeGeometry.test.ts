@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { rectEntryPoint, rectExitPoint } from '../edges/edgeGeometry'
 
-/** Прямоугольник карточки-цели: левый верхний угол (60, 20), размер 40×60. */
 const rect = { x: 60, y: 20, width: 40, height: 60 }
 
 describe('rectEntryPoint: вход отрезка в карточку цели', () => {
@@ -57,7 +56,6 @@ describe('rectEntryPoint: фолбэки (null → рисуем полный о�
 })
 
 describe('rectExitPoint: выход отрезка из карточки-источника', () => {
-  /** Карточка-источник слева: левый верхний угол (0, 20), размер 40×60, центр (20, 50). */
   const sourceRect = { x: 0, y: 20, width: 40, height: 60 }
 
   it('горизонтальный отрезок из центра выходит в правый край', () => {

@@ -90,7 +90,6 @@ async function mountModal(noteId = ID_A): Promise<VueWrapper> {
       plugins: [createTestI18n(), pinia],
       stubs: {
         MarkdownEditor: true,
-        // UiTooltip требует TooltipProvider (в приложении — App.vue).
         UiTooltip: { template: '<span class="ui-tooltip-stub"><slot /></span>' },
       },
     },
@@ -104,7 +103,6 @@ function openLink(noteId: string): void {
   wrapper?.findComponent(MarkdownEditor).vm.$emit('open-link', { noteId })
 }
 
-/** Кнопки и текст живут в Teleport — ищем по document, а не по wrapper. */
 function backButton(): HTMLElement | null {
   return document.querySelector('button[aria-label="К предыдущей заметке"]')
 }
@@ -133,7 +131,6 @@ beforeEach(() => {
   pinia = createPinia()
   setActivePinia(pinia)
   getNote.mockImplementation((id: string) => Promise.resolve(NOTES[id]))
-  // Фолбэк резолва ссылки требует активный канвас.
   useCanvasStore(pinia).canvas = {
     id: 'c-1',
     title: 'Тестовый канвас',
@@ -197,7 +194,6 @@ describe('NoteEditorModal: переходы по [[wikilink]]', () => {
     await flushPromises()
     expect(backButton()).toBeTruthy()
 
-    // Родитель подставил заметку сам (двойной клик по ноде на канвасе).
     await w.setProps({ noteId: ID_A })
     await flushPromises()
 
@@ -358,8 +354,6 @@ describe('NoteEditorModal: режим «Только чтение»', () => {
   })
 
   it('правка тела (фантомная) не даёт промпта о несохранённых изменениях', async () => {
-    // Read-only не может иметь несохранённых правок: даже если v-model
-    // пришёл с изменённым телом (TrailingNode-фантом), черновик чист.
     getNote.mockImplementation((id: string) => Promise.resolve({ ...NOTES[id], myRole: 'viewer' }))
 
     const w = await mountModal(ID_A)
@@ -410,7 +404,6 @@ describe('NoteEditorModal: архивная заметка', () => {
 })
 
 describe('NoteEditorModal: кнопки футера', () => {
-  /** Делает черновик «грязным», меняя название через реальный инпут. */
   async function makeDirty(title = 'Новый заголовок'): Promise<void> {
     const input = titleInput()
     input!.value = title

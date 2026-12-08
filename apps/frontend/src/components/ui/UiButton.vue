@@ -8,9 +8,7 @@ const props = withDefaults(
     type?: 'button' | 'submit' | 'reset'
     disabled?: boolean
     href?: string
-    /** Vnutrenniy marshrut (vue-router) vmesto href. */
     to?: string
-    /** Kvadratnaya knopka-ikonka bez teksta (nuzhen aria-label). */
     icon?: boolean
   }>(),
   {
@@ -31,7 +29,6 @@ const classes = () => [
   { 'ui-btn--icon': props.icon },
 ]
 
-/** RouterLink/<a> have no disabled attribute — block activation explicitly. */
 function onClick(event: MouseEvent) {
   if (!props.disabled) return
   event.preventDefault()

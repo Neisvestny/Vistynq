@@ -18,12 +18,7 @@ const props = withDefaults(
     open?: boolean
     side?: 'left' | 'right'
     title?: string
-    /** Wide panel for lists with tags and buttons (archive, R29). */
     wide?: boolean
-    /**
-     * Do not close the panel automatically (Esc/click outside/✕), but request
-     * close via `close-request` event. Used by note editor with unsaved draft (R28).
-     */
     preventClose?: boolean
   }>(),
   {
@@ -72,10 +67,6 @@ function onDismiss(event: { preventDefault: () => void }): void {
   emit('close-request')
 }
 
-/**
- * Тосты лежат вне слоя панели: reka-ui трактует клик/фокус по ним как
- * взаимодействие снаружи и закрыл бы sheet вместе с уведомлением.
- */
 function onOutsideInteraction(event: PointerDownOutsideEvent | FocusOutsideEvent): void {
   if (isEventOnToast(event)) {
     event.preventDefault()

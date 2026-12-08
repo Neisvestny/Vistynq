@@ -11,11 +11,6 @@ export interface WikiLinkAttrs {
 }
 
 export interface WikiLinkOptions {
-  /**
-   * Реактивная карта «цель => статус» для цвета и подсказки капсулы
-   * (useWikiLinkStatuses). Чип читает её через extension.options —
-   * VueNodeViewRenderer не пробрасывает свои componentProps.
-   */
   linkStatus: Ref<Map<string, LinkTargetStatus>> | null
 }
 
@@ -92,7 +87,6 @@ export const WikiLink = Node.create<WikiLinkOptions>({
     }
   },
 
-  // @tiptap/markdown integration (v3)
   markdownTokenizer: {
     name: 'wikiLink',
     level: 'inline',

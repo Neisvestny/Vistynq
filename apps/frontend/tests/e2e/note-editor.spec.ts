@@ -1,16 +1,6 @@
 import { test, expect } from '@playwright/test'
 import type { APIRequestContext, BrowserContext, Locator, Page } from '@playwright/test'
 
-/**
- * R28 — редактор заметки (по центру, `.note-dialog`): открытие двойным кликом
- * по ноде, манифест + markdown-тело, сохранение на API, прокрутка тела
- * со «липким» футером и guard на закрытие с несохранённым черновиком.
- *
- * Сессия браузера — API-логин через context.request (общий cookie-jar с
- * страницей), данные создаются через API, чтобы тест не зависел от UI-шагов
- * создания канваса/заметки. fullyParallel=false в playwright.config.ts —
- * состояние воркера безопасно.
- */
 test.describe('note editor (R28)', () => {
   const API_BASE = 'http://localhost:8000/api/v1'
   const MAILPIT_API = 'http://127.0.0.1:8025'
@@ -78,8 +68,6 @@ test.describe('note editor (R28)', () => {
     ).toBe(true)
   }
 
-  // Длинное тело — прокрутка `.note-dialog__body` в layout-тесте не должна
-  // зависеть от порядка тестов: соседний тест может затереть тело коротким.
   const LONG_BODY = Array.from(
     { length: 40 },
     (_, i) => `Абзац ${i + 1}. ${'Содержимое заметки для прокрутки тела редактора. '.repeat(3)}`
@@ -140,8 +128,6 @@ test.describe('note editor (R28)', () => {
         )
         const footerRect = footer?.getBoundingClientRect()
         const saveRect = save?.getBoundingClientRect()
-        // Стикер properties на ≥1280px намеренно выходит за правую границу
-        // диалога (см. NoteEditorModal) — его не считаем «вылезшим» контентом.
         const outside = Array.from(panel.querySelectorAll('*'))
           .filter((element) => !element.closest('.note-editor__properties'))
           .filter((element) => {
@@ -203,12 +189,9 @@ test.describe('note editor (R28)', () => {
     await page.keyboard.type('## Новый раздел\n\nТекст из редактора R28')
 
     await expect(sheet.getByText('Есть несохранённые изменения')).toBeVisible()
-    // Пилюля статуса меняется на «Сохранение…» сразу по клику, поэтому ждём
-    // именно ответ PUT тела, а не исчезновения подсказки о несохранённости.
     const putBody = page.waitForResponse(
       (r) => r.request().method() === 'PUT' && r.url().includes(`/notes/${ids.noteId}/body`)
     )
-    // «Сохранить» (а не «Сохранить и закрыть») — попап остаётся открытым.
     await sheet.getByRole('button', { name: 'Сохранить', exact: true }).click()
     expect((await putBody).status(), 'PUT /notes/:id/body').toBe(200)
 
@@ -249,8 +232,6 @@ test.describe('note editor (R28)', () => {
     await loginViaApi(context)
     const ids = await ensureNote(request)
 
-    // Соседний тест мог сохранить короткое тело — восстанавливаем длинное
-    // до открытия редактора, иначе прокрутка `.note-dialog__body` не возникает.
     await putLongBody(request, ids.noteId)
 
     await page.setViewportSize({ width: 1280, height: 720 })
@@ -259,8 +240,6 @@ test.describe('note editor (R28)', () => {
 
     const sheet = await openEditor(page)
     await expect(sheet.locator('.note-dialog__title')).toHaveCSS('text-overflow', 'ellipsis')
-    // Тело редактора рендерится только после загрузки заметки (v-else-if="detail"),
-    // иначе прокрутка меряется по скелетону «Загрузка…» и падает.
     await expect(sheet.locator('.markdown-editor')).toBeVisible()
     await expect(sheet.getByText('Абзац 40')).toBeVisible()
     await expectEditorLayout(page)
@@ -280,7 +259,6 @@ test.describe('note editor (R28)', () => {
     await sheet.getByPlaceholder('Название заметки').fill('Черновик без сохранения')
     await expect(sheet.getByText('Есть несохранённые изменения')).toBeVisible()
 
-    // ✕ в шапке: черновик грязный — вместо закрытия UiDialog с подтверждением.
     await sheet.getByRole('button', { name: 'Закрыть', exact: true }).click()
 
     const confirm = page

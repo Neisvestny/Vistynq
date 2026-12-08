@@ -1,12 +1,4 @@
 <script setup lang="ts">
-/**
- * Centered note editor dialog shell.
- *
- * Reka UI supplies the modal semantics: focus trap, body scroll lock,
- * background pointer blocking and aria-modal. This wrapper adds the note
- * editor's size/animations and routes every dismissal through
- * `close-request` when the draft must not be lost.
- */
 import { ref, watch } from 'vue'
 import {
   DialogContent,
@@ -24,26 +16,10 @@ import { isEventOnToast } from '@/lib/toastLayer'
 const props = withDefaults(
   defineProps<{
     open?: boolean
-    /** Route Esc/backdrop/✕ through `close-request` instead of closing directly. */
     preventClose?: boolean
-    /** Показать кнопку «назад» (есть история переходов по ссылкам). */
     canGoBack?: boolean
-    /**
-     * Справа висит «стикер» properties (только режим правки): диалог смещается
-     * влево, чтобы остаться по центру оставшейся области. В read-only
-     * стикера нет — сдвиг отключается, диалог ровно по центру.
-     */
     stickyProperties?: boolean
-    /**
-     * Нижний футер (кнопки действий). В read-only сохранение бессмысленно —
-     * модалка его не показывает вообще, а не пустой полоской.
-     */
     showFooter?: boolean
-    /**
-     * Режим просмотра: диалог растёт по контенту заметки до потолка
-     * max-height, а не занимает фиксированные 85dvh — маленькая заметка
-     * не оставляет пустоты. В режиме правки не передаётся.
-     */
     autoHeight?: boolean
   }>(),
   {
@@ -59,7 +35,6 @@ const props = withDefaults(
 const emit = defineEmits<{
   'update:open': [value: boolean]
   'close-request': []
-  /** Вернуться на предыдущую заметку в истории переходов. */
   back: []
 }>()
 
@@ -95,10 +70,6 @@ function onDismiss(event: { preventDefault: () => void }): void {
   emit('close-request')
 }
 
-/**
- * Тосты лежат вне слоя диалога: reka-ui трактует pointerdown по ним как
- * клик снаружи и закрыл бы редактор вместе с уведомлением.
- */
 function onPointerDownOutside(event: PointerDownOutsideEvent): void {
   if (isEventOnToast(event)) {
     event.preventDefault()
@@ -144,7 +115,6 @@ function onCloseAutoFocus(event: Event): void {
               <slot name="status" />
             </div>
             <div class="note-dialog__actions">
-              <!-- Кнопка «назад»: только когда есть история переходов по ссылкам. -->
               <UiTooltip v-if="canGoBack" :label="t('note.backTooltip')">
                 <button
                   type="button"
@@ -199,12 +169,6 @@ function onCloseAutoFocus(event: Event): void {
   height: 85vh;
   height: min(85dvh, 900px);
   max-height: calc(100dvh - 3rem);
-  /* visible: aside properties на широких экранах выходит за правую границу
-     диалога как стикер (см. NoteEditorModal, @media min-width 1280px;
-     только режим правки — в read-only стикера нет, см. stickyProperties).
-     Постоянный transform делает диалог содержащим блоком для absolutely-
-     позиционированных потомков, поэтому overflow:hidden обрезал бы стикер;
-     скругления углов держат header/footer (overflow:hidden + radius inherit). */
   overflow: visible;
   border: 1px solid var(--color-border);
   border-radius: var(--radius-lg);
@@ -213,11 +177,6 @@ function onCloseAutoFocus(event: Event): void {
   transform: translate(-50%, -50%);
 }
 
-/* Режим просмотра (autoHeight): попап подстраивается под высоту заметки —
-   растёт по контенту до потолка, тот же, что у режима правки
-   (min(85dvh, 900px)). Header/footer остаются закреплёнными
-   (flex: 0 0 auto), body сжимается и скроллится при упирании в потолок
-   (flex: 1 1 auto + min-height: 0 + overflow-y: auto). */
 .note-dialog--auto-height {
   height: auto;
   max-height: min(85dvh, 900px, calc(100dvh - 3rem));
@@ -230,9 +189,6 @@ function onCloseAutoFocus(event: Event): void {
   gap: var(--space-3);
   min-height: 4rem;
   padding: var(--space-3) var(--space-5);
-  /* Наследует верхние скругления диалога: общий overflow:hidden у него убран
-     (см. .note-dialog) — без этого углы header были бы «квадратными».
-     Нижние углы остаются прямыми — divider не должно «выкатываться». */
   overflow: hidden;
   border-bottom: 1px solid var(--color-border);
   border-radius: var(--radius-lg) var(--radius-lg) 0 0;
@@ -312,14 +268,11 @@ function onCloseAutoFocus(event: Event): void {
   justify-content: space-between;
   gap: var(--space-3);
   padding: var(--space-3) var(--space-5);
-  /* Как у header: держит нижние скругления диалога, верхние — прямые. */
   overflow: hidden;
   border-top: 1px solid var(--color-border);
   border-radius: 0 0 var(--radius-lg) var(--radius-lg);
   background: var(--color-surface);
 }
-
-/* Animations ------------------------------------------------------------- */
 
 .note-dialog-overlay-enter-active,
 .note-dialog-overlay-leave-active {
@@ -349,8 +302,6 @@ function onCloseAutoFocus(event: Event): void {
   transform: translate(-50%, -50%) scale(0.96);
 }
 
-/* Responsive ------------------------------------------------------------- */
-
 @media (max-width: 820px) {
   .note-dialog {
     width: calc(100vw - 1.5rem);
@@ -358,8 +309,6 @@ function onCloseAutoFocus(event: Event): void {
     max-height: none;
   }
 
-  /* Как и на десктопе: авто-высота в режиме просмотра перекрывает
-     базовые height/max-height этого же блока (правило идёт после). */
   .note-dialog--auto-height {
     height: auto;
     max-height: calc(100dvh - 1.5rem);
@@ -385,8 +334,6 @@ function onCloseAutoFocus(event: Event): void {
     border-radius: 0;
   }
 
-  /* Режим просмотра: не во весь экран, а по контенту до 100dvh —
-     с рамкой и скруглениями, раз диалог больше не «на весь экран». */
   .note-dialog--auto-height {
     height: auto;
     max-height: 100dvh;
@@ -421,12 +368,6 @@ function onCloseAutoFocus(event: Event): void {
   }
 }
 
-/* Стикер properties: освобождаем справа ~330px (300px блок + зазоры) и
-   сдвигаем диалог влево, чтобы он оставался по центру оставшейся области.
-   В read-only (note-dialog--no-sticker) стикера нет — сдвиг отключён,
-   диалог остаётся по центру экрана.
-   Брейкпоинт обязан совпадать с @media (min-width: 1280px)
-   в NoteEditorModal.vue. */
 @media (min-width: 1280px) {
   .note-dialog:not(.note-dialog--no-sticker) {
     left: calc(50% - 165px);

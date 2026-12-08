@@ -37,7 +37,6 @@ const panelEl = ref<HTMLElement | null>(null)
 const busyTagId = ref<string | null>(null)
 const creating = ref(false)
 
-/** Пресеты палитры: mid-тона, читаются и на светлом, и на тёмном фоне. */
 const PALETTE_COLORS = [
   '#64748b',
   '#ef4444',
@@ -60,8 +59,6 @@ const PALETTE_COLORS = [
 const isOpen = computed(() => props.open)
 const tags = computed(() => canvasStore.tags)
 
-// Панель не вылезает за экран: зажимается к краям вьюпорта и переворачивается
-// над триггером, если снизу не хватает места (на мобильном — CSS из screens.css).
 const { panelStyle } = usePopoverPosition({
   open: isOpen,
   root: rootEl,
@@ -70,18 +67,11 @@ const { panelStyle } = usePopoverPosition({
   align: 'end',
 })
 
-/**
- * Фокус в инпуте имени (черновик — в editName) и открытая палитра:
- * по одному на панель. Пока editingNameId задан, value инпута берётся
- * из черновика, иначе — из имени в сторе.
- */
 const editingNameId = ref<string | null>(null)
 const editName = ref('')
 const paletteId = ref<string | null>(null)
 
 function setOpen(value: boolean) {
-  // Закрытие при открытом инпуте: blur не успевает (панель размонтируется по
-  // pointerdown) — коммитим правку вручную.
   if (!value) commitPendingRename()
   emit('update:open', value)
   if (!value) emit('close')
@@ -95,14 +85,10 @@ function countNotesWithTag(name: string): number {
   return notesStore.nodes.reduce((acc, node) => acc + (node.tags.includes(name) ? 1 : 0), 0)
 }
 
-/** Let the page flush pending geometry and refresh the graph as one operation. */
 function refreshGraph(): void {
   emit('changed')
 }
 
-// --- Создание ---
-
-/** «тег1», «tag2»… — первый свободный номер с учётом существующих имён. */
 function nextAutoName(): string {
   const prefix = t('tags.autoNamePrefix')
   const existing = new Set(canvasStore.tags.map((tag) => tag.name.trim().toLowerCase()))
@@ -130,9 +116,6 @@ async function createTag() {
   }
 }
 
-// --- Переименование (имя тега — всегда инпут, отдельной кнопки нет) ---
-
-/** Вернуть фокус на кнопку палитры строки тега после её закрытия. */
 function focusPaletteButton(tagId: string): void {
   void nextTick(() => {
     panelEl.value
@@ -141,7 +124,6 @@ function focusPaletteButton(tagId: string): void {
   })
 }
 
-/** Фокус в инпуке имени: черновик = текущее имя, всё выделено под замену. */
 function beginEdit(tag: Tag, event: FocusEvent): void {
   if (!canEditCanvas.value) return
   paletteId.value = null
@@ -157,16 +139,12 @@ function isDuplicateName(name: string, excludeId: string): boolean {
   )
 }
 
-/** Откат черновика к имени из стора, если инпут этого тега ещё активен. */
 function revertDraft(tag: Tag): void {
   if (editingNameId.value === tag.id) editName.value = tag.name
 }
 
-/** Enter/blur: применяем; пусто или дубликат — предупреждение и откат. */
 async function saveRename(tag: Tag): Promise<void> {
-  // read-only канвас: инпут не рендерится (defense-in-depth на случай гонки).
   if (!canEditCanvas.value) return
-  // Уже идёт запрос по этому тегу (blur во время сохранения).
   if (busyTagId.value === tag.id) return
   const name = editName.value.trim()
 
@@ -200,19 +178,12 @@ async function saveRename(tag: Tag): Promise<void> {
   }
 }
 
-/** Потеря фокуса инпутом имени: черновик закрыт — коммитим. */
 function onNameBlur(tag: Tag): void {
-  // Панель закрыли вручную — черновик уже закоммичен, второй запрос не нужен.
   if (editingNameId.value !== tag.id) return
   editingNameId.value = null
   void saveRename(tag)
 }
 
-/**
- * Enter: применить и выйти из фокуса. Коммит делаем здесь и сбрасываем
- * черновик до вызова — иначе blur отправил бы второй запрос; blur после
- * этого ничего не делает (editingNameId уже пуст).
- */
 function onNameEnter(tag: Tag, event: KeyboardEvent): void {
   const input = event.target as HTMLInputElement
   if (editingNameId.value === tag.id) {
@@ -222,35 +193,25 @@ function onNameEnter(tag: Tag, event: KeyboardEvent): void {
   input.blur()
 }
 
-/**
- * Esc в инпуте: черновик изменён — откат и остаёмся в поле; чист —
- * пусть всплывёт к панели и закроет меню тегов.
- */
 function onNameEsc(tag: Tag, event: KeyboardEvent): void {
   if (editingNameId.value !== tag.id || editName.value.trim() === tag.name) return
   event.stopPropagation()
   editName.value = tag.name
 }
 
-/** Коммит отложенной правки, если меню закрыли до blur. */
 function commitPendingRename(): void {
   const id = editingNameId.value
   if (!id) return
-  // Сбрасываем до вызова: blur при размонтировании инпута не должен
-  // отправить второй запрос.
   editingNameId.value = null
   const tag = tags.value.find((item) => item.id === id)
   if (tag) void saveRename(tag)
 }
-
-// --- Палитра ---
 
 function togglePalette(tag: Tag): void {
   if (!canEditCanvas.value) return
   const willOpen = paletteId.value !== tag.id
   paletteId.value = willOpen ? tag.id : null
   if (willOpen) {
-    // Список фиксированной высоты: палитра может быть ниже видимой области.
     void nextTick(() => {
       panelEl.value?.querySelector('.tag-menu__palette')?.scrollIntoView({ block: 'nearest' })
     })
@@ -290,9 +251,6 @@ function onCustomColor(tag: Tag, event: Event): void {
   void applyColor(tag, (event.target as HTMLInputElement).value)
 }
 
-// --- Удаление (своё меню подтверждения вместо window.confirm) ---
-
-/** Вопрос подтверждения — заголовок (label) меню на кнопке корзины. */
 function deleteMenuLabel(tag: Tag): string {
   return t('tags.deleteConfirm', { count: countNotesWithTag(tag.name) })
 }
@@ -325,22 +283,16 @@ async function performDelete(tag: Tag) {
   }
 }
 
-// --- Закрытие/клавиатура ---
-
 function onDocumentPointerDown(event: PointerEvent) {
   if (!isOpen.value) return
   const el = rootEl.value
   const target = event.target
   if (!(target instanceof Node)) return
-  // Меню подтверждения удаления рендерится в портале вне панели: клик по
-  // его пункту не должен закрыть панель тегов раньше, чем сработает onSelect.
   if (target instanceof Element && target.closest('.ui-menu__content')) return
   if (el && el.contains(target)) return
   setOpen(false)
 }
 
-/** Возврат фокуса на кнопку-триггер: сам <span> обёртки не фокусируется
- *  (нет tabindex) — иначе после закрытия фокус теряется на body. */
 function focusTrigger(): void {
   void nextTick(() => triggerEl.value?.querySelector<HTMLElement>('button')?.focus())
 }
@@ -348,18 +300,12 @@ function focusTrigger(): void {
 function onKeydown(event: KeyboardEvent) {
   if (event.key !== 'Escape' || !isOpen.value) return
   const target = event.target
-  // Меню подтверждения удаления рендерится в портале вне панели: его Esc
-  // закрывает сам reka-ui — панель тегов не трогаем (как в onDocumentPointerDown).
   if (target instanceof Element && target.closest('.ui-menu__content')) return
-  // Esc сначала закрывает палитру, затем всё меню. Esc в инпуте имени
-  // обрабатывается самим инпутом: изменённый черновик откатывается и
-  // событие не всплывает сюда.
   if (paletteId.value) {
     event.stopPropagation()
     closePalette()
     return
   }
-  // Жёсткий Esc: закрываем, пока панель открыта, — где бы ни был фокус.
   event.stopPropagation()
   setOpen(false)
   focusTrigger()
@@ -368,8 +314,6 @@ function onKeydown(event: KeyboardEvent) {
 watch(isOpen, (open, wasOpen) => {
   if (open) {
     void nextTick(() => {
-      // read-only: иконок-кнопок в строках нет, «Сбросить» может быть
-      // disabled — фокус на саму панель (tabindex=-1, как у dialog).
       const focusTarget =
         panelEl.value?.querySelector<HTMLElement>('button:not(:disabled), input:not(:disabled)') ??
         panelEl.value
@@ -435,8 +379,6 @@ onBeforeUnmount(() => {
       <ul v-else class="tag-menu__list">
         <li v-for="tag in tags" :key="tag.id" class="tag-menu__item">
           <div class="tag-menu__row">
-            <!-- Галочка-подсветка: заметки без отмеченных тегов гаснут
-                 на канвасе (см. useGraph + CanvasBoard). -->
             <input
               class="tag-menu__check"
               type="checkbox"
@@ -445,14 +387,12 @@ onBeforeUnmount(() => {
               :title="t('tags.highlight')"
               @change="notesStore.toggleHighlightTag(tag.name)"
             />
-            <!-- Цвет тега: виден сразу после галочки, hex — нативным title. -->
             <span
               class="tag-menu__dot"
               :style="{ background: tag.color }"
               :title="tag.color"
               aria-hidden="true"
             />
-            <!-- read-only канвас: имя — простой текст (без инпута и фокуса). -->
             <span
               v-if="!canEditCanvas"
               class="tag-menu__name"
@@ -461,8 +401,6 @@ onBeforeUnmount(() => {
             >
               {{ tag.name }}
             </span>
-            <!-- Имя тега — инпут: выглядит как текст, пока в нём нет фокуса
-                 (см. стили ниже). -->
             <input
               v-else
               class="tag-menu__name-input"
@@ -481,10 +419,8 @@ onBeforeUnmount(() => {
               @keydown.enter.prevent="onNameEnter(tag, $event)"
               @keydown.esc="onNameEsc(tag, $event)"
             />
-            <!-- Счётчик виден и во время редактирования имени. -->
             <span class="tag-menu__count">{{ countNotesWithTag(tag.name) }}</span>
 
-            <!-- Действия (палитра, корзина) — только на редактируемом канвасе. -->
             <span v-if="canEditCanvas" class="tag-menu__row-actions">
               <UiTooltip :label="t('tags.color')">
                 <button
@@ -501,9 +437,6 @@ onBeforeUnmount(() => {
                   <Palette :size="16" aria-hidden="true" />
                 </button>
               </UiTooltip>
-              <!-- Корзина открывает меню подтверждения: триггер — span вне
-                   UiTooltip, чтобы обработчики дропдауна и тултип жили на
-                   одном элементе, а фокус возвращался на span (tabindex=-1). -->
               <UiDropdownMenu
                 :items="deleteMenuItems(tag)"
                 :label="deleteMenuLabel(tag)"
@@ -529,8 +462,6 @@ onBeforeUnmount(() => {
             </span>
           </div>
 
-          <!-- Палитра раскрывается инлайн: внутри зажатой в экран панели
-               и фиксированного списка — выйти за границы экрана не может. -->
           <div
             v-if="paletteId === tag.id"
             class="tag-menu__palette"
@@ -587,14 +518,9 @@ onBeforeUnmount(() => {
 
 .canvas-popover__panel {
   position: absolute;
-  /* Координаты считает usePopoverPosition: зажим к краям вьюпорта и
-     переворот над триггером, если снизу не хватает места. */
   left: var(--panel-left, 0px);
   top: var(--panel-top, calc(100% + 6px));
   max-height: var(--panel-max-h, none);
-  /* Панель сама скроллится, когда высота ограничена потолком.
-     overflow-x: hidden — горизонтальной прокрутки в меню тегов быть не должно
-     ни при каких условиях (в т.ч. если строка тега не влезет по min-content). */
   overflow-y: auto;
   overflow-x: hidden;
   z-index: 40;
@@ -607,8 +533,6 @@ onBeforeUnmount(() => {
   box-shadow: var(--shadow-md);
 }
 
-/* tabindex=-1: контейнер получает фокус при открытии (read-only, где нет
-   кнопок в строках), но рамки фокуса не рисуем — это не интерактив. */
 .canvas-popover__panel:focus {
   outline: none;
 }
@@ -626,7 +550,6 @@ onBeforeUnmount(() => {
   font-size: 0.9rem;
 }
 
-/* Кнопка сброса галочек подсветки — как .importance-filter__reset. */
 .tag-menu__reset {
   border: none;
   background: transparent;
@@ -647,8 +570,6 @@ onBeforeUnmount(() => {
   color: var(--color-text-muted);
 }
 
-/* Список фиксированной высоты — листается всегда. align-content: start —
-   строки не растягиваются на свободную высоту списка. */
 .tag-menu__list {
   list-style: none;
   margin: 0;
@@ -656,20 +577,18 @@ onBeforeUnmount(() => {
   display: grid;
   align-content: start;
   gap: 0.25rem;
-  height: 17.5rem; /* 280px */
+  height: 17.5rem;
   overflow-y: auto;
   overflow-x: hidden;
   overscroll-behavior: contain;
 }
 
-/* Grid-item не может раздуть колонку шириной своего контента. */
 .tag-menu__item {
   display: block;
   min-width: 0;
   padding: 0.15rem 0.1rem;
 }
 
-/* Фиксированная высота строки: не меняется при рендере инпута/палитры. */
 .tag-menu__row {
   display: flex;
   align-items: center;
@@ -677,14 +596,12 @@ onBeforeUnmount(() => {
   min-height: 36px;
 }
 
-/* Счётчик заметок — как и раньше, всегда в строке. */
 .tag-menu__count {
   flex: 0 0 auto;
   font-size: 0.75rem;
   color: var(--color-text-muted);
 }
 
-/* Галочка-подсветка тега: нативный чекбокс, чуть меньше строки. */
 .tag-menu__check {
   flex: 0 0 auto;
   width: 14px;
@@ -694,8 +611,6 @@ onBeforeUnmount(() => {
   cursor: pointer;
 }
 
-/* Цветовая точка тега между галочкой и именем: смещена вправо — дальше
-   от галочки, ближе к инпуту (зазор задаётся margin, gap строки общий). */
 .tag-menu__dot {
   flex: 0 0 auto;
   width: 10px;
@@ -706,12 +621,6 @@ onBeforeUnmount(() => {
   border: 1px solid rgba(0, 0, 0, 0.08);
 }
 
-/* Имя тега — инпут (редактируемый канвас), но в покое неотличим от
-   текста: без рамки и фона; на read-only канвасе — обычный span
-   (.tag-menu__name) без hover/focus-подсветки. Вертикальные отступы
-   зеркальные — текст стоит ровно на месте строки, а подсветка hover/focus
-   выходит за него с запасом; горизонтальные положительные — зазор слева
-   от галочки и справа до счётчика. */
 .tag-menu__name-input,
 .tag-menu__name {
   flex: 1 1 0;
@@ -730,7 +639,6 @@ onBeforeUnmount(() => {
   text-overflow: ellipsis;
 }
 
-/* Текст read-only: не выдаём за редактируемое. */
 .tag-menu__name {
   cursor: default;
 }
@@ -739,14 +647,12 @@ onBeforeUnmount(() => {
   background: var(--color-surface-alt);
 }
 
-/* Активное поле — тонкий серый контур вместо яркого акцентного. */
 .tag-menu__name-input:focus {
   background: var(--color-surface-alt);
   outline: 1px solid var(--color-control-border);
   outline-offset: 0;
 }
 
-/* read-only канвас (и время сохранения): не выдаём за редактируемое. */
 .tag-menu__name-input:read-only {
   cursor: default;
 }
@@ -755,7 +661,6 @@ onBeforeUnmount(() => {
   background: transparent;
 }
 
-/* Иконки-кнопки строки: прижаты к правому краю. */
 .tag-menu__row-actions {
   display: inline-flex;
   align-items: center;
@@ -804,8 +709,6 @@ onBeforeUnmount(() => {
   outline-offset: 1px;
 }
 
-/* Триггер меню удаления: span получает обработчики и aria-атрибуты
-   дропдауна, tabindex=-1 — чтобы фокус вернулся сюда после закрытия меню. */
 .tag-menu__delete-trigger {
   display: inline-flex;
   flex: 0 0 auto;
@@ -817,7 +720,6 @@ onBeforeUnmount(() => {
   outline-offset: 1px;
 }
 
-/* Палитра (инлайн под строкой) */
 .tag-menu__palette {
   display: flex;
   flex-wrap: wrap;
@@ -873,7 +775,6 @@ onBeforeUnmount(() => {
   gap: 0.4rem;
 }
 
-/* --- Мобильная раскладка (<768px): кнопки под палец, iOS не зумит инпуты --- */
 @media (max-width: 767px) {
   .tag-menu__list {
     height: 40dvh;
@@ -899,13 +800,9 @@ onBeforeUnmount(() => {
 
   .tag-menu__name-input {
     min-height: 44px;
-    /* 16px — иначе iOS Safari зумит страницу при фокусе в поле. */
     font-size: 16px;
   }
 
-  /* read-only: строка сама даёт 44px — собственный min-height растягивал бы
-     span на всю строку, а текст внутри block-бокса прижат к верху (у инпута
-     его центрирует UA), поэтому имя «уезжало» вверх. Высоты строки хватает. */
   .tag-menu__name {
     font-size: 16px;
   }
@@ -935,8 +832,6 @@ onBeforeUnmount(() => {
     height: 40px;
   }
 
-  /* Глобальное правило .canvas-view__actions .ui-btn сжимает кнопку внутри
-     панели до квадрата 44×44 — здесь возвращаем нормальную ширину. */
   .tag-menu__create.ui-btn {
     width: 100%;
     height: auto;

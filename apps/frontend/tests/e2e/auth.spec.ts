@@ -19,7 +19,6 @@ test.describe('auth', () => {
   })
 
   test('verify email via Mailpit before login', async ({ request }) => {
-    // Login до подтверждения обязан падать с 403 EMAIL_NOT_VERIFIED (R21).
     const before = await request.post(`${API_BASE}/auth/login`, {
       data: { email: uniqueEmail, password },
     })
@@ -33,7 +32,6 @@ test.describe('auth', () => {
     expect(res.status()).toBe(200)
   })
 
-  /** Токен подтверждения — из письма в Mailpit (SMTP-приёмник dev/CI, :8025). */
   async function fetchVerifyToken(
     request: APIRequestContext,
     email: string = uniqueEmail
@@ -93,12 +91,6 @@ test.describe('auth', () => {
     expect([200, 204]).toContain(res.status())
   })
 
-  /**
-   * Регрессия: после подтверждения кнопка «Перейти ко входу» должна открыть
-   * форму логина, даже если в браузере осталась refresh-кука от другого
-   * аккаунта. Иначе guard /login (requiresGuest) редиректит вdashboard
-   * под чужой сессией — так свежая регистрация попадала в тестовую фикстуру.
-   */
   test('переход ко входу после подтверждения игнорирует старую сессию', async ({
     page,
     context,
@@ -107,8 +99,6 @@ test.describe('auth', () => {
     const oldEmail = `e2e-old-${Date.now()}-${Math.floor(Math.random() * 10000)}@vistynq.test`
     const newEmail = `e2e-new-${Date.now()}-${Math.floor(Math.random() * 10000)}@vistynq.test`
 
-    // Старая сессия: register → verify → login через context.request, чтобы
-    // refresh-кука оказалась в cookie-jar браузерного контекста.
     expect(
       (
         await request.post(`${API_BASE}/auth/register`, {
@@ -128,7 +118,6 @@ test.describe('auth', () => {
       'старая refresh-кука должна быть в браузере'
     ).toBe(true)
 
-    // Новый аккаунт создан, но ещё не подтверждён.
     expect(
       (
         await request.post(`${API_BASE}/auth/register`, {
@@ -145,7 +134,6 @@ test.describe('auth', () => {
     await expect(page).toHaveURL(/\/login$/)
     await expect(page.getByRole('heading', { name: 'Вход' })).toBeVisible()
 
-    // Вход в новый аккаунт — профиль показывает именно его.
     await page.locator('#login-email').fill(newEmail)
     await page.locator('#login-password').fill(password)
     await page.getByRole('button', { name: 'Войти' }).click()
@@ -154,8 +142,6 @@ test.describe('auth', () => {
 
     await page.goto('/profile')
     await expect(page).toHaveURL(/\/profile$/)
-    // Стабильный id вместо переведённого label: не зависит от локали и не
-    // гоняет за рендером страницы после полной перезагрузки в CI.
     await expect(page.locator('#profile-email')).toHaveValue(newEmail, { timeout: 10_000 })
   })
 })

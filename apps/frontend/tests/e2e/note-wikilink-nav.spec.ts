@@ -1,16 +1,6 @@
 import { test, expect } from '@playwright/test'
 import type { APIRequestContext, BrowserContext, Locator, Page } from '@playwright/test'
 
-/**
- * Переходы по [[wikilink]] внутри попапа редактора заметки:
- * Ctrl+клик по чипу открывает целевую заметку в том же попапе, кнопка
- * «назад» возвращает по истории, закрытие попапа сбрасывает историю,
- * несохранённый черновик переспрашивает (сохранить / перейти молча / отмена).
- *
- * Сессия браузера — API-логин через context.request (общий cookie-jar с
- * страницей), данные создаются через API (см. note-editor.spec.ts):
- * fullyParallel=false в playwright.config.ts — состояние воркера безопасно.
- */
 test.describe('note editor: переходы по [[wikilink]]', () => {
   const API_BASE = 'http://localhost:8000/api/v1'
   const MAILPIT_API = 'http://127.0.0.1:8025'
@@ -19,7 +9,6 @@ test.describe('note editor: переходы по [[wikilink]]', () => {
   const password = 'e2e-password-12345'
   const TITLE_A = 'Заметка A'
   const TITLE_B = 'Заметка B'
-  /** Локализованная подсказка чипа в режиме редактирования (ru.json). */
   const CHIP_HINT_EDIT = 'Ctrl+клик — открыть заметку'
 
   let accessToken: string | null = null
@@ -82,7 +71,6 @@ test.describe('note editor: переходы по [[wikilink]]', () => {
     ).toBe(true)
   }
 
-  /** Канвас + две заметки; тело A содержит wikilink на B. */
   async function ensureNotes(
     request: APIRequestContext
   ): Promise<{ canvasId: string; noteA: string; noteB: string }> {
@@ -137,11 +125,9 @@ test.describe('note editor: переходы по [[wikilink]]', () => {
 
   const chip = (sheet: Locator): Locator => sheet.locator('.wiki-link-chip')
 
-  /** Контейнер диалога несохранённого черновика (UiDialog content). */
   const navConfirm = (page: Page): Locator =>
     page.locator('.ui-dialog__content').filter({ hasText: 'Перейти без сохранения' })
 
-  /** Ctrl+клик по чипу — жест перехода в режиме редактирования. */
   async function clickLink(sheet: Locator): Promise<void> {
     await chip(sheet).click({ modifiers: ['Control'] })
   }
@@ -168,12 +154,10 @@ test.describe('note editor: переходы по [[wikilink]]', () => {
     await expect(sheet.getByPlaceholder('Название заметки')).toHaveValue(TITLE_A)
     await expect(backButton(page), 'вернулись к исходной — истории нет').toBeHidden()
 
-    // Ещё один переход вперёд, чтобы проверить сброс при закрытии попапа.
     await clickLink(sheet)
     await expect(sheet.getByPlaceholder('Название заметки')).toHaveValue(TITLE_B)
     await expect(backButton(page)).toBeVisible()
 
-    // Черновик чистый — ✕ в шапке закрывает попап без подтверждения.
     await sheet.getByRole('button', { name: 'Закрыть', exact: true }).click()
     await expect(page.locator('.note-dialog')).toBeHidden()
 
@@ -265,7 +249,6 @@ test.describe('note editor: переходы по [[wikilink]]', () => {
     const ids = await ensureNotes(request)
     const headers = authHeaders()
 
-    // Своя пара заметок, чтобы не трогать body A, общий для других тестов.
     const target = await request.post(`${API_BASE}/canvases/${ids.canvasId}/notes`, {
       headers,
       data: { title: 'Архивная цель', x: 100, y: 400 },
@@ -318,7 +301,6 @@ test.describe('note editor: переходы по [[wikilink]]', () => {
     const ids = await ensureNotes(request)
     const headers = authHeaders()
 
-    // Своя пара заметок, чтобы не трогать body A, общий для других тестов.
     const target = await request.post(`${API_BASE}/canvases/${ids.canvasId}/notes`, {
       headers,
       data: { title: 'Архивная цель для перехода', x: 100, y: 700 },

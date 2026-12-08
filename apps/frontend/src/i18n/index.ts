@@ -15,9 +15,7 @@ export function detectLocale(): AppLocale {
   try {
     const stored = globalThis.localStorage?.getItem(LOCALE_STORAGE_KEY)
     if (isAppLocale(stored)) return stored
-  } catch {
-    // ignore storage errors
-  }
+  } catch {}
 
   const nav = typeof navigator !== 'undefined' ? navigator.language.toLowerCase() : ''
   if (nav.startsWith('ru')) return 'ru'
@@ -34,19 +32,12 @@ export function applyDocumentLocale(locale: AppLocale): void {
 export function persistLocale(locale: AppLocale): void {
   try {
     globalThis.localStorage?.setItem(LOCALE_STORAGE_KEY, locale)
-  } catch {
-    // ignore storage errors
-  }
+  } catch {}
 }
 
 const initialLocale = detectLocale()
 applyDocumentLocale(initialLocale)
 
-/**
- * Правила множественного числа (ключи с «A | B | C» в локалях).
- * Дефолт vue-i18n не знает ru-форм и выбирал бы «1 заметок»;
- * правила используются и в тестовом i18n (src/test/i18n.ts).
- */
 export function ruPluralRule(choice: number, choicesLength: number): number {
   if (choice === 0) return Math.min(2, choicesLength - 1)
   const mod10 = choice % 10

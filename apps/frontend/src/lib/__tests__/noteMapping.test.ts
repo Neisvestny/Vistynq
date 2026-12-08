@@ -59,9 +59,7 @@ describe('noteMapping (R28)', () => {
     expect(next.x).toBe(0)
     expect(next.y).toBe(0)
     expect(next.width).toBe(500)
-    // сервер вернул автовысоту (null) — сохраняем свежий локальный ресайз
     expect(next.height).toBe(240)
-    // сервер знает фиксированную высоту — она главнее локальной
     expect(noteDetailToGraphNode({ ...note, height: 180 }, existing, tags).height).toBe(180)
   })
 })

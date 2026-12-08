@@ -11,7 +11,6 @@ const route = useRoute()
 
 <template>
   <div class="page app-page">
-    <!-- На канвасе шапка скрыта: страница рисует собственную объединённую шапку. -->
     <header v-if="!route.meta.hideAppHeader" class="app-header">
       <div class="container app-header__inner">
         <AppBrand />

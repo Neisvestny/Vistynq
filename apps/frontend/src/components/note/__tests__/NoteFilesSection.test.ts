@@ -43,8 +43,6 @@ function menuItem(text: string): HTMLElement | undefined {
   ) as HTMLElement | undefined
 }
 
-// Портал UiDropdownMenu переживает размонтирование и уводит focus-guard'ом
-// activeElement следующего теста.
 enableAutoUnmount(afterEach)
 
 describe('NoteFilesSection: удаление файла', () => {

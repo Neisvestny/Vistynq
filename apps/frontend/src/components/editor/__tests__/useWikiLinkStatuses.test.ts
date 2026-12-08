@@ -100,10 +100,8 @@ describe('useWikiLinkStatuses', () => {
     sync(['ghost'])
     const pending = statusMap.value
     await flushPromises()
-    // Статус изменился (active → unavailable) — новая Map для перерисовки.
     expect(statusMap.value).not.toBe(pending)
 
-    // Повторный sync с теми же статусами Map не трогает (лишних ререндеров нет).
     const settled = statusMap.value
     sync(['ghost'])
     expect(statusMap.value).toBe(settled)

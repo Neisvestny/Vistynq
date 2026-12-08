@@ -28,7 +28,6 @@ async function onSubmit() {
 
   loading.value = true
   try {
-    // Server vsegda otvechaet 202 — bez utechki sushchestvovaniya email (api.md).
     await authApi.forgotPassword(email.value.trim())
     sent.value = true
   } catch (apiError) {

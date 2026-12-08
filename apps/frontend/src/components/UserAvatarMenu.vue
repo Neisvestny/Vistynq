@@ -5,16 +5,13 @@ import UiDropdownMenu, { type MenuItem } from './ui/UiDropdownMenu.vue'
 import { useAuthStore } from '@/stores/auth'
 
 const props = defineProps<{
-  /** Пункты выпадающего меню пользователя. */
   items: MenuItem[]
-  /** Буква-заглушка, если у пользователя нет аватара (гость — «G»). */
   fallbackInitial?: string
 }>()
 
 const { t } = useI18n()
 const auth = useAuthStore()
 
-/** Иконка пользователя: аватар из профиля или первая буква имени. */
 const initial = computed(() => {
   const name = auth.user?.displayName?.trim()
   return (name ? name.charAt(0) : (props.fallbackInitial ?? 'U')).toUpperCase()

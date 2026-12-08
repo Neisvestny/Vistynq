@@ -1,8 +1,4 @@
 <script setup lang="ts">
-/**
- * Verifikatsiya email: pismo ssylaetsya na /verify-email?token=…, token ukhodit
- * v tele POST /auth/verify-email — v URL on tolko dlya routinga (architecture.md §2).
- */
 import { onMounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
@@ -29,11 +25,6 @@ const resendEmailError = ref('')
 const resendLoading = ref(false)
 const resent = ref(false)
 
-/**
- * Knopka «Pereyti ko vkhodu» vsegda otkryvaet formu logina, a ne chuzhie
- * kanvasy: v brauzere mogla ostatsya refresh-kuka ot prezhnego akkaunta,
- * i guard /login (requiresGuest) perebrosil by polzovatelya v dashboard.
- */
 async function goToLogin(): Promise<void> {
   if (leaving.value) return
   leaving.value = true
@@ -142,8 +133,6 @@ onMounted(async () => {
         {{ resendLoading ? t('common.sending') : t('auth.resendVerification') }}
       </UiButton>
 
-      <!-- Posle registratsii (state='sent') vykhod ko vkhodu ne nuzhen — user eshche
-           ne podtverdil pochtu; v sostoyaniyakh error/no-token knopka ostayetsya. -->
       <UiButton v-if="state !== 'sent'" variant="ghost" :disabled="leaving" @click="goToLogin">
         {{ t('auth.goToLogin') }}
       </UiButton>

@@ -6,15 +6,11 @@ import type { Editor } from '@tiptap/core'
 import WikiLinkList, { type WikiLinkItem } from '@/components/editor/WikiLinkList.vue'
 
 export interface WikiLinkSuggestionOptions {
-  /** Vozvrashchaet kandidaty zametok dlya avtodopolneniya. */
   getItems: (query: string) => WikiLinkItem[]
 }
 
-/** Отступ от краёв вьюпорта при зажатии попапа в экран. */
 const POPUP_EDGE_PX = 8
-/** Зазор между кареткой и попапом. */
 const POPUP_GAP_PX = 4
-/** Потолки списка (см. .wiki-link-list) — фолбэк, пока контейнер не отрисован. */
 const POPUP_FALLBACK_WIDTH_PX = 360
 const POPUP_FALLBACK_HEIGHT_PX = 240
 
@@ -35,18 +31,9 @@ export interface Viewport {
 }
 
 function clamp(value: number, min: number, max: number): number {
-  // Симметрично usePopoverPosition: если места впритык — держимся min.
   return Math.min(Math.max(value, min), Math.max(min, max))
 }
 
-/**
- * Позиция попапа [[...]]-ссылки, зажатая в вьюпорт. По горизонтали — не ближе
- * EDGE к краю: список шириной до 360px у правого края редактора иначе вылезал
- * за экран. По вертикали — под кареткой, а если снизу не влезает, то над ней;
- * если не влезает ни там, ни там, — прижимается к верхнему краю с урезанной
- * высотой (список и так скроллится). maxWidth/maxHeight != null означает,
- * что контейнер нужно ужать под доступное место.
- */
 export function computeWikiLinkPopupPosition(
   anchor: PopupAnchor,
   size: PopupSize,
@@ -94,7 +81,6 @@ function renderSuggestion(): SuggestionRenderer {
     const box = container.getBoundingClientRect()
     const position = computeWikiLinkPopupPosition(
       { left: rect.left, top: rect.top, bottom: rect.bottom },
-      // Контейнер только что создан и ещё не отмерен — берём потолки списка.
       {
         width: box.width || POPUP_FALLBACK_WIDTH_PX,
         height: box.height || POPUP_FALLBACK_HEIGHT_PX,
@@ -144,7 +130,6 @@ function renderSuggestion(): SuggestionRenderer {
       ).mount
 
       if (typeof maybeMount === 'function') {
-        // Managed positioning: mount appends and positions the element.
         cleanup = maybeMount(container)
       } else {
         manualPositioning = true
@@ -206,7 +191,6 @@ export const WikiLinkSuggestion = Extension.create<WikiLinkSuggestionOptions>({
         allow: ({ state, range }) =>
           state.doc.textBetween(range.from, range.from + 2, '\n', '\0') === '[[',
         items: ({ query }) => {
-          // char '[' => query posle triggera: "[foo" dlya vvoda "[[foo"
           if (!query.startsWith('[')) return []
           const search = query.slice(1).trim().toLowerCase()
           const items = getItems(search)
@@ -221,9 +205,6 @@ export const WikiLinkSuggestion = Extension.create<WikiLinkSuggestionOptions>({
         command: ({ editor, range, props }) => {
           insertWikiLink(editor, range, props)
         },
-        // flip (включён по умолчанию) открывает список над кареткой, если снизу
-        // не влезает; shift зажимает его горизонтально в экран — без него
-        // список шириной до 360px у правого края редактора вылезал за край.
         floatingUi: { middleware: [shift({ padding: POPUP_EDGE_PX })] },
         render: renderSuggestion,
       }),

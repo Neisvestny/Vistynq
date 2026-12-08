@@ -1,4 +1,3 @@
-/** Accept only internal, same-origin paths from `?redirect=`. */
 export function safeRedirectPath(value: unknown): string | null {
   if (typeof value !== 'string' || !value.startsWith('/') || value.startsWith('//')) {
     return null

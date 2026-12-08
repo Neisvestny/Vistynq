@@ -1,8 +1,3 @@
-/**
- * Spisok kanvasov polzovatelya (docs/architecture.md §stores, roadmap R04, R19).
- * Dannye GET /canvases (postranichno) + sozdanie kanvasa; forma-sostoyanie dialoga
- * (newTitle, createErrors) ostayotsya lokalnym v DashboardPage.
- */
 import { computed, ref } from 'vue'
 import { defineStore } from 'pinia'
 import { canvasApi } from '@/api/canvas'
@@ -53,11 +48,6 @@ export const useCanvasesStore = defineStore('canvases', () => {
     }
   }
 
-  /**
-   * Sozdayot kanvas. Error NE glotaetsya — ApiError probrasyvaetsya naverkh,
-   * chtoby view raznyos eyo po polyam formy (applyApiError). V items ne pushim:
-   * view posle uspekha ukhodit na /canvas/:id, spisok perezagruzitsya na mount.
-   */
   async function create(title: string): Promise<Canvas> {
     creating.value = true
     try {
@@ -67,20 +57,12 @@ export const useCanvasesStore = defineStore('canvases', () => {
     }
   }
 
-  /**
-   * Pereimenovyvaet kanvas (PATCH /canvases/:id) i obnovlyaet ego v spiske.
-   * Error NE glotaetsya — ApiError probrasyvaetsya naverkh k view.
-   */
   async function rename(id: string, title: string): Promise<void> {
     const updated = await canvasApi.update(id, { title })
     const index = items.value.findIndex((canvas) => canvas.id === id)
     if (index !== -1) items.value[index] = updated
   }
 
-  /**
-   * Otzyvaet sobstvennyy dostup k kanvasu (self-revoke) i ubiraet kartochku
-   * iz spiska. Zerkalo remove(): error NE glotaetsya — view pokazyvaet tost.
-   */
   async function leave(id: string, userId: string): Promise<void> {
     await accessApi.revokeCanvasAccess(id, userId)
     items.value = items.value.filter((canvas) => canvas.id !== id)

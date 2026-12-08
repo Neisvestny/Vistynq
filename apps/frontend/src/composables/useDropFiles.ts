@@ -11,10 +11,6 @@ export interface DroppedFilesResult {
   rejected: Array<{ file: File; reason: string }>
 }
 
-/**
- * Obrabotka drag&drop faylov dlya tselevoy oblasti.
- * Vozvrashchaet normalizovannyy rezultat bez setevykh zaprosov (R31 podklyuchit API).
- */
 export function useDropFiles(options: DropFileOptions = {}) {
   const isDragging = ref(false)
   let depth = 0

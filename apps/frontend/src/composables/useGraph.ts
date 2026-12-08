@@ -9,24 +9,13 @@ import { clampImportance, useNotesStore } from '@/stores/notes'
 export type CanvasFlowNodeData = NoteNodeData
 
 export interface UseGraphOptions {
-  /** Enable per-node drag/resize by permissions (R26). */
   editableLayout?: MaybeRefOrGetter<boolean>
-  /** Node/edge selection in interactive mode. */
   selectable?: MaybeRefOrGetter<boolean>
-  /** Selected note: highlight its incident edges. */
   selectedNodeId?: MaybeRefOrGetter<string | null>
-  /** Hovered note: highlight its incident edges. */
   hoveredNodeId?: MaybeRefOrGetter<string | null>
-  /** @deprecated use editableLayout */
   interactive?: boolean
 }
 
-/**
- * Derived Vue Flow data from canvas/notes stores.
- * Single mapping point for CanvasBoard (R25) + layout/filters (R26-R27).
- * Связи — только через [[wikilink]] в тексте заметки; архивные цели не дают
- * рёбер, отдельных состояний и подписей нет.
- */
 export function useGraph(options: UseGraphOptions = {}) {
   const canvasStore = useCanvasStore()
   const notesStore = useNotesStore()
@@ -47,12 +36,6 @@ export function useGraph(options: UseGraphOptions = {}) {
   const visibleNodes = computed(() => notesStore.visibleNodes)
   const visibleNodeIds = computed(() => notesStore.visibleNodeIds)
 
-  /**
-   * Заметки, приглушённые локальными фильтрами: галочки тегов (фильтр пуст —
-   * теги не гасят) и/или невыбранный уровень важности. Оба условия дают один
-   * и тот же класс ноды — прозрачность не стакается. Используется и для нод,
-   * и для рёбер, выходящих из таких нод.
-   */
   const dimmedNodeIds = computed<Set<string>>(() => {
     const highlight = notesStore.highlightTagNames
     const dimmingTags = highlight.length > 0
@@ -82,13 +65,9 @@ export function useGraph(options: UseGraphOptions = {}) {
         type: 'note',
         position: { x: node.x, y: node.y },
         width: node.width || 220,
-        // Explicit height from a resize; undefined = auto height by content.
         height: node.height ?? undefined,
         draggable: canMove,
         selectable: selectable.value,
-        // Ключ `class` обязателен всегда: Vue Flow мержит входящую ноду в свою
-        // внутреннюю через Object.assign и не удаляет отсутствующие ключи —
-        // без явного значения класс приглушения остался бы навсегда.
         class: dimmed ? 'note-flow-node--dimmed' : '',
         data: {
           title: node.title,
@@ -110,14 +89,11 @@ export function useGraph(options: UseGraphOptions = {}) {
     const hoveredNode = hoveredNodeId.value
 
     return canvasStore.edges.flatMap((edge) => {
-      // Бэкенд отдаёт только связи между видимыми живыми заметками; битые
-      // (архив/удаление/чужой канвас) в граф не попадают.
       if (!visibleNodeIds.value.has(edge.from) || !visibleNodeIds.value.has(edge.to)) return []
 
       const classes = [
         'canvas-edge',
         'canvas-edge--indirect',
-        // Стрелка, выходящая из приглушённой заметки, гаснет вместе с ней.
         dimmedNodeIds.value.has(edge.from) ? 'canvas-edge--dimmed' : '',
         selectedNode && (edge.from === selectedNode || edge.to === selectedNode)
           ? 'canvas-edge--highlighted'

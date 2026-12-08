@@ -1,13 +1,3 @@
-/**
- * HTTP API client (docs/architecture.md §1, roadmap R04).
- *
- * - access token lives only in module memory (not in localStorage);
- * - 401 -> single-flight refresh (one inflight promise for all parallel
- *   requests) -> one retry of original request; repeated 401 -> logout+redirect;
- * - network error on GET -> one automatic retry;
- * - optional AbortSignal + default 30s timeout; caller aborts surface as
- *   ABORTED, timeouts as NETWORK, and neither expires the session.
- */
 import { tGlobal } from '@/i18n'
 import type { AccessTokenResponse, ApiErrorBody } from './types'
 
@@ -43,36 +33,25 @@ export class ApiError extends Error {
 export interface UploadProgress {
   loaded: number
   total: number
-  /** 0..100, or 0 if total is unknown. */
   percent: number
 }
 
 export interface RequestOptions {
   method?: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE'
-  /** JSON object (serialized) or FormData for multipart requests. */
   body?: unknown
-  /** Add Authorization: Bearer (default true). */
   auth?: boolean
   query?: Record<string, string | number | boolean | null | undefined>
   headers?: Record<string, string>
-  /** Request body upload progress (multipart). Enables XHR transport. */
   onUploadProgress?: (progress: UploadProgress) => void
-  /** Caller abort; combined with the default request timeout. */
   signal?: AbortSignal
-  /** Override default 30s timeout; `false` disables the timeout. */
   timeoutMs?: number | false
 }
-
-/* ------------------------------------------------------------------ */
-/* Token and callbacks (registered by store - no circular imports)   */
-/* ------------------------------------------------------------------ */
 
 let accessToken: string | null = null
 
 export function setAccessToken(token: string | null): void {
   accessToken = token
   if (token !== null) {
-    // New token - next expiry is allowed to notify once again.
     sessionExpiredNotified = false
   }
 }
@@ -83,27 +62,17 @@ export function getAccessToken(): string | null {
 
 let unauthorizedHandler: (() => void) | null = null
 
-/** Repeated 401 after refresh -> store does logout + redirect + toast. */
 export function setOnUnauthorized(handler: () => void): void {
   unauthorizedHandler = handler
 }
 
-/**
- * Spam protection: N parallel requests failing with same 401 must
- * call unauthorizedHandler exactly once.
- */
 let sessionExpiredNotified = false
 
 let tokenRefreshedHandler: ((data: AccessTokenResponse) => void) | null = null
 
-/** Successful refresh -> store updates user/token. */
 export function setOnTokenRefreshed(handler: (data: AccessTokenResponse) => void): void {
   tokenRefreshedHandler = handler
 }
-
-/* ------------------------------------------------------------------ */
-/* Abort / timeout helpers                                             */
-/* ------------------------------------------------------------------ */
 
 function isAbortError(error: unknown): boolean {
   if (error instanceof ApiError) return error.code === 'ABORTED'
@@ -146,10 +115,6 @@ function createTimeoutSignal(ms: number): { signal: AbortSignal; clear: () => vo
   }
 }
 
-/* ------------------------------------------------------------------ */
-/* Single-flight refresh                                               */
-/* ------------------------------------------------------------------ */
-
 let refreshInflight: Promise<boolean> | null = null
 
 function refreshSession(): Promise<boolean> {
@@ -183,10 +148,6 @@ function refreshSession(): Promise<boolean> {
   return refreshInflight
 }
 
-/* ------------------------------------------------------------------ */
-/* Request                                                             */
-/* ------------------------------------------------------------------ */
-
 export async function request<T>(path: string, options: RequestOptions = {}): Promise<T> {
   return execute<T>(path, options, true)
 }
@@ -203,7 +164,6 @@ async function execute<T>(
   if (options.body !== undefined) {
     if (typeof FormData !== 'undefined' && options.body instanceof FormData) {
       body = options.body
-      // Content-Type for FormData is set by browser (with boundary).
     } else {
       headers['Content-Type'] = 'application/json'
       body = JSON.stringify(options.body)
@@ -237,7 +197,6 @@ async function execute<T>(
 
   if (res.status === 401 && options.auth !== false) {
     if (allowRefresh && (await refreshSession())) {
-      // One retry after successful refresh.
       return execute<T>(path, options, false)
     }
 
@@ -332,7 +291,6 @@ function xhrRequest(
   })
 }
 
-/** GET requests are retried once on network error (not on abort). */
 async function fetchWithNetworkRetry(
   url: string,
   method: string,
@@ -371,9 +329,7 @@ async function toApiError(res: Response): Promise<ApiError> {
       message = data.error.message || message
       details = data.error.details
     }
-  } catch {
-    // Non-JSON body (e.g. HTML from proxy) - keep default.
-  }
+  } catch {}
 
   return new ApiError(res.status, code, message, details)
 }

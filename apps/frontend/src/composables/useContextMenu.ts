@@ -24,12 +24,6 @@ function toPoint(target: MouseEvent | ContextMenuPoint): ContextMenuPoint {
   return { x: target.x, y: target.y }
 }
 
-/**
- * Sostoyanie kontekstnogo menyu (koordinaty + proizvolnyy kontekst).
- * Zakryvaetsya po Esc, kliku vne, skrollu/vne menyu i resize. Skroll vnutri
- * menyu (naprimer, podmenyu s dlinnym spiskom) ne zakryvaet menyu:
- * dlya klikov i skrolla vnutri peredayte konteyner cherez menuEl.
- */
 export function useContextMenu<T = unknown>() {
   const state = reactive<ContextMenuState>({
     open: false,
@@ -37,7 +31,6 @@ export function useContextMenu<T = unknown>() {
     y: 0,
   })
   const context = shallowRef<T | null>(null)
-  /** DOM-element menyu: pointerdown vnutri nego ne zakryvaet menyu. */
   const menuEl = shallowRef<HTMLElement | null>(null)
 
   function close(): void {
@@ -78,7 +71,6 @@ export function useContextMenu<T = unknown>() {
     return Boolean(el && target instanceof Node && el.contains(target))
   }
 
-  /** Skroll fona zakryvaet menyu; skroll vnutri menyu (podmenyu) — net. */
   function onScroll(event: Event): void {
     if (isInsideMenu(event.target)) return
     close()

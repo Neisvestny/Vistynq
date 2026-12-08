@@ -3,7 +3,6 @@ import type { AccessRole } from '@/api/types'
 import { useAuthStore } from '@/stores/auth'
 import { useCanvasStore } from '@/stores/canvas'
 
-/** Rol' zametki v NoteDetail.myRole: svernaya rol' kanvasa ili avtorstvo. */
 export type NoteRole = 'owner' | 'editor' | 'viewer' | 'author'
 
 export interface NoteAccessLike {
@@ -11,10 +10,6 @@ export interface NoteAccessLike {
   myRole?: NoteRole
 }
 
-/**
- * UI-proverki prav na osnove auth i aktivnogo kanvasa/zametki.
- * Ne zamenyaet servernye proverki; pri otsutstvii konteksta — bezopasnyy zapret.
- */
 export function useAccessGuard(note?: MaybeRefOrGetter<NoteAccessLike | null | undefined>) {
   const auth = useAuthStore()
   const canvasStore = useCanvasStore()
@@ -40,8 +35,6 @@ export function useAccessGuard(note?: MaybeRefOrGetter<NoteAccessLike | null | u
   function canEditNote(target?: NoteAccessLike | null): boolean {
     const n = target ?? toValue(note) ?? null
     if (!n) return false
-    // Kanvas «Tol'ko chtenie» (viewer) — nicho ne redaktiruyem, dazhe svoyu
-    // zametku: rol' kanvasa perekrivaet avtorstvo (fail-closed).
     if (isViewer.value) return false
     if (n.myRole === 'owner' || n.myRole === 'editor' || n.myRole === 'author') return true
     if (n.myRole === 'viewer') return false
@@ -53,7 +46,6 @@ export function useAccessGuard(note?: MaybeRefOrGetter<NoteAccessLike | null | u
     return false
   }
 
-  /** Vidimost' zametki menyaet tol'ko owner kanvasa ili avtor (R16). */
   function canManageNoteVisibility(target?: NoteAccessLike | null): boolean {
     const n = target ?? toValue(note) ?? null
     if (!n) return false
@@ -63,10 +55,6 @@ export function useAccessGuard(note?: MaybeRefOrGetter<NoteAccessLike | null | u
     return isOwner.value || isCanvasOwnerById.value
   }
 
-  /**
-   * Pravo dvigat/resayzit nodu (docs/ui-ux.md, matritsa prav):
-   * editor/owner kanvasa — da; viewer kanvasa (vklyuchaya avtora nody) — net.
-   */
   function canMoveResizeNode(target?: NoteAccessLike | null): boolean {
     if (isViewer.value) return false
     if (canEditCanvas.value) return true

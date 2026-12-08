@@ -1,13 +1,4 @@
 <script setup lang="ts">
-/**
- * Note editor (R28): load NoteDetail, manifest/body draft,
- * Tiptap, save PATCH -> PUT body -> PUT visibility,
- * read-only mode (R32).
- *
- * The editor lives in a centered modal dialog. Business logic (draft diff,
- * validation, requests, unsaved guard, attachments) is unchanged; only the
- * presentation and the real save-status indicator are new.
- */
 import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import type { Editor } from '@tiptap/vue-3'
@@ -51,7 +42,6 @@ const props = defineProps<{
 
 const emit = defineEmits<{
   'update:open': [value: boolean]
-  /** Переход по ссылке/«назад»: родитель подменяет заметку, watch перегружает её. */
   'update:noteId': [value: string]
   saved: [detail: NoteDetail, plan: SavePlan]
 }>()
@@ -60,7 +50,6 @@ const canvasStore = useCanvasStore()
 const notesStore = useNotesStore()
 const { t } = useI18n()
 
-/** История переходов по [[wikilink]]; сбрасывается при закрытии попапа. */
 const navigation = useNoteNavigation()
 const canGoBack = navigation.canGoBack
 
@@ -79,15 +68,8 @@ let requestSeq = 0
 const discardOpen = ref(false)
 let pendingAfterClose: (() => void) | null = null
 
-/** Направление перехода: вперёд по ссылке или назад по истории. */
 type NavDirection = 'forward' | 'back'
-/** Переход, отложенный из-за несохранённого черновика (ждёт решения в диалоге). */
 const pendingNav = ref<{ targetId: string; direction: NavDirection } | null>(null)
-/**
- * Смена noteId изнутри (по ссылке/«назад») сохраняет историю; внешняя
- * (другая нода на канвасе при открытом попапе) сбрасывает её — попап в
- * этом случае визуально не закрывается, watch по `!open` не срабатывает.
- */
 let internalNoteChange = false
 
 const IMAGE_MAX_BYTES = 5 * 1024 * 1024
@@ -105,13 +87,8 @@ const guard = useAccessGuard(
 const canEdit = computed(() => guard.canEditNote(detail.value))
 const canManageVisibility = computed(() => guard.canManageNoteVisibility(detail.value))
 const readOnly = computed(() => !canEdit.value || Boolean(detail.value?.deletedAt))
-/**
- * В read-only правки невозможны в принципе — черновик не может быть грязным
- * (защита от фантомных «изменений» — например от selection-транзакций Tiptap).
- */
 const dirty = computed(() => !readOnly.value && isDraftDirty(baseline.value, draft.value))
 
-/** Архивная заметка: бейдж в шапке; правка разрешена до восстановления. */
 const inArchive = computed(() => detail.value?.isRelevant === false)
 const canCreateTags = computed(() => guard.canEditCanvas.value)
 const graphTags = computed<Tag[]>(() => canvasStore.tags)
@@ -128,7 +105,6 @@ const titleError = computed(() => {
   return error ?? null
 })
 
-/** Какая кнопка запустила сохранение — спиннер и «Сохранение…» на ней. */
 const savingAction = ref<'save' | 'save-close' | null>(null)
 
 const saveStatus = computed<SaveStatus>(() => {
@@ -207,23 +183,18 @@ watch(
   [() => props.open, () => props.noteId],
   ([open, noteId]) => {
     if (!open || !noteId) {
-      // Keep detail/attachments through the leave animation; the dialog is
-      // hidden immediately and the next open resets them before loading.
       cleanupUnusedAttachments()
       requestSeq++
       loading.value = false
       pendingUploads.value = []
       editorRef.value = null
-      // Закрыли попап — последовательность переходов по ссылкам сбрасывается.
       navigation.reset()
       pendingNav.value = null
       internalNoteChange = false
       return
     }
-    // Внешняя подмена заметки (не по ссылке) начинает историю заново.
     if (!internalNoteChange) navigation.reset()
     internalNoteChange = false
-    // Выход из текущей заметки: неиспользуемые вложения уходят из импорта.
     cleanupUnusedAttachments()
     detail.value = null
     draft.value = emptyDraft()
@@ -272,10 +243,6 @@ async function createTag(name: string): Promise<void> {
   }
 }
 
-/**
- * Сохраняет черновик и возвращает успех. Попап не закрывает — нужно для
- * перехода «Сохранить и перейти». Кнопка «Сохранить» закрывает его сама.
- */
 async function performSave(): Promise<boolean> {
   const note = detail.value
   if (!note || saving.value || !dirty.value || readOnly.value) return false
@@ -319,10 +286,6 @@ async function performSave(): Promise<boolean> {
   }
 }
 
-/**
- * Кнопка «Сохранить»: сохраняет черновик, попап остаётся открытым.
- * `savingAction` подсвечивает спиннером именно нажатую кнопку.
- */
 async function saveOnly(): Promise<void> {
   savingAction.value = 'save'
   try {
@@ -332,7 +295,6 @@ async function saveOnly(): Promise<void> {
   }
 }
 
-/** Кнопка «Сохранить и закрыть»: сохраняет и закрывает попап. */
 async function saveAndClose(): Promise<void> {
   savingAction.value = 'save-close'
   try {
@@ -342,11 +304,6 @@ async function saveAndClose(): Promise<void> {
   }
 }
 
-/**
- * Closes immediately when the draft is clean and runs `after`.
- * A dirty draft opens a confirm dialog and runs `after` only if the user discards.
- * Returns true when the editor was closed in this call.
- */
 function requestClose(after?: () => void): boolean {
   if (saving.value) return false
   if (!dirty.value) {
@@ -386,9 +343,6 @@ function onDialogOpenChange(value: boolean): void {
   requestClose()
 }
 
-/* --- Переходы по [[wikilink]] --------------------------------------- */
-
-/** Пока сервер резолвит цель — повторные Ctrl+клик игнорируем. */
 let resolvingLink = false
 
 function notifyLinkTargetNotFound(rawTarget: string): void {
@@ -399,12 +353,6 @@ function notifyLinkTargetNotFound(rawTarget: string): void {
   })
 }
 
-/**
- * Клик по ссылке в тексте заметки: резолвим цель и переходим (через диалог,
- * если есть правки). Локально (в графе канваса) — без запроса; цель вне
- * графа (например, заметка в архиве) резолвится сервером через
- * POST /notes/link-status: там есть и архивные заметки.
- */
 async function onOpenLink(payload: { noteId: string }): Promise<void> {
   if (resolvingLink) return
   const currentId = detail.value?.id ?? props.noteId
@@ -448,14 +396,9 @@ function requestNavigation(targetId: string, direction: NavDirection): void {
     commitNavigation(targetId, direction)
     return
   }
-  // Есть несохранённые правки — решение за диалогом.
   pendingNav.value = { targetId, direction }
 }
 
-/**
- * Меняем заметку: вперёд кладём текущую в историю, назад — снимаем.
- * Родитель подменяет noteId, существующий watch сбрасывает состояние и грузит цель.
- */
 function commitNavigation(targetId: string, direction: NavDirection): void {
   if (direction === 'forward') {
     const currentId = props.noteId
@@ -474,7 +417,6 @@ function goBack(): void {
   requestNavigation(target, 'back')
 }
 
-/** «Сохранить и перейти»: при ошибке сохранения переход не происходит. */
 async function confirmPendingNav(): Promise<void> {
   const pending = pendingNav.value
   if (!pending) return
@@ -483,7 +425,6 @@ async function confirmPendingNav(): Promise<void> {
   if (ok) commitNavigation(pending.targetId, pending.direction)
 }
 
-/** «Перейти без сохранения»: черновик отбрасывается при переключении заметки. */
 function discardPendingNav(): void {
   const pending = pendingNav.value
   pendingNav.value = null
@@ -565,7 +506,6 @@ async function uploadAttachmentFile(file: File, pos: number | null): Promise<voi
   }
 
   const uploadId = `${Date.now()}-${Math.random().toString(36).slice(2)}`
-  // Вызывается только для изображений (см. handleEditorFilesDrop).
   const pending: PendingUpload = { id: uploadId, file, kind: 'image', progress: 0, error: null }
   pendingUploads.value = [...pendingUploads.value, pending]
 
@@ -578,8 +518,6 @@ async function uploadAttachmentFile(file: File, pos: number | null): Promise<voi
     attachments.value = [...attachments.value, attachment]
     pendingUploads.value = pendingUploads.value.filter((u) => u.id !== uploadId)
 
-    // Пока файл грузился, заметку закрыли или переключили: вставка некуда —
-    // вложение сразу уходит из импорта (оно нигде не используется).
     if (!props.open || props.noteId !== noteId) {
       attachments.value = attachments.value.filter((a) => a.id !== attachment.id)
       void attachmentsApi.remove(attachment.id).catch(() => {})
@@ -646,14 +584,9 @@ async function onDeleteAttachment(id: string): Promise<void> {
     })
     return
   }
-  // Файл убран из импорта — убираем его и из тела заметки, иначе у других
-  // читателей останется битая картинка. Черновик становится грязным:
-  // правку тела нужно сохранить (статус-пилюля это покажет).
   if (attachment) removeAttachmentFromNoteBody(attachment)
 }
 
-/** Удаляет из тела заметки все упоминания файла: узел image — целиком,
- *  ссылку — раскрывая в её текст (слова автора сохраняем). */
 function removeAttachmentFromNoteBody(attachment: Attachment): void {
   const editor = editorRef.value
   const target = attachmentUrlPath(attachment.url)
@@ -671,7 +604,6 @@ function removeAttachmentFromNoteBody(attachment: Attachment): void {
       editor
         .chain()
         .command(({ tr }) => {
-          // Сзади наперёд: удаление не сдвигает позиции более ранних узлов.
           for (let i = hits.length - 1; i >= 0; i--) {
             const hit = hits[i]
             if (!hit) continue
@@ -684,17 +616,9 @@ function removeAttachmentFromNoteBody(attachment: Attachment): void {
       return
     }
   }
-  // Редактор недоступен — правим markdown напрямую (no-op, если ссылок нет).
   draft.value.bodyMd = removeMarkdownLinksTo(draft.value.bodyMd, attachment.url)
 }
 
-/**
- * Выход из заметки: вложения, которых нет в сохранённом теле (например,
- * загруженные, но не вставленные или не сохранённые), удаляются из импорта.
- * Эталон — `detail.bodyMd` (последнее сохранённое тело): отброшенный
- * черновик не «спасает» файл от очистки. Best-effort: закрытие заметки
- * не ждёт запросов и не показывает тостов.
- */
 function cleanupUnusedAttachments(): void {
   const note = detail.value
   if (!note || attachments.value.length === 0 || readOnly.value) return
@@ -702,14 +626,10 @@ function cleanupUnusedAttachments(): void {
   if (unused.length === 0) return
   attachments.value = attachments.value.filter((a) => isAttachmentUsed(a, note.bodyMd))
   for (const attachment of unused) {
-    void attachmentsApi.remove(attachment.id).catch(() => {
-      // Тихо: файл мог быть уже удалён или прав нет — заметка закрывается.
-    })
+    void attachmentsApi.remove(attachment.id).catch(() => {})
   }
 }
 
-// Редактор живёт до ухода со страницы канваса (v-if на CanvasViewPage) —
-// при уходе тоже чистим неиспользуемые вложения.
 onBeforeUnmount(cleanupUnusedAttachments)
 
 function dismissPendingUpload(id: string): void {
@@ -722,9 +642,7 @@ async function onMediaError(attachment: Attachment): Promise<void> {
     attachments.value = attachments.value.map((a) =>
       a.id === attachment.id ? { ...a, url: refreshed.url } : a
     )
-  } catch {
-    // Silent: media may be unavailable due to permissions/deletion.
-  }
+  } catch {}
 }
 </script>
 
@@ -743,7 +661,6 @@ async function onMediaError(attachment: Attachment): Promise<void> {
     <template #title>{{ headerTitle }}</template>
 
     <template #status>
-      <!-- В read-only статус сохранения бессмыслен — остаётся только бейдж. -->
       <span
         v-if="!detail || !readOnly"
         class="note-editor__status"
@@ -788,8 +705,6 @@ async function onMediaError(attachment: Attachment): Promise<void> {
 
     <div v-else-if="detail" class="note-editor" :class="{ 'note-editor--readonly': readOnly }">
       <div class="note-editor__main">
-        <!-- Read-only: свойства (настройки) неактуальны — вместо дублирующего
-             названия (оно в шапке диалога) показываем мета-строку заметки. -->
         <section v-if="readOnly" class="note-editor__meta" :aria-label="t('note.properties')">
           <NoteSummary :detail="detail" :tags="graphTags" />
         </section>
@@ -843,7 +758,6 @@ async function onMediaError(attachment: Attachment): Promise<void> {
         />
       </div>
 
-      <!-- Свойства — интерфейс настройки заметки: только в режиме правки. -->
       <aside v-if="!readOnly" class="note-editor__properties" :aria-label="t('note.properties')">
         <h3 class="note-editor__properties-title">{{ t('note.properties') }}</h3>
         <ManifestForm
@@ -921,7 +835,6 @@ async function onMediaError(attachment: Attachment): Promise<void> {
     </div>
   </UiDialog>
 
-  <!-- Переход по ссылке при несохранённом черновике: сохранить, перейти молча или отмена. -->
   <UiDialog
     :open="pendingNav !== null"
     :busy="saving"
@@ -951,10 +864,6 @@ async function onMediaError(attachment: Attachment): Promise<void> {
 </template>
 
 <style scoped>
-/* Раскладка .note-editor (база, __main, read-only, мета-строка, состояния,
-   медиа-правила колонок) живёт в styles/components.css: она общая с
-   read-only попапом публичной заметки (SharedNoteModal). Здесь — только
-   режим правки. */
 .note-editor__title-block {
   display: grid;
   gap: var(--space-1);
@@ -1025,9 +934,6 @@ async function onMediaError(attachment: Attachment): Promise<void> {
   text-transform: uppercase;
 }
 
-/* Статус-пилюля и спиннер (.note-editor__status*, .note-editor__spin) живут
-   в styles/components.css: общие с read-only попапом публичной заметки
-   (SharedNoteModal). Здесь — только режим правки. */
 .note-editor__footer {
   display: flex;
   flex: 1 1 auto;
@@ -1077,13 +983,6 @@ async function onMediaError(attachment: Attachment): Promise<void> {
   }
 }
 
-/* Properties как стикер: выходим за правую границу диалога. Содержащий
-   блок для absolutely-позиционирования — .note-dialog (у него постоянный
-   transform, поэтому overflow:visible, см. NoteEditorDialog.vue). Оформление
-   не меняется, только положение. Ниже брейкпоинта медиа-запрос отключается
-   и блок возвращается в колонку внутри окна — без JS, чистым CSS.
-   Брейкпоинт обязан совпадать с @media (min-width: 1280px)
-   в NoteEditorDialog.vue. */
 @media (min-width: 1280px) {
   .note-editor__properties {
     position: absolute;

@@ -1,7 +1,3 @@
-/* Экраны каркаса (R04): auth-layout, шапка приложения, заглушки. */
-
-/* --- Auth-экраны: центрированная карточка --- */
-
 .auth-layout {
   min-height: 100vh;
   display: flex;
@@ -65,7 +61,6 @@
   font-size: var(--font-size-sm);
 }
 
-/* Krasnyy tekst-podskazka pod knopkoy (login) — bez fona i ramki. */
 .auth-form__error-label {
   color: var(--color-danger);
   font-size: var(--font-size-sm);
@@ -131,8 +126,6 @@
   font-size: var(--font-size-sm);
 }
 
-/* --- Шапка приложения --- */
-
 .app-header {
   position: sticky;
   top: 0;
@@ -155,19 +148,13 @@
   gap: var(--space-3);
 }
 
-/* Отступ контента от липкой шапки. Горизонтальные отступы страницы задают
-   сами контейнеры (.container), чтобы контент совпадал с брендом в шапке. */
 .app-page__main {
   padding-block: var(--space-5);
 }
 
-/* Канвас: холст занимает почти весь экран, отступы (12px со всех сторон)
-   задаёт сам .canvas-view. */
 .app-page__main--flush {
   padding-block: 0;
 }
-
-/* --- Заглушки экранов (R04: до появления API/R11/R25) --- */
 
 .stub-page {
   max-width: var(--container);
@@ -343,8 +330,6 @@
   display: none;
 }
 
-/* --- Dashboard (R14: список канвасов из GET /canvases) --- */
-
 .dashboard {
   display: flex;
   flex-direction: column;
@@ -378,7 +363,6 @@
   margin-top: var(--space-4);
 }
 
-/* Строка кнопок в модалках подтверждения: действие справа, отмена рядом. */
 .dashboard__dialog-actions {
   display: flex;
   justify-content: flex-end;
@@ -392,25 +376,15 @@
 
 .dashboard__grid {
   display: grid;
-  /* Дефолтный паддинг <ul> (40px слева, справа 0) сдвигал карточки
-     относительно контейнера — обнуляем, боковые отступы даёт .container. */
   padding: 0;
-  /* Счёт колонок по минимуму (max=1fr) — ряд плотно заполняется на любых
-     ширинах без дыр. Потолок ширины задаём карточке ниже. */
   grid-template-columns: repeat(auto-fill, minmax(min(260px, 100%), 1fr));
   gap: var(--space-4);
 }
 
-/* Карточка растягивается в своей колонке, но не шире 440px — как превью
-   видео на YouTube. Потолок покрывает ширину колонки на всём диапазоне:
-   на 768–851px колонка достигает ~397px, и карточка должна её заполнять. */
 .dashboard__grid > * {
   max-width: 440px;
 }
 
-/* Десктоп: максимум 3 карточки в ряд. auto-fill на всю ширину контейнера
-   (1200px) укладывал 4 колонки: 4×260px + 3×16px зазора + 40px паддинг
-   контейнера = 1128px — с этой ширины включаем фиксированные 3 колонки. */
 @media (min-width: 1128px) {
   .dashboard__grid {
     grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -421,7 +395,6 @@
   display: flex;
   flex-direction: column;
   gap: var(--space-3);
-  /* Клик по карточке (кроме кнопки меню) открывает канвас. */
   cursor: pointer;
   transition:
     border-color var(--transition-fast),
@@ -458,20 +431,15 @@
   display: flex;
   align-items: center;
   gap: var(--space-2);
-  /* Высота строки под бейдж (32px): карточки одинаковой высоты,
-     даже если у какой-то нет бейджа роли. */
   min-height: var(--control-height-sm);
 }
 
 .dashboard__card-top .ui-badge {
-  /* Бейджи прижаты к правому краю и не сжимаются заголовком. */
   flex-shrink: 0;
 }
 
 .dashboard__card-title {
   flex: 1;
-  /* min-width: 0 даёт заголовку сжиматься в пределах flex-строки
-     и обрезаться многоточием, если название не вмещается. */
   min-width: 0;
   font-size: 1.05rem;
   font-weight: 600;
@@ -496,7 +464,6 @@
 .dashboard__card-actions {
   display: flex;
   align-items: center;
-  /* Мета слева, кнопка удаления справа. */
   justify-content: space-between;
   gap: var(--space-2);
   margin-top: auto;
@@ -545,7 +512,6 @@
   list-style: none;
 }
 
-/* Карточка приглашения: ресурс и метаданные слева, решение справа. */
 .dashboard__invite {
   display: flex;
   align-items: center;
@@ -575,8 +541,6 @@
   white-space: nowrap;
 }
 
-/* Строка меты: «от {имя} · дата» + бейдж роли в конце — как на карточках
-   канвасов. Flex + gap дают отступ и без пробелов между узлами шаблона. */
 .dashboard__invite-meta {
   display: flex;
   align-items: center;
@@ -617,8 +581,6 @@
   color: var(--color-text-muted);
 }
 
-/* Мобильный (≤767px): шапка дашборда в колонку, заголовок и пояснение
-   по центру экрана, кнопка создания — отдельной строкой без растягивания. */
 @media (max-width: 600px) {
   .dashboard__header {
     flex-direction: column;
@@ -632,8 +594,6 @@
   }
 }
 
-/* Узкие экраны: одна колонка карточек во всю ширину (потолок 360px отключаем,
-   иначе в одноколоночном диапазоне оставалась бы пустая полоса справа). */
 @media (max-width: 600px) {
   .dashboard__grid {
     grid-template-columns: minmax(0, 1fr);
@@ -652,27 +612,16 @@
   }
 }
 
-/* --- CanvasView (R14: read-only рендер графа) --- */
-
 .canvas-view {
   position: relative;
   display: flex;
   flex-direction: column;
   gap: var(--space-3);
-  /* Холст на весь экран: марджин 12px (space-3) со всех сторон,
-     main на канвасе без padding (.app-page__main--flush).
-     min-height не выше свободного места внутри марджинов — иначе на окне
-     ниже 444px (420 + 2*12) высота переполняет вьюпорт и появляется
-     прокрутка; на обычных окнах минимум остаётся 420px. */
   margin: var(--space-3);
   height: calc(100vh - 2 * var(--space-3));
   min-height: min(420px, calc(100vh - 2 * var(--space-3)));
 }
 
-/* Неподдерживаемое разрешение (окно < 236px или < 420px, useUnsupportedResolution):
-   вместо канваса — сообщение, шапка сводится к кнопке на главную и аватару.
-   min-height 420px и марджин канваса отключаем — иначе на окне ниже
-   минимума появлялся бы скролл. */
 .canvas-view--unsupported {
   margin: 0;
   min-height: 0;
@@ -681,9 +630,6 @@
   gap: 0;
 }
 
-/* Шапка в обычном потоке вместо абсолютного оверлея: поверх холста она
-   больше не лежит, значит ей нужны позиционирование и клики. На очень
-   узком окне логотип и аватар переносятся строкой, а не наезжают. */
 .canvas-view--unsupported .canvas-view__topbar {
   position: static;
   pointer-events: auto;
@@ -694,9 +640,6 @@
   flex-wrap: wrap;
 }
 
-/* Сообщение о неподдерживаемом разрешении: обе строки одним блоком
-   ровно по центру остатка экрана (flex, а не grid: у grid строки
-   растягивались по высоте и разъезжались к краям). */
 .canvas-view__unsupported {
   flex: 1;
   display: flex;
@@ -721,11 +664,6 @@
   font-size: var(--font-size-sm);
 }
 
-/* Оверлей шапки канваса: без фона и рамки, лежит поверх холста.
-   Итоговые отступы от краёв экрана строго 24px (space-5):
-   марджин холста 12px + смещение оверлея 12px.
-   Внутри: первая строка (.canvas-view__header) + второй хэдер
-   (.canvas-view__subheader) под ней. */
 .canvas-view__topbar {
   position: absolute;
   top: var(--space-3);
@@ -736,8 +674,6 @@
   flex-direction: column;
   gap: var(--space-2);
   padding-inline: var(--space-3);
-  /* Оверлей не перехватывает клики: холст живёт под ним. Клик проходит
-     в канвас, если он не попал на реальный элемент шапки. */
   pointer-events: none;
 }
 
@@ -746,7 +682,6 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  /* Гэпы между левой и правой частями (поиск — абсолютный, по центру). */
   gap: var(--space-5);
 }
 
@@ -757,9 +692,6 @@
   pointer-events: auto;
 }
 
-/* Второй хэдер: слева плашка с названием канваса, справа плашка
-   с флагом доступа (Владелец / Редактор / Только чтение) —
-   одинаково на десктопе и на мобильном (≤767px). */
 .canvas-view__subheader {
   display: flex;
   flex-wrap: wrap;
@@ -772,8 +704,6 @@
   display: flex;
   align-items: center;
   gap: var(--space-3);
-  /* Левая часть не сжимается в принципе: «таблетка» с логотипом
-     фиксирована (название живёт во втором хэдере). */
   flex: 0 0 auto;
   min-width: 0;
 }
@@ -799,8 +729,6 @@
 .canvas-view__subheader .canvas-view__canvas-name {
   display: flex;
   align-items: center;
-  /* Плашка обтекает текст (hug), а не растягивается на остаток строки;
-     потолок 300px — дальше заголовок режется многоточием. */
   flex: 0 1 auto;
   min-width: 0;
   max-width: 300px;
@@ -814,9 +742,6 @@
   overflow: hidden;
 }
 
-/* Средняя колонка: поиск. Первым отдаёт место боковым частям —
-   растягивается на остаток и сжимается до 200px; на мобильном ниже
-   100px строка поиска вовсе скрывается (см. updateSearchVisibility). */
 .canvas-view__header-center {
   display: flex;
   flex-direction: column;
@@ -831,16 +756,12 @@
   align-items: center;
   justify-content: flex-end;
   gap: var(--space-3);
-  /* Правая часть не сжимается в принципе: кнопки и аватар фиксированы. */
   flex: 0 0 auto;
-  /* Аватар выше логотипа по z-слою, если части пересекаются. */
   position: relative;
   z-index: 1;
   white-space: nowrap;
 }
 
-/* Кнопки действий (теги, важность, архив, доступ): на десктопе —
-   в правой части шапки, на мобильном переезжают вниз экрана. */
 .canvas-view__actions {
   display: flex;
   align-items: center;
@@ -853,16 +774,12 @@
   font-weight: 500;
   line-height: var(--line-height-base);
   min-width: 0;
-  /* Заголовок шире плашки не бывает: режется по её потолку (300px) и по
-     ширине самой плашки, если она ужалась до текста. */
   max-width: 100%;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-/* Плашка флага доступа повторяет по размерам плашку названия:
-   те же высота, отступы и кегль — верстка второго хэдера не рушится. */
 .canvas-view__subheader .ui-badge {
   height: var(--control-height-sm);
   padding-inline: var(--space-3);
@@ -872,11 +789,6 @@
   flex-shrink: 0;
 }
 
-/* --- Адаптив шапки канваса --- */
-
-/* ≤767px: доска на весь экран (марджин 0), отступы интерфейса от
-   краёв — 12px (space-3). Кнопки действий (теги, важность, архив,
-   доступ) переезжают вниз экрана справа. */
 @media (max-width: 767px) {
   .canvas-view {
     margin: 0;
@@ -906,40 +818,27 @@
     height: 2.75rem;
   }
 
-  /* Поиск на телефоне сжимается до 100px, ниже — скрывается целиком. */
   .canvas-view__header-center {
     min-width: 100px;
   }
 
-  /* Второй хэдер: название слева, флаг доступа справа. */
   .canvas-view__subheader {
     justify-content: space-between;
     flex-wrap: nowrap;
     gap: var(--space-3);
   }
 
-  /* Плашка названия и флага доступа на телефоне крупнее: 40px
-     (control-height-md), отступы по бокам 16px, кегль 18px.
-     Обе плашки получают одинаковые размеры — верстка не рушится. */
   .canvas-view__subheader .canvas-view__canvas-name,
   .canvas-view__subheader .ui-badge {
-    height: 2.5rem; /* 40px вместо 32px */
-    padding-inline: var(--space-4); /* 16px вместо 12px */
-    font-size: var(--font-size-lg); /* 18px вместо 16px */
+    height: 2.5rem;
+    padding-inline: var(--space-4);
+    font-size: var(--font-size-lg);
   }
 
-  /* У .canvas-view__title свой кегль 1rem в базе — без этого правила
-     фон стал бы 40px, а текст остался бы 16px. */
   .canvas-view__subheader .canvas-view__title {
     font-size: var(--font-size-lg);
   }
 
-  /* Поповеры нижней панели на телефоне: fixed во всю ширину (минус 12px
-     с краёв), правый край под правым краем экрана, встают вверх над рядом
-     кнопок (12px низ + 44px кнопки + 8px зазор) и ограничены по высоте,
-     чтобы не вылезать ни за верх, ни за низ экрана. Перебивают scoped-стили
-     компонентов по специфичности; инлайн-переменные usePopoverPosition
-     здесь не задействованы — на мобильном их расчёт пропускается. */
   .canvas-view__header-end .canvas-view__actions .canvas-popover__panel {
     position: fixed;
     top: auto;
@@ -952,10 +851,6 @@
     max-height: min(60dvh, calc(100dvh - 7rem));
     overflow-y: auto;
   }
-
-  /* Выпадающий список поиска вынесен в отдельный media query ПОСЛЕ базовых
-     правил .canvas-search__dropdown (см. ниже): здесь он перебивался базовым
-     left: 0 / right: 0 и центрировался по строке поиска, а не по экрану. */
 }
 
 .canvas-view__board {
@@ -981,11 +876,6 @@
   animation: dashboard-skeleton 1.2s ease-in-out infinite;
 }
 
-/* Нода заметки.
-   --note-border задаётся инлайн в NoteNode (цвет важности): вынесен в
-   custom property, чтобы цвет можно было переопределить из CSS.
-   --note-pad-x — симметричный горизонтальный отступ: padding ноды и инсет
-   ряда точек тегов (docs/ui-ux.md §2). */
 .note-node {
   --note-pad-x: 0.67rem;
   position: relative;
@@ -1009,16 +899,11 @@
   box-shadow: var(--shadow-md);
 }
 
-/* Ресайз: 8 хэндлов и рамка как выделение в Пейнте (показываются при
-   наведении/выделении/ресайзе — NoteNode.resizeVisible). */
 .note-node--resize-frame {
   outline: 1px dashed var(--color-accent);
   outline-offset: 3px;
 }
 
-/* Ресайз-жест: текст и бейджи внутри бокса исчезают, а фон становится чуть
-   прозрачным — видны габариты и хэндлы, а не переплывающее содержимое
-   (класс ставит NoteNode, пока node.resizing; docs/ui-ux.md §2). */
 .note-node--resizing {
   background: color-mix(in srgb, var(--color-surface) 60%, transparent);
 }
@@ -1027,7 +912,6 @@
   opacity: 0;
 }
 
-/* Контент: заголовок центрируется по обеим осям (docs/ui-ux.md §2). */
 .note-node__content {
   display: flex;
   flex: 1;
@@ -1038,9 +922,6 @@
   transition: opacity var(--transition-fast);
 }
 
-/* Высота задана ресайзом: контент не растит ноду и не скроллится — заголовок
-   подгоняется/обрезается по строкам (fitTitle), overflow:hidden гарантирует,
-   что полоса прокрутки не появится даже до/вне момента подгонки. */
 .note-node--fixed-height {
   height: 100%;
 }
@@ -1050,10 +931,6 @@
   overflow: hidden;
 }
 
-/* Бейдж (замок приватности) — нижняя правая грань заметки, зеркало ряда
-   точек тегов по верхней грани, вне потока заголовка.
-   База — абсолютное позиционирование от .note-node (position: relative).
-   Слой 1: выше точек тегов (0), ниже ресайз-хэндлов (2). */
 .note-node__badges {
   position: absolute;
   right: 0.63rem;
@@ -1064,13 +941,6 @@
   gap: var(--space-1);
 }
 
-/* Порядок слоёв внутри заметки (всё внутри stacking context ноды):
-   контент (static) → точки тегов (0) → бейдж (1) → ресайз-хэндлы (2) →
-   карточка тегов (10, pointer-events:none).
-   @vue-flow/node-resizer задаёт хэндлам только position:absolute, без
-   z-index, а в DOM они рендерятся ПЕРЕД рядом .note-node__dots — без явного
-   слоя ряд точек (абсолютный, позже в DOM) перекрывал верхнюю ресайз-кнопку
-   и ловил по ней клики вместе с ::before-зоной захвата. */
 .note-node .vue-flow__resize-control {
   z-index: 2;
 }
@@ -1084,14 +954,12 @@
   box-shadow: 0 1px 3px rgb(0 0 0 / 35%);
 }
 
-/* Зона захвата больше видимого квадрата. */
 .note-node .vue-flow__resize-control.handle::before {
   content: '';
   position: absolute;
   inset: -6px;
 }
 
-/* Под палец хэндлы крупнее. */
 @media (max-width: 767px) {
   .note-node .vue-flow__resize-control.handle {
     width: 18px;
@@ -1102,8 +970,6 @@
 .note-node__lock {
   display: inline-flex;
   align-items: center;
-  /* Чип с подложкой цвета заметки — как счётчик «+N» у ряда точек:
-     читается поверх текста и прорезает нижнюю рамку. */
   padding: 1px 3px;
   background: var(--color-surface);
   border-radius: var(--radius-full);
@@ -1125,14 +991,6 @@
   word-break: break-word;
 }
 
-/* Точки тегов по верхней грани заметки (docs/ui-ux.md §2): полные названия —
-   в карточке, которая видна, пока заметка выделена. Ряд зажат инсетами
-   --note-pad-x (симметрично padding'у ноды): что не помещается — NoteNode
-   fitDots() прячет и показывает счётчик «+N». Слой 0 — под бейджем (1) и
-   ресайз-хэндлами (2), которые ложатся поверх ряда по верхней грани.
-   top -5px (а не -4px): чип счётчика на 2px выше точки, ряд на 2px выше
-   (9px вместо 7px, на мобиле 11px вместо 9px) — сдвигаем ряд вверх, чтобы
-   точки остались по центру рамки заметки, где и были. */
 .note-node__dots {
   position: absolute;
   z-index: 0;
@@ -1153,12 +1011,6 @@
   box-shadow: 0 1px 2px rgb(0 0 0 / 30%);
 }
 
-/* Счётчик невлезивших точек: чип цвета заметки (прорезает рамку, как и
-   точки) на 2px выше точки — смотрится «каплей» на грани. inline-flex +
-   line-height:1 центрирует глиф, а не строку (узкая line-height:7px двигала
-   цифру вниз), плюс translateY — тонкая подстройка под метрики шрифта:
-   цифры без засечек оптически сидят чуть ниже центра окружности.
-   --dots-counter-shift: подстройка в одну строку, если шрифт изменится. */
 .note-node__dots-more {
   flex: none;
   display: inline-flex;
@@ -1176,13 +1028,10 @@
   transform: translateY(var(--dots-counter-shift, -0.5px));
 }
 
-/* Заметка с открытой карточкой тегов — поверх соседних нод (у нод своя
-   stacking context из transform, поэтому поднимаем обёртку). */
 .vue-flow__node:has(> .note-node--tag-card-open) {
   z-index: 20;
 }
 
-/* Карточка тегов открывается сбоку (справа) от заметки. */
 .note-node__tag-card {
   position: absolute;
   top: 50%;
@@ -1196,7 +1045,6 @@
   background: var(--color-surface);
   box-shadow: var(--shadow-md);
   transform: translateY(-50%);
-  /* Клик мимо (по пустому канвасу) снимает выделение — карточка не мешает. */
   pointer-events: none;
 }
 
@@ -1215,25 +1063,21 @@
   gap: 0.3rem;
   font-size: 0.58rem;
   line-height: 1.3;
-  /* Чуть мягче основного текста. */
   color: color-mix(in srgb, var(--color-text) 85%, transparent);
   word-break: break-word;
 }
 
-/* Точки внутри карточки мельче, чем на грани заметки. */
 .note-node__tag-card .note-node__dot {
   width: 5px;
   height: 5px;
   flex: none;
 }
 
-/* У правого края экрана карточка переворачивается и открывается слева. */
 .note-node__tag-card--left {
   right: calc(100% + 6px);
   left: auto;
 }
 
-/* Под палец точки крупнее — и чип счётчика в размер с ними. */
 @media (max-width: 767px) {
   .note-node__dot {
     width: 9px;
@@ -1245,12 +1089,10 @@
   }
 }
 
-/* Рёбра канваса: сплошная линия со стрелкой (связи — только [[wikilink]]) */
 .canvas-edge {
   stroke: var(--color-border-strong);
 }
 
-/* Пустое состояние канваса */
 .canvas-view__dialog-actions {
   display: flex;
   flex-wrap: wrap;
@@ -1281,7 +1123,6 @@
   font-size: 0.9rem;
 }
 
-/* Ошибка загрузки */
 .canvas-view__error {
   display: flex;
   flex-direction: column;
@@ -1309,8 +1150,6 @@
   display: flex;
   gap: var(--space-3);
 }
-
-/* R27: панель инструментов канваса — кнопки живут в .canvas-view__header-end */
 
 .canvas-view__file-input {
   display: none;
@@ -1342,7 +1181,6 @@
   box-shadow: var(--shadow-md);
 }
 
-/* R29: панель архива — единый список архивных заметок */
 .archive-panel {
   display: flex;
   flex-direction: column;
@@ -1483,10 +1321,6 @@
   text-align: center;
 }
 
-/* --- Профиль --- */
-
-/* Вертикальный отступ от шапки даёт .app-page__main */
-
 .profile-page__card {
   display: flex;
   flex-direction: column;
@@ -1594,8 +1428,6 @@
   gap: var(--space-3);
 }
 
-/* --- Канвас: недостающие состояния --- */
-
 .canvas-view__empty--filtered {
   border-color: var(--color-border-strong);
 }
@@ -1640,7 +1472,6 @@
 .canvas-search {
   position: relative;
   width: min(100%, 26rem);
-  /* По центру колонки, если колонка шире поиска. */
   margin-inline: auto;
 }
 
@@ -1660,7 +1491,6 @@
   pointer-events: none;
 }
 
-/* Поисковая строка в единой шапке канваса. */
 .canvas-search__input {
   width: 100%;
   height: var(--control-height-md);
@@ -1702,14 +1532,6 @@
   box-shadow: var(--shadow-lg);
 }
 
-/* ≤767px: выпадающий список поиска центрируется по экрану, а не по строке
-   поиска. Строка смещена вправо (слева логотип, справа аватар), её центр не
-   совпадает с центром вьюпорта, и широкий список (≤ 100vw − 24px) выходил за
-   край экрана. Строка поиска становится статичной, чтобы блок позиционировался
-   от .canvas-view__header (position: relative, во всю ширину topbar с
-   симметричными отступами 12px): left: 50% приходится ровно на центр экрана.
-   Правило намеренно стоит ПОСЛЕ базового — иначе left: 0 / right: 0 его
-   перебивают (та же ошибка была у старого правила внутри media query выше). */
 @media (max-width: 767px) {
   .canvas-search {
     position: static;
@@ -1746,7 +1568,6 @@
   border-radius: var(--radius-sm);
 }
 
-/* aria-selected живёт на <li> (role="option"), подсветка — на кнопке внутри. */
 .canvas-search__item[aria-selected='true'] .canvas-search__result {
   border-color: var(--color-accent-soft);
   background: var(--color-accent-soft);

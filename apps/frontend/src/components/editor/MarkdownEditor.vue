@@ -1,9 +1,4 @@
 <script setup lang="ts">
-/**
- * Tiptap editor over note markdown body (R28, R30).
- * Emits markdown (not HTML): server stores it and parses
- * [[wikilinks]] itself. WikiLink is an inline atom (R30), [[ autocomplete.
- */
 import { ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { EditorContent, useEditor, type Editor } from '@tiptap/vue-3'
@@ -38,7 +33,6 @@ const props = withDefaults(
     editable?: boolean
     noteCandidates?: NoteCandidate[]
     currentNoteId?: string | null
-    /** Канвас для запроса статусов ссылок (POST /notes/link-status). */
     canvasId?: string | null
   }>(),
   {
@@ -53,7 +47,6 @@ const emit = defineEmits<{
   'update:modelValue': [value: string]
   ready: [editor: Editor]
   'files-drop': [payload: { files: File[]; pos: number | null }]
-  /** Ctrl/Cmd+клик по [[wikilink]] (или обычный клик в read-only). */
   'open-link': [payload: { noteId: string }]
 }>()
 
@@ -62,7 +55,6 @@ const prepared = prepareMarkdownForEditor(props.modelValue)
 const wikiLinks = ref<WikiLinkToken[]>(prepared.wikiLinks)
 let lastValue = props.modelValue
 
-// Статусы целей [[wikilink]] → цвет капсул (WikiLinkChip): синяя/жёлтая/красная.
 const { statusMap: wikiLinkStatuses, sync: syncWikiLinkStatuses } = useWikiLinkStatuses({
   candidates: () => props.noteCandidates,
   canvasId: () => props.canvasId ?? null,
@@ -104,16 +96,10 @@ const editor = useEditor({
   extensions: [
     StarterKit.configure({
       heading: { levels: [1, 2, 3] },
-      // TrailingNode вставляет пустой абзац в конец doc на КАЖДОЙ транзакции,
-      // пока doc не заканчивается абзацем (список/код/цитата/заголовок) —
-      // включая смену выделения. В read-only это мутирует «нельзя трогать»
-      // тело и делает черновик грязным (фантомный «Не сохранено»). Плагин
-      // нужен только для правки (клик под хвостовым код-блоком).
       trailingNode: props.editable ? undefined : false,
       link: {
         openOnClick: false,
         autolink: true,
-        // Набранный [текст](url) сразу превращается в ссылку (как в Obsidian).
         markdownLinks: true,
         protocols: ['http', 'https', 'mailto'],
         HTMLAttributes: { rel: 'noopener noreferrer nofollow', target: '_blank' },
@@ -157,8 +143,6 @@ const editor = useEditor({
       emit('files-drop', { files, pos: null })
       return true
     },
-    // Открытие заметки по ссылке: в редактировании — Ctrl/Cmd+клик,
-    // в read-only — обычный клик (редактировать там нечего).
     handleClickOn: (view, _pos, node, _nodePos, event) => {
       const target = wikiLinkOpenTarget(node, event, props.editable)
       if (target === null) return false
@@ -167,8 +151,6 @@ const editor = useEditor({
       return true
     },
     handleClick: (view, _pos, event) => {
-      // Fallback: клик по дочернему элементу node view чипа не всегда
-      // резолвится в сам узел — берём узел по координатам.
       const coords = view.posAtCoords({ left: event.clientX, top: event.clientY })
       if (!coords) return false
       const target = wikiLinkOpenTarget(view.state.doc.nodeAt(coords.pos), event, props.editable)
@@ -179,9 +161,6 @@ const editor = useEditor({
     },
   },
   onUpdate: ({ editor: instance }) => {
-    // Read-only: единственный источник истины — сервер. Даже если doc
-    // каким-то транзакциями изменился (см. trailingNode выше), изменения
-    // не уходят в v-model — черновик не может стать грязным без правок.
     if (!props.editable) return
     syncLinkStatuses(instance)
     const markdown = toStoredMarkdown(instance.getMarkdown(), wikiLinks.value)
@@ -224,8 +203,6 @@ watch(
   }
 )
 
-// Граф мог измениться (архивация/восстановление в другой вкладке) —
-// локальный резолв пересчитывается вместе с кандидатами и канвасом.
 watch([() => props.noteCandidates, () => props.canvasId], () => syncLinkStatuses(editor.value))
 </script>
 
@@ -288,8 +265,6 @@ watch([() => props.noteCandidates, () => props.canvasId], () => syncLinkStatuses
   font-size: 1.1rem;
 }
 
-/* Маркеры списков в режиме правки рисует live-preview-блок ниже
-   (исходниковые `-`/`1.`), в read-only остаются маркеры браузера. */
 .markdown-editor :deep(.note-editor__prose ul),
 .markdown-editor :deep(.note-editor__prose ol) {
   padding-left: 1.4rem;
@@ -331,21 +306,6 @@ watch([() => props.noteCandidates, () => props.canvasId], () => syncLinkStatuses
 </style>
 
 <style>
-/*
-  Live Preview в духе Obsidian: притушенные маркеры markdown-синтаксиса.
-
-  Нестрахованный блок — отдельно от scoped-стилей выше: псевдоэлементы и
-  :deep() дружат плохо, а конфликтующие list-style: disc/decimal оттуда
-  удалены. Маркеры — только псевдоэлементы, их нет в DOM-тексте: они не
-  выделяются, не копируются и не попадают в markdown на сервер.
-
-  Инлайн-маркеры (**, *, ~~, `, [..](..)) видны только в блоке с курсором
-  (класс md-block--active вешает плагин sourceMarkers), маркеры блоков
-  (#, -, 1., >) — всегда, но исключительно в режиме правки: read-only-рендер
-  (SharedNoteModal, viewer-канвас) остаётся чистым reading view.
-*/
-
-/* Общий вид маркеров: притушенный цвет, не участвуют в выделении и кликах. */
 .markdown-editor:not(.markdown-editor--readonly)
   .note-editor__prose
   .md-block--active
@@ -369,7 +329,6 @@ watch([() => props.noteCandidates, () => props.canvasId], () => syncLinkStatuses
   pointer-events: none;
 }
 
-/* Инлайн-маркеры — только пока курсор или выделение в блоке. */
 .markdown-editor:not(.markdown-editor--readonly)
   .note-editor__prose
   .md-block--active
@@ -402,8 +361,6 @@ watch([() => props.noteCandidates, () => props.canvasId], () => syncLinkStatuses
   content: '`';
 }
 
-/* Маркеры ссылки рисуются на decoration-span вокруг её текста
-   (.md-linksrc создаёт плагин sourceMarkers), href берётся из data-href. */
 .markdown-editor:not(.markdown-editor--readonly)
   .note-editor__prose
   .md-block--active
@@ -418,7 +375,6 @@ watch([() => props.noteCandidates, () => props.canvasId], () => syncLinkStatuses
   content: '](' attr(data-href) ')';
 }
 
-/* Набранный URL (автолинк): исходник и есть ссылка — маркеры не нужны. */
 .markdown-editor:not(.markdown-editor--readonly)
   .note-editor__prose
   .md-block--active
@@ -430,7 +386,6 @@ watch([() => props.noteCandidates, () => props.canvasId], () => syncLinkStatuses
   content: none;
 }
 
-/* Маркеры блоков — видны всегда, но только в режиме правки. */
 .markdown-editor:not(.markdown-editor--readonly) .note-editor__prose h1::before {
   content: '# ';
 }
@@ -447,7 +402,6 @@ watch([() => props.noteCandidates, () => props.canvasId], () => syncLinkStatuses
   content: '> ';
 }
 
-/* Списки: в правке нативные маркеры заменяются исходниковыми (-, 1.). */
 .markdown-editor:not(.markdown-editor--readonly) .note-editor__prose ul,
 .markdown-editor:not(.markdown-editor--readonly) .note-editor__prose ol {
   list-style: none;
@@ -465,9 +419,6 @@ watch([() => props.noteCandidates, () => props.canvasId], () => syncLinkStatuses
   counter-increment: vq-md-list;
 }
 
-/* Маркер лежит в выемке слева от текста и выравнивается по правому краю:
-   так `10.` не наезжает на текст, а длинные номера лишь слегка выходят
-   за выемку (внутри внутреннего отступа редактора). */
 .markdown-editor:not(.markdown-editor--readonly) .note-editor__prose ul > li::before {
   content: '-';
   position: absolute;
@@ -486,7 +437,6 @@ watch([() => props.noteCandidates, () => props.canvasId], () => syncLinkStatuses
   text-align: right;
 }
 
-/* Решётки кода — только пока курсор в блоке кода. */
 .markdown-editor:not(.markdown-editor--readonly) .note-editor__prose pre.md-block--active::before {
   content: '```';
   display: block;

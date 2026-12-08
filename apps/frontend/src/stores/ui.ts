@@ -1,15 +1,9 @@
-/**
- * Globalnoe UI-sostoyanie (docs/architecture.md §stores, R04).
- * Seychas — polozhenie paneli redaktora zametki (R28), lokal (R34) i mesto
- * rasshireniya pod filtry (R29).
- */
 import { ref } from 'vue'
 import { defineStore } from 'pinia'
 import { detectLocale, isAppLocale, setI18nLocale, type AppLocale } from '@/i18n'
 
 export type NoteEditorSide = 'left' | 'right'
 
-/** Ne chuvstvitelnaya nastroyka UI — dopuskaetsya localStorage. */
 export const NOTE_EDITOR_SIDE_KEY = 'vistynq:note-editor-side'
 
 function readNoteEditorSide(): NoteEditorSide {
@@ -24,9 +18,7 @@ function readNoteEditorSide(): NoteEditorSide {
 function writeNoteEditorSide(side: NoteEditorSide): void {
   try {
     globalThis.localStorage?.setItem(NOTE_EDITOR_SIDE_KEY, side)
-  } catch {
-    // Privatnyy rezhim/zablokirovannyy storage — preference prosto ne sokhranitsya.
-  }
+  } catch {}
 }
 
 export const useUiStore = defineStore('ui', () => {
@@ -49,7 +41,6 @@ export const useUiStore = defineStore('ui', () => {
     setI18nLocale(next)
   }
 
-  // Keep i18n in sync on store init (detectLocale already applied in i18n module).
   setI18nLocale(locale.value)
 
   return {

@@ -15,13 +15,6 @@ import type { ArchiveChange } from '@/lib/archive'
 import { tagIdsToNames } from '@/lib/noteMapping'
 import { useCanvasStore } from '@/stores/canvas'
 
-/**
- * Диалог архива (docs/ui-ux.md §2): широкая модалка с гридом карточек в стиле
- * карточек дашборда, клик по карточке открывает заметку в редакторе, догрузка
- * страниц по мере прокрутки списка. Карточка — две строки: заголовок с
- * точками тегов (если не влезают — «+N»), затем дата и меню (⋯) с действиями.
- * Важность заметки — цвет бордера карточки (как рамка ноды на канвасе).
- */
 const props = withDefaults(
   defineProps<{
     open?: boolean
@@ -34,7 +27,6 @@ const emit = defineEmits<{
   'update:open': [value: boolean]
   changed: [change: ArchiveChange]
   'before-action': [done: () => void]
-  /** Клик по карточке: родитель открывает заметку в редакторе. */
   'open-note': [noteId: string]
 }>()
 
@@ -49,16 +41,13 @@ const loading = ref(false)
 const error = ref<ApiError | null>(null)
 const busyId = ref<string | null>(null)
 const searchQuery = ref('')
-/** Безвозвратное удаление подтверждается отдельным popup, не в карточке. */
 const purgeTarget = ref<Note | null>(null)
 const purgeOpen = ref(false)
 
-/** Пагинация (R19): текущая страница и всего записей в архиве. */
 const page = ref(1)
 const total = ref(0)
 const loadingMore = ref(false)
 
-/** Карточек на страницу: сетка из ~6 рядов на широком диалоге. */
 const PER_PAGE = 24
 
 let requestId = 0
@@ -66,7 +55,6 @@ let debounceTimer: ReturnType<typeof setTimeout> | null = null
 
 const isBusy = computed(() => busyId.value !== null)
 const hasMore = computed(() => items.value.length < total.value)
-/** Без IntersectionObserver (jsdom, старые браузеры) — кнопка «Показать ещё». */
 const supportsInfiniteScroll = typeof window !== 'undefined' && 'IntersectionObserver' in window
 
 function noteTitle(note: Note): string {
@@ -81,7 +69,6 @@ function importanceOf(note: Note): number {
   return Math.min(5, Math.max(1, Math.round(note.importance || 3)))
 }
 
-/** Цвет бордера карточки — важность заметки (как рамка ноды на канвасе). */
 function cardStyle(note: Note): Record<string, string> {
   return { '--card-border': `var(--importance-${importanceOf(note)})` }
 }
@@ -95,7 +82,6 @@ function formatDate(iso: string): string {
   })
 }
 
-/** Доступная подпись карточки: важность и дата — текстом. */
 function cardLabel(note: Note): string {
   return [
     noteTitle(note),
@@ -104,20 +90,12 @@ function cardLabel(note: Note): string {
   ].join('. ')
 }
 
-/** Цвет точки тега в первой строке карточки (как на ноде канваса). */
 function tagDotStyle(name: string): Record<string, string> {
   const color = store.tags.find((tag) => tag.name === name)?.color
   return { background: color || 'var(--color-accent)' }
 }
 
-/**
- * Точки тегов тянутся до конца первой строки; если после заголовка им не
- * хватает места — весь ряд заменяется на «+N». Ширины меряем по раскладке:
- * ResizeObserver за гридом либо nextTick после загрузки (jsdom, скрытый
- * диалог — ширины нулевые, остаются точки).
- */
 const tagOverflow = ref<Record<string, boolean>>({})
-/** Естественная ширина ряда точек: кэш, чтобы состояние «+N» не перетирало замер. */
 const naturalTagWidths = new Map<string, number>()
 let tagObserver: ResizeObserver | null = null
 let tagObserverEl: Element | null = null
@@ -135,10 +113,8 @@ function syncTagOverflow(): void {
       next[id] = false
       continue
     }
-    // Замер естественной ширины — только когда видны сами точки.
     if (!tagOverflow.value[id]) naturalTagWidths.set(id, tags.scrollWidth)
     const natural = naturalTagWidths.get(id) ?? tags.scrollWidth
-    // Заголовок занимает свой текст (дальше — многоточие), точкам — остаток.
     next[id] = natural > rowWidth - title.scrollWidth + 1
   }
   const changed =
@@ -188,7 +164,6 @@ async function load(): Promise<void> {
   }
 }
 
-/** Следующая страница того же поискового запроса; ответ прошлого запроса отбрасываем. */
 async function loadMore(): Promise<void> {
   if (!props.canvasId) return
   if (loading.value || loadingMore.value || error.value !== null) return
@@ -274,7 +249,6 @@ async function runAction(note: Note, kind: ActionKind): Promise<void> {
   }
 }
 
-/** «Удалить» из меню карточки: подтверждение — отдельный popup поверх списка. */
 function openPurge(note: Note): void {
   if (isBusy.value || loading.value) return
   purgeTarget.value = note
@@ -288,7 +262,6 @@ function confirmPurge(): void {
   void runAction(note, 'purge')
 }
 
-/** Пункты меню (⋯) карточки: восстановить, удалить, отмена. */
 function menuItems(note: Note): MenuItem[] {
   return [
     { label: t('archive.restore'), onSelect: () => void runAction(note, 'restore') },
@@ -297,7 +270,6 @@ function menuItems(note: Note): MenuItem[] {
   ]
 }
 
-/** Карточка открывает заметку; клики по кнопке меню её не открывают. */
 function openNote(note: Note): void {
   if (isBusy.value || loading.value) return
   emit('open-note', note.id)
@@ -309,7 +281,6 @@ function onCardClick(event: MouseEvent, note: Note): void {
   openNote(note)
 }
 
-/** Enter/Space на самой карточке; на кнопке внутри — её собственное действие. */
 function onCardKeydown(event: KeyboardEvent, note: Note): void {
   if (event.target !== event.currentTarget) return
   if (event.key !== 'Enter' && event.key !== ' ' && event.key !== 'Spacebar') return
@@ -317,7 +288,6 @@ function onCardKeydown(event: KeyboardEvent, note: Note): void {
   openNote(note)
 }
 
-/** Бесконечный скролл: наблюдаем за сентинелом в конце списка. */
 const listEl = ref<HTMLElement | null>(null)
 const sentinelEl = ref<HTMLElement | null>(null)
 let observer: IntersectionObserver | null = null
@@ -359,7 +329,6 @@ watch(
 
 watch(() => searchQuery.value, onSearchChange)
 
-/** Сентинел появляется/исчезает вместе со списком — переподключаем наблюдателя. */
 watch([() => props.open, loading, error, items], async () => {
   await nextTick()
   syncTagOverflow()
@@ -385,8 +354,6 @@ onBeforeUnmount(() => {
         <label for="archive-search" class="archive-dialog__search-label">{{
           t('archive.searchLabel')
         }}</label>
-        <!-- Без :disabled="loading": выключение focused-инпута снимает с него
-             фокус — при каждом дебаунс-запросе поиска он бы «терялся». -->
         <input
           id="archive-search"
           v-model="searchQuery"
@@ -404,9 +371,6 @@ onBeforeUnmount(() => {
         :class="{ 'archive-dialog__list--refreshing': loading && items.length > 0 }"
         :aria-busy="loading || loadingMore"
       >
-        <!-- Скелетон — только когда показывать нечего (открытие, сброс, поиск
-             по пустому списку): при обновлении существующих результатов они
-             остаются на месте и приглушаются, без мигания всего диалога. -->
         <div v-if="loading && items.length === 0" class="archive-dialog__skeleton" aria-busy="true">
           <div v-for="row in 6" :key="row" class="archive-dialog__skeleton-row" />
         </div>
@@ -434,7 +398,6 @@ onBeforeUnmount(() => {
               @click="onCardClick($event, note)"
               @keydown="onCardKeydown($event, note)"
             >
-              <!-- Строка 1: заголовок, дальше точки тегов до конца строки. -->
               <div class="archive-dialog__item-top">
                 <p class="archive-dialog__item-title" :title="noteTitle(note)">
                   {{ noteTitle(note) }}
@@ -457,7 +420,6 @@ onBeforeUnmount(() => {
                 </div>
               </div>
 
-              <!-- Строка 2: дата слева, меню карточки (⋯) справа. -->
               <div class="archive-dialog__item-meta-row">
                 <p class="archive-dialog__item-meta">
                   {{ t('archive.updatedAt', { date: formatDate(note.updatedAt) }) }}
@@ -498,7 +460,6 @@ onBeforeUnmount(() => {
     </div>
   </UiDialog>
 
-  <!-- Удаление: подтверждение отдельным popup поверх диалога архива. -->
   <UiDialog v-model:open="purgeOpen" :title="t('archive.purgeTitle')" :busy="isBusy">
     <p class="archive-dialog__confirm">
       {{ purgeTarget ? t('archive.purgeWarning', { title: noteTitle(purgeTarget) }) : '' }}
@@ -515,13 +476,6 @@ onBeforeUnmount(() => {
 </template>
 
 <style scoped>
-/* Рендерится внутри UiDialog (слот), поэтому классы контейнера диалога
-   принадлежат этому скоупу; сам элемент контента — скоуп UiDialog, потому
-   ширина задаётся через :global с повышенной специфичностью. width, padding
-   и max-height держим явно «настольными»: узкий ≤375-спецкейс из
-   components.css менял бы паддинг и ширину на границе 375/376px — диалог
-   «прыгал» бы по ширине контента (специфичность двух классов выше, чем у
-   .ui-dialog__content, поэтому эти значения его перекрывают). */
 :global(.ui-dialog__content.archive-dialog__content) {
   width: min(68rem, calc(100vw - 2rem));
   min-height: min(560px, calc(100vh - 12rem));
@@ -575,18 +529,12 @@ onBeforeUnmount(() => {
   overflow-y: auto;
 }
 
-/* Поиск по уже загруженному списку: старые карточки остаются и гаснут,
-   пока не придут новые — без скелетона и без мигания всего диалога. */
 .archive-dialog__list--refreshing {
   opacity: 0.55;
   pointer-events: none;
   transition: opacity var(--transition-fast);
 }
 
-/* Грид карточек: скелетон и список в одних колонках. min 260px — потолок
-   в 3 колонки на ширине диалога (68rem): 4×260px + 3×12px зазора + 4px
-   padding шире внутренней ширины контента (3 колонки влезают с 808px
-   ширины грида, т.е. с ~904px окна). */
 .archive-dialog__grid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(min(100%, 260px), 1fr));
@@ -595,16 +543,12 @@ onBeforeUnmount(() => {
   padding: 2px;
 }
 
-/* Ровно 2 колонки: auto-fill с min 150px на 736–767px влезало 4 колонки
-   (4×150 + 3×12 + 4 = 636px ≤ ширины грида), а на 768px десктопное правило
-   давало 2 — при узком окне был скачок 2→4. */
 @media (max-width: 767px) {
   .archive-dialog__grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
 
-/* С 580px и ниже — одна колонка на всю ширину карточки. */
 @media (max-width: 580px) {
   .archive-dialog__grid {
     grid-template-columns: minmax(0, 1fr);
@@ -659,8 +603,6 @@ onBeforeUnmount(() => {
   color: var(--color-text-muted);
 }
 
-/* Карточка в стиле карточек дашборда: две строки — заголовок с точками
-   тегов, затем дата и меню (⋯); цвет бордера — важность заметки. */
 .archive-dialog__item {
   display: flex;
   flex-direction: column;
@@ -687,7 +629,6 @@ onBeforeUnmount(() => {
   outline-offset: 2px;
 }
 
-/* Строка 1: заголовок слева, точки тегов тянутся до конца строки. */
 .archive-dialog__item-top {
   display: flex;
   align-items: center;
@@ -706,7 +647,6 @@ onBeforeUnmount(() => {
   text-overflow: ellipsis;
 }
 
-/* Строка 2: дата слева, кнопка меню справа. */
 .archive-dialog__item-meta-row {
   display: flex;
   align-items: center;
@@ -732,7 +672,6 @@ onBeforeUnmount(() => {
   flex-shrink: 0;
 }
 
-/* Точка тега; имя тега — визуально скрытый текст для скринридеров. */
 .archive-dialog__tag {
   position: relative;
   width: 8px;
@@ -754,7 +693,6 @@ onBeforeUnmount(() => {
   border: 0;
 }
 
-/* Точки не влезли после заголовка — вместо них число. */
 .archive-dialog__tag-more {
   font-size: 0.7rem;
   font-weight: 600;
@@ -765,7 +703,6 @@ onBeforeUnmount(() => {
   flex-shrink: 0;
 }
 
-/* Подтверждение удаления — отдельный popup, а не строка в карточке. */
 .archive-dialog__confirm {
   margin: 0 0 var(--space-4);
   font-size: 0.9rem;

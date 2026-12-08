@@ -33,7 +33,6 @@ function mountMenu(items: ContextMenuItem[]): VueWrapper {
   return wrapper
 }
 
-/** ContextMenu рендерится через Teleport — ищем узлы в document.body. */
 function rootMenu(): HTMLElement {
   const el = document.body.querySelector<HTMLElement>('.canvas-context-menu')
   if (!el) throw new Error('context menu is not mounted')
@@ -50,7 +49,6 @@ function buttonByText(scope: HTMLElement, text: string): HTMLButtonElement {
 
 async function openSubmenu(scope: HTMLElement): Promise<HTMLElement> {
   buttonByText(scope, 'Теги').click()
-  // flushPromises: позиционирование подменю ждёт nextTick внутри watcher'а.
   await flushPromises()
   const submenu = scope.querySelector<HTMLElement>('.canvas-context-menu__submenu')
   if (!submenu) throw new Error('submenu is not open')
@@ -75,7 +73,6 @@ afterEach(() => {
   wrapper = null
   document.body.innerHTML = ''
   vi.restoreAllMocks()
-  // jsdom-дефолт: тесты с изменённым вьюпортом возвращают его в исходное.
   Object.defineProperty(window, 'innerWidth', { value: 1024, configurable: true, writable: true })
   Object.defineProperty(window, 'innerHeight', { value: 768, configurable: true, writable: true })
 })
@@ -133,7 +130,6 @@ describe('ContextMenu inline input', () => {
     await nextTick()
     expect(onSubmit).toHaveBeenCalledWith('gamma')
 
-    // Пустой ввод при blur — отмена: инпут исчезает, повторно не отправляем.
     const empty = await startInlineInput(submenu)
     empty.dispatchEvent(new FocusEvent('blur'))
     await nextTick()
@@ -149,7 +145,6 @@ describe('ContextMenu inline input', () => {
     input.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true }))
     await nextTick()
 
-    // Фокус остаётся в инпуте: пункт «Теги» не перехватывает навигацию.
     expect(document.activeElement).toBe(input)
     expect(submenu.querySelector('.canvas-context-menu__input')).toBeTruthy()
   })
@@ -176,11 +171,6 @@ function rectOf(spec: RectSpec): DOMRect {
   } as DOMRect
 }
 
-/**
- * jsdom не считает раскладку: подменяем getBoundingClientRect на заготовленные
- * прямоугольники по классам измеряемых элементов. Порядок проверок важен —
- * у подменю оба класса (menu + submenu).
- */
 function mockLayout(layout: { menu: RectSpec; item: RectSpec; submenu: RectSpec }): void {
   vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
     if (this.classList.contains('canvas-context-menu__submenu')) return rectOf(layout.submenu)
@@ -200,8 +190,6 @@ function mountOpenAt(x: number, y: number): VueWrapper {
 
 describe('ContextMenu viewport clamping', () => {
   it('clamps the root menu by its measured size, not the hardcoded estimate', async () => {
-    // jsdom-вьюпорт 1024×768, меню реально 320×200: оценка 260×360 дала бы
-    // left 756 / top 400, факт — 1024 − 8 − 320 = 696 и 768 − 8 − 200 = 560.
     mockLayout({
       menu: { left: 1000, top: 700, width: 320, height: 200 },
       item: { left: 1004, top: 704, width: 312, height: 33 },
@@ -225,8 +213,6 @@ describe('ContextMenu viewport clamping', () => {
     await flushPromises()
 
     const submenu = await openSubmenu(rootMenu())
-    // Вправо не влезает: 892 + 220 = 1112 > 1024 − 8 → флип: 644 + 4 − 220
-    // = 428, относительно родителя (644) = −216px.
     expect(submenu.style.left).toBe('-216px')
   })
 
@@ -240,8 +226,6 @@ describe('ContextMenu viewport clamping', () => {
     await flushPromises()
 
     const submenu = await openSubmenu(rootMenu())
-    // 695 + 320 = 1015 > 768 − 8 → поднимаем на 768 − 8 − 320 = 440,
-    // относительно родителя (700) = −260px.
     expect(submenu.style.top).toBe('-260px')
   })
 
@@ -256,8 +240,6 @@ describe('ContextMenu viewport clamping', () => {
     await flushPromises()
 
     const submenu = await openSubmenu(rootMenu())
-    // Сдвигом и флипом не влезает (95 + 320 > 300 − 8): высота режется до
-    // 300 − 16 = 284, верх прижимается к EDGE (8 − 100 = −92px от родителя).
     expect(submenu.style.top).toBe('-92px')
     expect(submenu.style.maxHeight).toBe('284px')
   })

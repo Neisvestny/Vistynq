@@ -37,7 +37,6 @@ describe('resolveWikiLinkTarget', () => {
 })
 
 describe('collectWikiLinkTargets', () => {
-  /** Фейковый doc: descendants просто обходит узлы по порядку. */
   function docOf(
     ...nodes: Array<{ type?: { name?: string } | null; attrs?: Record<string, unknown> | null }>
   ) {

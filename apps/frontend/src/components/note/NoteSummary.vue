@@ -1,10 +1,4 @@
 <script setup lang="ts">
-/**
- * Read-only note metadata (R28) for the editor dialog in «Только чтение»
- * mode: horizontal bar with importance, tags and author. No controls and
- * no requests; it replaces the properties aside (which is an editing UI)
- * and the duplicated readonly title (the title lives in the dialog header).
- */
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import type { NoteDetail, Tag } from '@/api/types'
@@ -39,7 +33,6 @@ const authorDisplay = computed(() => {
   return ''
 })
 
-/** Настоящая аватарка из NoteDetail; без неё — фолбэк на инициалы. */
 const authorAvatarUrl = computed(() => props.detail.authorAvatarUrl ?? null)
 
 const authorInitials = computed(() => {
@@ -110,7 +103,6 @@ const authorInitials = computed(() => {
 </template>
 
 <style scoped>
-/* Горизонтальная мета-строка: важность, теги и автор в одну линию. */
 .note-summary {
   display: flex;
   flex-wrap: wrap;
@@ -236,7 +228,6 @@ const authorInitials = computed(() => {
   text-transform: uppercase;
 }
 
-/* Настоящая аватарка вместо инициалов. */
 .note-summary__author-avatar--image {
   background: var(--color-surface);
   object-fit: cover;

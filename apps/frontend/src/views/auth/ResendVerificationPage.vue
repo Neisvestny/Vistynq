@@ -1,8 +1,4 @@
 <script setup lang="ts">
-/**
- * Otdel'naya stranitsa otpravki pis'ma dlya podtverzhdeniya akkaunta
- * (knopka «Ne prishlo pis'mo?» na ekrane registratsii).
- */
 import { ref } from 'vue'
 import { useRoute } from 'vue-router'
 import { useI18n } from 'vue-i18n'
@@ -34,7 +30,6 @@ async function onSubmit() {
 
   loading.value = true
   try {
-    // Server vsegda otvechaet bez utechki sushchestvovaniya email.
     await authApi.resendVerification(email.value.trim())
     sent.value = true
   } catch (apiError) {

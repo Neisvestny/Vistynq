@@ -105,7 +105,6 @@ describe('useAccessGuard', () => {
 
     it('falls back to author and canvas role when myRole absent', () => {
       setUser('u-2')
-      // Read-only canvas: авторство своей заметки не даёт правки.
       setCanvas('viewer', 'owner-1')
       const g = useAccessGuard()
       expect(g.canEditNote({ authorId: 'u-2' })).toBe(false)

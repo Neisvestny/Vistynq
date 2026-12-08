@@ -8,10 +8,6 @@ import { useDebounceFn } from '@/composables/useDebounce'
 
 const props = defineProps<{
   canvasId: string
-  /**
-   * Свой поиск вместо canvasApi.search: на публичной странице авторизованный
-   * эндпоинт анониму недоступен — туда передаётся локальный поиск по графу.
-   */
   searchFn?: (query: string) => Promise<SearchHit[]>
 }>()
 
@@ -59,8 +55,6 @@ async function runSearch(q: string) {
       : (await canvasApi.search(props.canvasId, { q: trimmed, page: 1, perPage: 20 })).items
     if (seq !== requestSeq) return
     results.value = items
-    // Предвыбор первого пункта, как в WikiLinkList: Enter/Tab выбирают
-    // сразу, без обязательного нажатия стрелок.
     activeIndex.value = items.length > 0 ? 0 : -1
     open.value = true
   } catch (e) {
@@ -77,15 +71,10 @@ const { run: debouncedSearch, cancel } = useDebounceFn((q: string) => {
   void runSearch(q)
 }, 300)
 
-/**
- * Название, подставленное выбранным пунктом: watch(query) не должен открывать
- * выпадашку и перезапускать поиск по уже выбранному названию.
- */
 let filledBySelect = false
 
 watch(query, (q) => {
   if (filledBySelect) {
-    // Название подставлено выбором пункта: список уже закрыт, поиск не гоняем.
     filledBySelect = false
     open.value = false
     return
@@ -119,14 +108,11 @@ watch(
 function onFocus() {
   if (!hasQuery.value) return
   open.value = true
-  // При повторном открытии (после выбора) выделение сброшено — возвращаем
-  // предвыбор первого пункта, чтобы Enter/Tab снова работали сразу.
   if (activeIndex.value < 0 && results.value.length > 0) activeIndex.value = 0
 }
 
 function onSelect(hit: SearchHit) {
   const title = hit.title || hit.id
-  // Подставляем в строку поиска название выбранной заметки (клик/Tab/Enter).
   if (query.value !== title) {
     filledBySelect = true
     query.value = title
@@ -164,8 +150,6 @@ function onKeydown(event: KeyboardEvent) {
     return
   }
   if (event.key === 'Tab') {
-    // Паритет с WikiLinkList: Tab выбирает подсвеченный пункт, но только
-    // когда есть что выбирать — иначе остаётся стандартным переходом фокуса.
     const hit = activeIndex.value >= 0 ? results.value[activeIndex.value] : undefined
     if (!hit) return
     event.preventDefault()

@@ -1,17 +1,7 @@
-/**
- * Mapping ApiError → oshibki formy + tost (stranitsy auth-form).
- */
 import { tGlobal } from '@/i18n'
 import { ApiError } from './http'
 import { notify } from './notify'
 
-/**
- * details iz 422 VALIDATION_FAILED → po polyam formy; ostalnoe — tost.
- * Returns a short, user-safe message for an inline error banner.
- * notify: false — voobshche bez tostov (auth-form login).
- * notifyValidation: false — tost «Check the form» ne pokazyvaetsya, oshibka
- * ukhodit tol'ko v polya formy (registratsiya: email zanyat).
- */
 export function applyApiError(
   error: unknown,
   fieldErrors: Record<string, string>,
@@ -50,7 +40,6 @@ export function applyApiError(
   return title
 }
 
-/** Prosteyshaya klientskaya proverka email — simmetrichno bekend Validator (email-pravilo). */
 export function isValidEmail(email: string): boolean {
   return /^[^@\s]+@[^@\s.]+(\.[^@\s.]+)+$/.test(email.trim())
 }

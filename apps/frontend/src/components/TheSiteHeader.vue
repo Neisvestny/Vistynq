@@ -20,10 +20,8 @@ const navLinks = computed(() => [
   { label: t('nav.how'), href: '#how' },
 ])
 
-/** Меню пользователя в кнопке-аватаре (авторизован). */
 const userMenuItems = useUserMenuItems()
 
-/** Гостевое меню: на узких экранах заменяет кнопки «Войти»/«Регистрация». */
 const guestMenuItems = computed<MenuItem[]>(() => [
   { label: t('nav.login'), onSelect: () => void router.push({ name: 'login' }) },
   { label: t('nav.register'), onSelect: () => void router.push({ name: 'register' }) },

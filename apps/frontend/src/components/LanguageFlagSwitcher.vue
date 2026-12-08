@@ -41,7 +41,6 @@ function setLocale(locale: AppLocale) {
       :title="t(option.labelKey)"
       @click="setLocale(option.value)"
     >
-      <!-- Флаг РФ -->
       <svg
         v-if="option.value === 'ru'"
         class="language-switcher__flag"
@@ -53,7 +52,6 @@ function setLocale(locale: AppLocale) {
         <rect y="13.33" width="60" height="13.34" fill="#0039a6" />
         <rect y="26.67" width="60" height="13.33" fill="#d52b1e" />
       </svg>
-      <!-- Флаг Великобритании (для EN) -->
       <svg
         v-else
         class="language-switcher__flag"

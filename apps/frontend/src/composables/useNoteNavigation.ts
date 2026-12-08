@@ -1,17 +1,9 @@
-/**
- * История переходов по ссылкам внутри попапа редактора заметки.
- *
- * Стек заполняется при переходе вперёд (по [[wikilink]]), «назад» снимает
- * верхний элемент. Сбрасывается при закрытии попапа — при следующем
- * открытии последовательность переходов начинается заново.
- */
 import { computed, ref, type Ref } from 'vue'
 
 export interface NoteNavigation {
   history: Ref<string[]>
   canGoBack: Ref<boolean>
   push: (noteId: string) => void
-  /** Снимает и возвращает предыдущую заметку; null — истории нет. */
   back: () => string | null
   reset: () => void
 }

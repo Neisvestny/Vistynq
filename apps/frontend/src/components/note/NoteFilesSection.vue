@@ -1,7 +1,4 @@
 <script setup lang="ts">
-/**
- * Note files section: image attachments, upload progress and deletion.
- */
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import UiButton from '@/components/ui/UiButton.vue'
@@ -22,7 +19,6 @@ const props = withDefaults(
     attachments: Attachment[]
     pendingUploads?: PendingUpload[]
     canEdit?: boolean
-    /** Текущее тело заметки (черновик) — для проверки, вставлен ли файл в текст. */
     bodyMd?: string
   }>(),
   { pendingUploads: () => [], canEdit: false, bodyMd: '' }
@@ -38,7 +34,6 @@ const { t } = useI18n()
 
 const visibleAttachments = computed(() => props.attachments.filter((a) => a.kind === 'image'))
 
-/** Файл вставлен в тело заметки — удаление только через подтверждение. */
 function isUsed(attachment: Attachment): boolean {
   return isAttachmentUsed(attachment, props.bodyMd)
 }
@@ -110,8 +105,6 @@ function isImage(attachment: Attachment): boolean {
           </div>
 
           <div v-if="canEdit" class="note-files__actions">
-            <!-- Файл вставлен в тело заметки: контекстное меню подтверждения
-                 (вопрос + «Удалить»/«Отмена»), как при удалении тега. -->
             <UiDropdownMenu
               v-if="isUsed(attachment)"
               :items="deleteMenuItems(attachment)"

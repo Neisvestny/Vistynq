@@ -122,11 +122,8 @@ describe('NoteNode теги: точки по верхнему краю и кар
 
     const dots = wrapper.findAll('.note-node__dot')
     expect(dots).toHaveLength(2)
-    // jsdom нормализует hex → rgb
     expect(dots[0].attributes('style')).toContain('rgb(255, 0, 0)')
-    // цвета нет — акцент по умолчанию
     expect(dots[1].attributes('style')).toContain('var(--color-accent)')
-    // старые чипы не рендерятся
     expect(wrapper.find('.note-node__tags').exists()).toBe(false)
   })
 
@@ -137,19 +134,16 @@ describe('NoteNode теги: точки по верхнему краю и кар
     await wrapper.setProps({ selected: true })
     const card = wrapper.find('.note-node__tag-card')
     expect(card.exists()).toBe(true)
-    // Лэйбл «ТЕГИ» убран — только список (aria-label на <ul>).
     expect(card.find('.note-node__tag-card-title').exists()).toBe(false)
     expect(card.find('ul').attributes('aria-label')).toBeTruthy()
     expect(card.text()).toContain('alpha')
     expect(card.text()).toContain('beta')
-    // при наличии места карточка справа (без переворота)
     expect(card.classes()).not.toContain('note-node__tag-card--left')
     expect(wrapper.classes()).toContain('note-node--tag-card-open')
   })
 
   it('если справа от заметки нет места — карточка открывается слева', async () => {
     const wrapper = mountNode({ tags: ['alpha'] })
-    // Заметка у правого края экрана (innerWidth в jsdom = 1024).
     ;(wrapper.element as HTMLElement).getBoundingClientRect = () =>
       ({
         right: 1100,
@@ -198,7 +192,6 @@ describe('NoteNode теги: точки по верхнему краю и кар
 })
 
 describe('NoteNode динамический кегль заголовка', () => {
-  /** Мокаем макет: jsdom не считает layout, замер высоты подменяем. */
   function stubLayout(
     wrapper: ReturnType<typeof mountNode>,
     availH: number,
@@ -223,7 +216,6 @@ describe('NoteNode динамический кегль заголовка', () =
     await flushPromises()
 
     const fontSize = Number.parseFloat(title.style.fontSize)
-    // база 14.4 → максимум ~201/1.35 ≈ 148px: заполняет бокс
     expect(fontSize).toBeGreaterThan(100)
     expect(title.style.display).toBe('block')
     expect(title.style.webkitLineClamp).toBe('unset')
@@ -231,22 +223,18 @@ describe('NoteNode динамический кегль заголовка', () =
 
   it('если текст не влезает и на минимуме (9px) — обрезка по строкам + …', async () => {
     const wrapper = mountNode()
-    // Даже в 9px текст в 2 строки высотой больше бокса.
     const title = stubLayout(wrapper, 10, (size) => Math.ceil(size * 1.35 * 2))
 
     await wrapper.setProps({ data: makeData({ fixedHeight: true }) })
     await flushPromises()
 
     expect(title.style.fontSize).toBe('9px')
-    // влезает 1 строка → line-clamp: 1 (плюс многоточие из CSS)
     expect(title.style.webkitLineClamp).toBe('1')
-    // line-clamp требует display: -webkit-box из CSS
     expect(title.style.display).toBe('')
   })
 
   it('субпиксельный перерост не считается «влезающим» — иначе в боксе был бы скролл', async () => {
     const wrapper = mountNode()
-    // Замер всегда на 0.5px выше бокса: раньше допуск 1px пускал его в «влезает».
     const title = stubLayout(wrapper, 100, () => 100.5)
 
     await wrapper.setProps({ data: makeData({ fixedHeight: true }) })
@@ -278,10 +266,6 @@ describe('NoteNode динамический кегль заголовка', () =
 describe('NoteNode точки тегов: ряд и счётчик «+N»', () => {
   afterEach(() => vi.restoreAllMocks())
 
-  /**
-   * Мокаем замеры ряда (jsdom не считает layout): ряд шириной rowWidth,
-   * точка dotWidth + gap, счётчик counterWidth (вне зависимости от числа).
-   */
   function stubDotsLayout(opts: {
     rowWidth: number
     dotWidth: number
@@ -313,7 +297,6 @@ describe('NoteNode точки тегов: ряд и счётчик «+N»', () =
 
   const SIX_TAGS = ['t1', 't2', 't3', 't4', 't5', 't6']
 
-  /** v-show прячет через inline display: none (isVisible в jsdom ненадёжен). */
   function shown(d: { attributes: (name: string) => string | undefined }): boolean {
     return !d.attributes('style')?.includes('display: none')
   }
@@ -330,8 +313,6 @@ describe('NoteNode точки тегов: ряд и счётчик «+N»', () =
   })
 
   it('не влезает — хвост точек скрыт, вместо него «+N» (с местом под счётчик)', async () => {
-    // avail=50, pitch=10: без счётчика влезло бы 5, но счётчик (15px)
-    // откусывает ряд до 3 точек → скрыто 3.
     stubDotsLayout({ rowWidth: 50, dotWidth: 7, gap: 3, counterWidth: 15 })
     const wrapper = mountNode({ tags: SIX_TAGS })
     await flushPromises()
@@ -341,7 +322,6 @@ describe('NoteNode точки тегов: ряд и счётчик «+N»', () =
     const more = wrapper.find('.note-node__dots-more')
     expect(more.exists()).toBe(true)
     expect(more.text()).toBe('+3')
-    // локализованный title через plural vue-i18n
     expect(more.attributes('title')).toBe('3 тега')
   })
 

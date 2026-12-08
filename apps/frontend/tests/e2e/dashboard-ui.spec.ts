@@ -1,16 +1,6 @@
 import { test, expect } from '@playwright/test'
 import type { APIRequestContext } from '@playwright/test'
 
-/**
- * Dashboard UI (docs/ui-ux.md §1):
- *  - клик по карточке канваса открывает его, клик по кнопке меню — нет;
- *  - меню «⋯» у приглашённого: «Отказаться от прав доступа» + «Отмена»;
- *  - блок приглашений внизу списка, заголовок виден и без приглашений;
- *  - строка меты приглашения: «от {имя} · дата · {роль-бейдж}».
- *
- * Пользователи уникальны на прогон (stamp), поэтому файл не зависит от
- * порядка с другими spec'ами; тесты внутри файла идут по порядку.
- */
 test.describe('dashboard UI', () => {
   const API_BASE = 'http://localhost:8000/api/v1'
   const MAILPIT_API = 'http://127.0.0.1:8025'
@@ -27,7 +17,6 @@ test.describe('dashboard UI', () => {
     displayName: 'UI Guest',
   }
 
-  /** Токен подтверждения — из письма в Mailpit (SMTP-приёмник dev/CI, :8025). */
   async function fetchVerifyToken(request: APIRequestContext, email: string): Promise<string> {
     const search = await request.get(
       `${MAILPIT_API}/api/v1/search?query=${encodeURIComponent(`to:${email}`)}&limit=10`
@@ -64,7 +53,6 @@ test.describe('dashboard UI', () => {
     expect(login.status(), `POST /auth/login ${user.email} → ${login.status()}`).toBe(200)
   }
 
-  /** API-логин: cookie попадает в jar контекста → в UI сессия восстановится. */
   async function login(request: APIRequestContext, user: typeof owner): Promise<string> {
     const res = await request.post(`${API_BASE}/auth/login`, {
       data: { email: user.email, password: user.password },
@@ -121,17 +109,14 @@ test.describe('dashboard UI', () => {
     const card = page.locator('.dashboard__card').filter({ hasText: 'UI Card Click' })
     await expect(card).toHaveCount(1)
 
-    // Клик по мета-строке (не ссылка заголовка, не кнопка меню) открывает канвас.
     await card.locator('.dashboard__card-meta').click()
     await expect(page).toHaveURL(new RegExp(`/canvas/${canvasId}$`))
 
-    // Кнопка меню открывает меню и НЕ ведёт на канвас.
     await page.goto('/dashboard')
     await card.getByRole('button').click()
     await expect(page.getByRole('menu')).toBeVisible()
     await expect(page).toHaveURL(/\/dashboard$/)
 
-    // У владельца прежнее меню.
     await expect(page.getByRole('menuitem', { name: 'Изменить название' })).toBeVisible()
     await expect(page.getByRole('menuitem', { name: 'Удалить' })).toBeVisible()
     await expect(page.getByRole('menuitem', { name: 'Отказаться от прав доступа' })).toHaveCount(0)
@@ -153,7 +138,6 @@ test.describe('dashboard UI', () => {
       'Здесь находятся приглашения в другие канвасы. Пока что их нет.'
     )
 
-    // Блок лежит ниже сетки канвасов.
     const gridBox = await grid.boundingBox()
     const sectionBox = await section.boundingBox()
     expect(gridBox, 'у сетки нет бокса').not.toBeNull()
@@ -167,7 +151,6 @@ test.describe('dashboard UI', () => {
     const canvasId = await createCanvas(context.request, 'UI Invite Style')
     await inviteGuest(context.request, canvasId, 'viewer')
 
-    // Сессия guest в браузере: логин через context.request (cookie-jar общий).
     await login(context.request, guest)
     await page.goto('/dashboard')
 
@@ -178,7 +161,6 @@ test.describe('dashboard UI', () => {
     await expect(meta).toContainText('от UI Owner')
     await expect(meta, 'первое слово «Канвас» убрано').not.toContainText('Канвас')
 
-    // Роль — тот же бейдж, что на карточках канвасов, и он в конце строки.
     const badge = meta.locator('.ui-badge')
     await expect(badge).toHaveText('Зритель')
     await expect(badge, 'бейдж роли в строке меты один').toHaveCount(1)
@@ -209,12 +191,10 @@ test.describe('dashboard UI', () => {
     const menu = page.getByRole('menu')
     await expect(menu.getByRole('menuitem', { name: 'Отказаться от прав доступа' })).toBeVisible()
     await expect(menu.getByRole('menuitem', { name: 'Отмена' })).toBeVisible()
-    // В меню приглашённого нет действий владельца.
     await expect(menu.getByRole('menuitem', { name: 'Удалить' })).toHaveCount(0)
 
     await menu.getByRole('menuitem', { name: 'Отказаться от прав доступа' }).click()
 
-    // Модалка подтверждения: отмена ничего не меняет.
     const dialog = page.locator('.ui-dialog__content')
     await expect(dialog).toBeVisible()
     await expect(dialog).toContainText('UI Leave Access')
@@ -222,7 +202,6 @@ test.describe('dashboard UI', () => {
     await expect(dialog).toBeHidden()
     await expect(card).toHaveCount(1)
 
-    // Подтверждение отзывает доступ — карточка уходит из списка.
     await card.getByRole('button').click()
     await page
       .getByRole('menu')
@@ -234,7 +213,6 @@ test.describe('dashboard UI', () => {
       .click()
     await expect(card, 'карточка должна исчезнуть после отказа от доступа').toHaveCount(0)
 
-    // Повторная проверка через API: доступа больше нет.
     const token = await login(context.request, guest)
     const list = await context.request.get(`${API_BASE}/canvases`, {
       headers: { Authorization: `Bearer ${token}` },

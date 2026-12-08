@@ -1,4 +1,3 @@
-/* Базовый слой: сброс и глобальные правила (бывший base.css) */
 @layer base {
   *,
   *::before,
@@ -23,10 +22,6 @@
     line-height: var(--line-height-relaxed);
   }
 
-  /* BFC на корне приложения: страницы без layout-обёртки (например,
-     публичный канвас рендерится прямо в #app) иначе отдают марджин
-     дочернего элемента насквозь через #app и body — марджин схлопывается
-     наружу, body сдвигается вниз и появляется лишняя прокрутка страницы. */
   #app {
     display: flow-root;
   }
@@ -77,7 +72,6 @@
   }
 }
 
-/* Скрытый, но доступный скринридеру контент. */
 .sr-only {
   position: absolute;
   width: 1px;
@@ -89,7 +83,6 @@
   white-space: nowrap;
 }
 
-/* Доступная навигация: ссылка появляется только при фокусе. */
 .skip-link {
   position: fixed;
   top: var(--space-2);
@@ -107,7 +100,6 @@
   left: var(--space-2);
 }
 
-/* Каркас страницы */
 .page {
   display: grid;
   grid-template-rows: auto minmax(0, 1fr) auto;
@@ -125,7 +117,6 @@
   margin: 0 auto;
 }
 
-/* Кнопка */
 .ui-btn {
   display: inline-flex;
   align-items: center;
@@ -165,7 +156,6 @@
   pointer-events: none;
 }
 
-/* Варианты */
 .ui-btn--ghost {
   border-color: var(--color-control-border);
   background: transparent;
@@ -187,7 +177,6 @@
   background: #912015;
 }
 
-/* Плотная кнопка на поверхности: белый фон + тень (например, над холстом). */
 .ui-btn--surface {
   border-color: var(--color-control-border);
   background: var(--color-surface);
@@ -201,7 +190,6 @@
   color: var(--color-accent-strong);
 }
 
-/* Размеры */
 .ui-btn--sm {
   height: var(--control-height-sm);
   padding-inline: var(--space-4);
@@ -214,13 +202,11 @@
   font-size: var(--font-size-base);
 }
 
-/* Кнопка-иконка: квадрат по высоте размера, без горизонтального паддинга. */
 .ui-btn--icon {
   padding-inline: 0;
   aspect-ratio: 1;
 }
 
-/* Карточка */
 .ui-card {
   padding: var(--space-5);
   border: 1px solid var(--color-border);
@@ -228,7 +214,6 @@
   background: var(--color-surface);
 }
 
-/* Бейдж */
 .ui-badge {
   display: inline-flex;
   align-items: center;
@@ -280,13 +265,11 @@
   color: #6741a5;
 }
 
-/* Разделитель */
 .ui-separator {
   border: none;
   border-top: 1px solid var(--color-border);
 }
 
-/* Поле ввода */
 .ui-field {
   display: grid;
   gap: 0.35rem;
@@ -342,7 +325,6 @@
   line-height: var(--line-height-base);
 }
 
-/* Диалог */
 .ui-dialog__overlay {
   position: fixed;
   inset: 0;
@@ -412,12 +394,9 @@
   margin-top: var(--space-6);
 }
 
-/* Выпадающее меню */
 .ui-menu__content {
   z-index: var(--z-dropdown);
   min-width: 12rem;
-  /* Длинный текст-заголовок (подтверждение удаления) не должен растягивать
-     меню на весь экран — ограничиваем, текст переносится на несколько строк. */
   max-width: min(20rem, calc(100vw - 16px));
   padding: var(--space-2);
   border: 1px solid var(--color-border);
@@ -452,8 +431,6 @@
   margin: var(--space-2) calc(var(--space-2) * -1);
 }
 
-/* Строка-заголовок меню — обычный текст, без заглавных (вопрос
-   подтверждения действия). */
 .ui-menu__label {
   padding: 0.75rem 0.75rem 0.75rem;
   color: var(--color-text-muted);
@@ -469,8 +446,6 @@
   background: color-mix(in srgb, var(--color-danger) 10%, transparent);
 }
 
-/* Раскладка «в одну строку» (подтверждение действия): заголовок-вопрос
-   занимает свою строку, пункты-кнопки идут рядом и делят ширину поровну. */
 .ui-menu__content--row {
   display: flex;
   flex-wrap: wrap;
@@ -488,7 +463,6 @@
   min-width: 0;
 }
 
-/* Подсказка */
 .ui-tooltip__content {
   z-index: var(--z-tooltip);
   max-width: 18rem;
@@ -501,12 +475,8 @@
   box-shadow: var(--shadow-md);
 }
 
-/* Уведомления */
 .ui-toast__root {
   position: relative;
-  /* reka-ui выставляет <body> pointer-events:none, пока открыта модалка, и
-     возвращает auto только контенту/оверлею диалога. Тосты лежат вне слоя,
-     поэтому без явного auto их крестик не получает клик. */
   pointer-events: auto;
   display: flex;
   align-items: flex-start;
@@ -587,7 +557,6 @@
   list-style: none;
 }
 
-/* Выдвижная панель (Sheet) */
 .ui-sheet__overlay {
   position: fixed;
   inset: 0;
@@ -619,7 +588,6 @@
   border-left: 1px solid var(--color-border);
 }
 
-/* R29: широкий вариант для списков с тегами и кнопками действий. */
 .ui-sheet__content--wide {
   width: min(24rem, 92vw);
 }
@@ -633,7 +601,6 @@
   font-weight: 700;
 }
 
-/* Левая панель: кнопка закрытия у левого края, заголовок — после неё. */
 .ui-sheet__content--left .ui-sheet__title {
   padding-right: 0;
   padding-left: var(--space-6);
@@ -688,7 +655,6 @@
   color: var(--color-accent);
 }
 
-/* Анимации выдвижной панели */
 .sheet-overlay-enter-active,
 .sheet-overlay-leave-active {
   transition: opacity var(--transition-base);
@@ -716,7 +682,6 @@
   transform: translateX(100%);
 }
 
-/* Анимации диалога */
 .dialog-fade-enter-active,
 .dialog-fade-leave-active {
   transition: opacity var(--transition-base);
@@ -727,7 +692,6 @@
   opacity: 0;
 }
 
-/* Анимации меню (Reka UI управляет через data-state) */
 .ui-menu__content[data-state='open'] {
   animation: menu-pop var(--transition-fast);
 }
@@ -743,7 +707,6 @@
   }
 }
 
-/* Анимации тостов */
 .toast-slide-enter-active,
 .toast-slide-leave-active {
   transition:
@@ -757,7 +720,6 @@
   transform: translateY(8px);
 }
 
-/* Language switcher */
 .language-switcher {
   display: inline-flex;
   gap: var(--space-1);
@@ -798,7 +760,6 @@
   outline-offset: var(--focus-offset);
 }
 
-/* Компактный вариант для шапки: только флаги, без подписей */
 .language-switcher--compact {
   gap: 2px;
   padding: 2px;
@@ -817,7 +778,6 @@
   box-shadow: 0 0 0 1px var(--color-border);
 }
 
-/* Кнопка-аватар в шапках: аватар пользователя (или первая буква имени) + меню */
 .user-avatar-btn {
   display: grid;
   place-items: center;
@@ -843,10 +803,6 @@
   object-fit: cover;
 }
 
-/* Раскладка диалога заметки (.note-editor): общая для read-only режима
-   «Зритель» (NoteEditorModal) и публичной ссылки (SharedNoteModal) —
-   вынесена из scoped-стилей редактора, чтобы оба компонента жили по одним
-   правилам. Правки режима правки остались в NoteEditorModal.vue. */
 .note-editor {
   display: grid;
   grid-template-columns: minmax(0, 1fr) 300px;
@@ -861,15 +817,10 @@
   min-width: 0;
 }
 
-/* Read-only: без properties-сайдбара — только колонка контента.
-   Специфичность пары классов нужна, чтобы перебить двухколоночную
-   сетку из @media ниже (у того же .note-editor). */
 .note-editor.note-editor--readonly {
   grid-template-columns: minmax(0, 1fr);
 }
 
-/* Read-only: мета-строка (важность, теги, автор) вместо properties
-   и вместо дублирующего названия — оно в шапке диалога. */
 .note-editor__meta {
   min-width: 0;
   padding: var(--space-3) var(--space-4);
@@ -918,8 +869,6 @@
   }
 }
 
-/* Пилюля статуса в шапке диалога заметки (загрузка/сохранение/ошибки) и
-   спиннер: общие для NoteEditorModal и Read-only попапа SharedNoteModal. */
 .note-editor__status {
   display: inline-flex;
   flex: 0 0 auto;

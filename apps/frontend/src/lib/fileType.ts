@@ -1,8 +1,3 @@
-/**
- * Проверка фактического формата файла по «магическим байтам».
- * Расширение и MIME от браузера легко подделать — перед загрузкой аватара
- * или вложения сверяем заголовок файла с объявленным типом.
- */
 export const IMAGE_MIME_TYPES = ['image/png', 'image/jpeg', 'image/gif', 'image/webp'] as const
 
 const SIGNATURES: ReadonlyArray<{ mime: string; matches: (head: Uint8Array) => boolean }> = [
@@ -29,7 +24,6 @@ const SIGNATURES: ReadonlyArray<{ mime: string; matches: (head: Uint8Array) => b
   },
 ]
 
-/** Возвращает MIME, соответствующий содержимому файла, или null. */
 export async function sniffImageMime(file: Blob): Promise<string | null> {
   if (typeof file.arrayBuffer !== 'function') return null
   const buffer = await file.arrayBuffer()
@@ -37,11 +31,6 @@ export async function sniffImageMime(file: Blob): Promise<string | null> {
   return SIGNATURES.find((signature) => signature.matches(head))?.mime ?? null
 }
 
-/**
- * Проверяет, что объявленный IMAGE MIME совпадает с реальным содержимым.
- * Возвращает true, если тип не является поддерживаемым изображением
- * (такой файл будет отклонён списком разрешённых типов).
- */
 export async function matchesImageMime(file: Blob, declaredMime: string): Promise<boolean> {
   if (!(IMAGE_MIME_TYPES as readonly string[]).includes(declaredMime)) return true
   const actual = await sniffImageMime(file)

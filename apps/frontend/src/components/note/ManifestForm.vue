@@ -1,8 +1,4 @@
 <script setup lang="ts">
-/**
- * Note properties (R28): importance, tags, visibility and author.
- * No requests - only emits changes. The title lives in the editor header.
- */
 import { computed, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { Globe, Lock, X } from '@lucide/vue'
@@ -19,7 +15,6 @@ const props = defineProps<{
   canCreateTags: boolean
   authorId: string
   authorName?: string | null
-  /** Пресайненная ссылка на аватар автора из NoteDetail. */
   authorAvatarUrl?: string | null
 }>()
 
@@ -75,7 +70,6 @@ const authorDisplay = computed(() => {
   return ''
 })
 
-/** Настоящая аватарка из NoteDetail; без неё — фолбэк на инициалы. */
 const authorAvatarUrl = computed(() => props.authorAvatarUrl ?? null)
 
 const authorInitials = computed(() => {
@@ -513,7 +507,6 @@ defineExpose({ validate })
   text-transform: uppercase;
 }
 
-/* Настоящая аватарка вместо инициалов. */
 .manifest-form__author-avatar--image {
   background: var(--color-surface);
   object-fit: cover;

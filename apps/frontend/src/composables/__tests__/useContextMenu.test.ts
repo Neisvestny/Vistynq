@@ -19,11 +19,9 @@ describe('useContextMenu', () => {
     contextMenu.state.open = true
     await nextTick()
 
-    // Scroll of a nested submenu (target is inside menuEl) must be ignored.
     inner.dispatchEvent(new Event('scroll'))
     expect(contextMenu.state.open).toBe(true)
 
-    // Scroll of the page behind the menu still closes it.
     document.body.dispatchEvent(new Event('scroll'))
     expect(contextMenu.state.open).toBe(false)
 
