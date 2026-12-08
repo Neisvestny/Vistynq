@@ -5,7 +5,9 @@
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import UiButton from '@/components/ui/UiButton.vue'
+import UiDropdownMenu, { type MenuItem } from '@/components/ui/UiDropdownMenu.vue'
 import type { Attachment } from '@/api/types'
+import { isAttachmentUsed } from '@/lib/attachmentUsage'
 
 export interface PendingUpload {
   id: string
@@ -20,8 +22,10 @@ const props = withDefaults(
     attachments: Attachment[]
     pendingUploads?: PendingUpload[]
     canEdit?: boolean
+    /** Текущее тело заметки (черновик) — для проверки, вставлен ли файл в текст. */
+    bodyMd?: string
   }>(),
-  { pendingUploads: () => [], canEdit: false }
+  { pendingUploads: () => [], canEdit: false, bodyMd: '' }
 )
 
 const emit = defineEmits<{
@@ -33,6 +37,22 @@ const emit = defineEmits<{
 const { t } = useI18n()
 
 const visibleAttachments = computed(() => props.attachments.filter((a) => a.kind === 'image'))
+
+/** Файл вставлен в тело заметки — удаление только через подтверждение. */
+function isUsed(attachment: Attachment): boolean {
+  return isAttachmentUsed(attachment, props.bodyMd)
+}
+
+function deleteMenuLabel(attachment: Attachment): string {
+  return t('note.deleteFileConfirm', { name: attachment.filename })
+}
+
+function deleteMenuItems(attachment: Attachment): MenuItem[] {
+  return [
+    { label: t('common.delete'), danger: true, onSelect: () => emit('delete', attachment.id) },
+    { label: t('common.cancel') },
+  ]
+}
 
 function formatBytes(size: number): string {
   if (size < 1024) return `${size} B`
@@ -90,7 +110,27 @@ function isImage(attachment: Attachment): boolean {
           </div>
 
           <div v-if="canEdit" class="note-files__actions">
+            <!-- Файл вставлен в тело заметки: контекстное меню подтверждения
+                 (вопрос + «Удалить»/«Отмена»), как при удалении тега. -->
+            <UiDropdownMenu
+              v-if="isUsed(attachment)"
+              :items="deleteMenuItems(attachment)"
+              :label="deleteMenuLabel(attachment)"
+              layout="row"
+            >
+              <template #trigger>
+                <UiButton
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  :aria-label="t('note.deleteFileAria', { name: attachment.filename })"
+                >
+                  {{ t('common.delete') }}
+                </UiButton>
+              </template>
+            </UiDropdownMenu>
             <UiButton
+              v-else
               type="button"
               variant="ghost"
               size="sm"

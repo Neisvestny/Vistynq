@@ -373,6 +373,7 @@
     "uploadingProgress": "Загрузка… {progress}%",
     "hide": "Скрыть",
     "deleteFileAria": "Удалить файл {name}",
+    "deleteFileConfirm": "Файл «{name}» используется в заметке. Удалить?",
     "titleRequired": "Укажите заголовок",
     "titleTooLong": "Заголовок длиннее 200 символов",
     "importanceRange": "Важность должна быть от 1 до 5",

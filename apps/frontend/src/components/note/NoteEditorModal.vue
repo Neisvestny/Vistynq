@@ -8,9 +8,10 @@
  * validation, requests, unsaved guard, attachments) is unchanged; only the
  * presentation and the real save-status indicator are new.
  */
-import { computed, nextTick, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import type { Editor } from '@tiptap/vue-3'
+import type { Fragment } from '@tiptap/pm/model'
 import { AlertCircle, Check, Loader2 } from '@lucide/vue'
 import { accessApi } from '@/api/access'
 import { attachmentsApi } from '@/api/attachments'
@@ -39,6 +40,7 @@ import { useAccessGuard } from '@/composables/useAccessGuard'
 import { useNoteNavigation } from '@/composables/useNoteNavigation'
 import { useCanvasStore } from '@/stores/canvas'
 import { useNotesStore } from '@/stores/notes'
+import { attachmentUrlPath, isAttachmentUsed, removeMarkdownLinksTo } from '@/lib/attachmentUsage'
 import { matchesImageMime } from '@/lib/fileType'
 import { resolveWikiLinkTarget } from '@/lib/wikiLinkTarget'
 
@@ -208,6 +210,7 @@ watch(
     if (!open || !noteId) {
       // Keep detail/attachments through the leave animation; the dialog is
       // hidden immediately and the next open resets them before loading.
+      cleanupUnusedAttachments()
       requestSeq++
       loading.value = false
       pendingUploads.value = []
@@ -221,6 +224,8 @@ watch(
     // Внешняя подмена заметки (не по ссылке) начинает историю заново.
     if (!internalNoteChange) navigation.reset()
     internalNoteChange = false
+    // Выход из текущей заметки: неиспользуемые вложения уходят из импорта.
+    cleanupUnusedAttachments()
     detail.value = null
     draft.value = emptyDraft()
     baseline.value = emptyDraft()
@@ -574,6 +579,14 @@ async function uploadAttachmentFile(file: File, pos: number | null): Promise<voi
     attachments.value = [...attachments.value, attachment]
     pendingUploads.value = pendingUploads.value.filter((u) => u.id !== uploadId)
 
+    // Пока файл грузился, заметку закрыли или переключили: вставка некуда —
+    // вложение сразу уходит из импорта (оно нигде не используется).
+    if (!props.open || props.noteId !== noteId) {
+      attachments.value = attachments.value.filter((a) => a.id !== attachment.id)
+      void attachmentsApi.remove(attachment.id).catch(() => {})
+      return
+    }
+
     insertImageAt(pos, attachment.url, attachment.filename)
   } catch (error) {
     const message = error instanceof ApiError ? error.message : t('note.fileUploadFailed')
@@ -640,7 +653,8 @@ async function onImageInputChange(event: Event): Promise<void> {
 
 async function onDeleteAttachment(id: string): Promise<void> {
   const previous = attachments.value
-  attachments.value = attachments.value.filter((a) => a.id !== id)
+  const attachment = previous.find((a) => a.id === id) ?? null
+  attachments.value = previous.filter((a) => a.id !== id)
   try {
     await attachmentsApi.remove(id)
   } catch (error) {
@@ -650,8 +664,73 @@ async function onDeleteAttachment(id: string): Promise<void> {
       description: error instanceof ApiError ? error.message : undefined,
       status: 'error',
     })
+    return
+  }
+  // Файл убран из импорта — убираем его и из тела заметки, иначе у других
+  // читателей останется битая картинка. Черновик становится грязным:
+  // правку тела нужно сохранить (статус-пилюля это покажет).
+  if (attachment) removeAttachmentFromNoteBody(attachment)
+}
+
+/** Удаляет из тела заметки все упоминания файла: узел image — целиком,
+ *  ссылку — раскрывая в её текст (слова автора сохраняем). */
+function removeAttachmentFromNoteBody(attachment: Attachment): void {
+  const editor = editorRef.value
+  const target = attachmentUrlPath(attachment.url)
+  if (editor && target.length > 0) {
+    const hits: Array<{ pos: number; size: number; content: Fragment | null }> = []
+    editor.state.doc.descendants((node, pos) => {
+      const name = node.type.name
+      if (name === 'image' && attachmentUrlPath(String(node.attrs.src ?? '')) === target) {
+        hits.push({ pos, size: node.nodeSize, content: null })
+      } else if (name === 'link' && attachmentUrlPath(String(node.attrs.href ?? '')) === target) {
+        hits.push({ pos, size: node.nodeSize, content: node.content })
+      }
+    })
+    if (hits.length > 0) {
+      editor
+        .chain()
+        .command(({ tr }) => {
+          // Сзади наперёд: удаление не сдвигает позиции более ранних узлов.
+          for (let i = hits.length - 1; i >= 0; i--) {
+            const hit = hits[i]
+            if (!hit) continue
+            if (hit.content) tr.replaceWith(hit.pos, hit.pos + hit.size, hit.content)
+            else tr.delete(hit.pos, hit.pos + hit.size)
+          }
+          return true
+        })
+        .run()
+      return
+    }
+  }
+  // Редактор недоступен — правим markdown напрямую (no-op, если ссылок нет).
+  draft.value.bodyMd = removeMarkdownLinksTo(draft.value.bodyMd, attachment.url)
+}
+
+/**
+ * Выход из заметки: вложения, которых нет в сохранённом теле (например,
+ * загруженные, но не вставленные или не сохранённые), удаляются из импорта.
+ * Эталон — `detail.bodyMd` (последнее сохранённое тело): отброшенный
+ * черновик не «спасает» файл от очистки. Best-effort: закрытие заметки
+ * не ждёт запросов и не показывает тостов.
+ */
+function cleanupUnusedAttachments(): void {
+  const note = detail.value
+  if (!note || attachments.value.length === 0 || readOnly.value) return
+  const unused = attachments.value.filter((a) => !isAttachmentUsed(a, note.bodyMd))
+  if (unused.length === 0) return
+  attachments.value = attachments.value.filter((a) => isAttachmentUsed(a, note.bodyMd))
+  for (const attachment of unused) {
+    void attachmentsApi.remove(attachment.id).catch(() => {
+      // Тихо: файл мог быть уже удалён или прав нет — заметка закрывается.
+    })
   }
 }
+
+// Редактор живёт до ухода со страницы канваса (v-if на CanvasViewPage) —
+// при уходе тоже чистим неиспользуемые вложения.
+onBeforeUnmount(cleanupUnusedAttachments)
 
 function dismissPendingUpload(id: string): void {
   pendingUploads.value = pendingUploads.value.filter((u) => u.id !== id)
@@ -786,6 +865,7 @@ async function onMediaError(attachment: Attachment): Promise<void> {
           :attachments="attachments"
           :pending-uploads="pendingUploads"
           :can-edit="!readOnly"
+          :body-md="draft.bodyMd"
           @delete="onDeleteAttachment"
           @dismiss-upload="dismissPendingUpload"
           @media-error="onMediaError"

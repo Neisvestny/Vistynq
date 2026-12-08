@@ -373,6 +373,7 @@
     "uploadingProgress": "Uploading… {progress}%",
     "hide": "Hide",
     "deleteFileAria": "Delete file {name}",
+    "deleteFileConfirm": "File \"{name}\" is used in the note. Delete it?",
     "titleRequired": "Enter a title",
     "titleTooLong": "Title is longer than 200 characters",
     "importanceRange": "Importance must be between 1 and 5",

@@ -2,7 +2,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount, type VueWrapper } from '@vue/test-utils'
 import { createPinia, setActivePinia, type Pinia } from 'pinia'
-import type { Canvas, GraphNode, NoteDetail } from '@/api/types'
+import type { Attachment, Canvas, GraphNode, NoteDetail } from '@/api/types'
+import { attachmentsApi } from '@/api/attachments'
 import { notesApi } from '@/api/notes'
 import { notify } from '@/api/notify'
 import MarkdownEditor from '@/components/editor/MarkdownEditor.vue'
@@ -29,7 +30,11 @@ vi.mock('@/api/notes', () => ({
 vi.mock('@/api/notify', () => ({ notify: vi.fn() }))
 vi.mock('@/api/access', () => ({ accessApi: { setNoteVisibility: vi.fn() } }))
 vi.mock('@/api/attachments', () => ({
-  attachmentsApi: { upload: vi.fn(), remove: vi.fn(), getUrl: vi.fn() },
+  attachmentsApi: {
+    upload: vi.fn(),
+    remove: vi.fn(() => Promise.resolve()),
+    getUrl: vi.fn(),
+  },
 }))
 vi.mock('@/api/tags', () => ({ tagsApi: { create: vi.fn() } }))
 
@@ -455,5 +460,125 @@ describe('NoteEditorModal: кнопки футера', () => {
 
     expect(notesApi.updateManifest).toHaveBeenCalledWith(ID_A, { title: 'Новый заголовок' })
     expect(wrapper!.emitted('update:open')).toEqual([[false]])
+  })
+})
+
+describe('NoteEditorModal: импортированные файлы', () => {
+  function file(id: string, name: string): Attachment {
+    return {
+      id,
+      noteId: ID_A,
+      kind: 'image',
+      filename: name,
+      mime: 'image/png',
+      sizeBytes: 1024,
+      width: 10,
+      height: 10,
+      url: `https://cdn.example/canvases/c1/notes/${ID_A}/${name}?sig=1`,
+    }
+  }
+
+  function detailWithFiles(bodyMd: string, files: Attachment[], extra: Partial<NoteDetail> = {}) {
+    return Promise.resolve({
+      ...NOTES[ID_A],
+      bodyMd,
+      attachments: files,
+      ...extra,
+    })
+  }
+
+  function deleteTrigger(name: string): HTMLButtonElement | null {
+    return document.querySelector<HTMLButtonElement>(`button[aria-label="Удалить файл ${name}"]`)
+  }
+
+  function menuItem(text: string): HTMLElement | undefined {
+    return [...document.querySelectorAll('.ui-menu__item')].find(
+      (el) => el.textContent?.trim() === text
+    ) as HTMLElement | undefined
+  }
+
+  it('файл вставлен в тело: подтверждение в меню, после — уборка из тела', async () => {
+    const att = file('att-1', 'pic.png')
+    getNote.mockImplementation(() =>
+      detailWithFiles(`До\n\n![pic.png](${att.url})\n\nПосле`, [att])
+    )
+    const w = await mountModal(ID_A)
+
+    deleteTrigger('pic.png')!.click()
+    await flushPromises()
+
+    const menu = document.querySelector('.ui-menu__content')
+    expect(menu, 'вместо мгновенного удаления — меню подтверждения').not.toBeNull()
+    expect(menu!.textContent).toContain('используется в заметке')
+    expect(attachmentsApi.remove, 'без подтверждения файл цел').not.toHaveBeenCalled()
+
+    menuItem('Удалить')!.click()
+    await flushPromises()
+
+    expect(attachmentsApi.remove).toHaveBeenCalledWith('att-1')
+    const body = w.findComponent(MarkdownEditor).props('modelValue') as string
+    expect(body, 'картинка убрана из тела заметки').not.toContain('pic.png')
+    expect(body).toContain('До')
+    expect(body).toContain('После')
+  })
+
+  it('файл вне тела: удаляется сразу, без подтверждения', async () => {
+    const att = file('att-2', 'free.png')
+    getNote.mockImplementation(() => detailWithFiles('Просто текст', [att]))
+
+    await mountModal(ID_A)
+    deleteTrigger('free.png')!.click()
+    await flushPromises()
+
+    expect(attachmentsApi.remove).toHaveBeenCalledWith('att-2')
+    expect(document.querySelector('.ui-menu__content'), 'меню не показано').toBeNull()
+  })
+
+  it('при выходе из заметки неиспользуемые вложения удаляются из импорта', async () => {
+    const used = file('att-used', 'used.png')
+    const unused = file('att-unused', 'unused.png')
+    getNote.mockImplementation(() => detailWithFiles(`![used.png](${used.url})`, [used, unused]))
+
+    const w = await mountModal(ID_A)
+    await w.setProps({ open: false })
+    await flushPromises()
+
+    expect(attachmentsApi.remove).toHaveBeenCalledTimes(1)
+    expect(attachmentsApi.remove).toHaveBeenCalledWith('att-unused')
+  })
+
+  it('в read-only вложения не удаляются — прав на удаление нет', async () => {
+    const unused = file('att-unused', 'unused.png')
+    getNote.mockImplementation(() => detailWithFiles('', [unused], { myRole: 'viewer' }))
+
+    const w = await mountModal(ID_A)
+    await w.setProps({ open: false })
+    await flushPromises()
+
+    expect(attachmentsApi.remove).not.toHaveBeenCalled()
+  })
+
+  it('файл, догрузившийся после выхода из заметки, удаляется из импорта', async () => {
+    let resolveUpload: (att: Attachment) => void = () => {}
+    vi.mocked(attachmentsApi.upload).mockReturnValue(
+      new Promise<Attachment>((resolve) => {
+        resolveUpload = resolve
+      })
+    )
+    const w = await mountModal(ID_A)
+
+    w.findComponent(MarkdownEditor).vm.$emit('files-drop', {
+      files: [new File(['x'], 'new.png')],
+      pos: null,
+    })
+    await flushPromises()
+
+    await w.setProps({ open: false })
+    await flushPromises()
+
+    resolveUpload(file('att-new', 'new.png'))
+    await flushPromises()
+
+    expect(attachmentsApi.remove).toHaveBeenCalledWith('att-new')
   })
 })
