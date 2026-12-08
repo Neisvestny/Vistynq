@@ -74,6 +74,11 @@ services:
     image: axllent/mailpit
     network_mode: host
     command: --listen 127.0.0.1:8025 --smtp 127.0.0.1:1025
+    environment:
+      # Без отключения PTR-запроса (reverse DNS) приветствие SMTP задерживается
+      # на 8–10 с: lookup IP клиента из контейнера таймаутится на некоторых
+      # системах (Windows/WSL) и замедляет register/e2e на каждое письмо.
+      MP_SMTP_DISABLE_RDNS: 'true'
     healthcheck:
       test: ['CMD-SHELL', 'wget -qO- http://127.0.0.1:8025/livez || exit 1']
       interval: 5s
