@@ -25,6 +25,7 @@ import ContextMenu, { type ContextMenuItem } from '@/components/canvas/ContextMe
 import ImportanceFilter from '@/components/canvas/ImportanceFilter.vue'
 import TagMenu from '@/components/canvas/TagMenu.vue'
 import SharedNoteModal from '@/components/note/SharedNoteModal.vue'
+import NotFoundPage from '@/views/NotFoundPage.vue'
 import UserAvatarMenu from '@/components/UserAvatarMenu.vue'
 import UiBadge from '@/components/ui/UiBadge.vue'
 import UiButton from '@/components/ui/UiButton.vue'
@@ -78,6 +79,12 @@ const unsupportedResolution = useUnsupportedResolution()
 const loading = ref(true)
 const error = ref<ApiError | null>(null)
 let loadSequence = 0
+
+/**
+ * Slug не найден / канвас не public (бэкенд отдаёт 404 и на битый slug) —
+ * рендерим полноценную страницу 404 вместо канваса, URL не меняем.
+ */
+const isNotFound = computed(() => error.value?.status === 404)
 
 const slug = computed(() => String(route.params.slug ?? ''))
 /** Активный канвас из стора: после load() — синтезированный viewer-граф. */
@@ -383,7 +390,11 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <div class="canvas-view" :class="{ 'canvas-view--unsupported': unsupportedResolution }">
+  <!-- Несуществующая/приватная публичная ссылка — полноценная страница 404
+       на весь экран (URL /shared/canvas/<slug> сохраняется). -->
+  <NotFoundPage v-if="isNotFound" />
+
+  <div v-else class="canvas-view" :class="{ 'canvas-view--unsupported': unsupportedResolution }">
     <!-- Неподдерживаемое разрешение (окно < 236px или < 420px):
          только кнопка на главную/«Войти» и сообщение. -->
     <template v-if="unsupportedResolution">
@@ -451,14 +462,12 @@ onBeforeUnmount(() => {
         <div class="canvas-view__skeleton" />
       </div>
 
-      <!-- Error -->
+      <!-- Error (не-404: сеть/сервер — с кнопкой повтора) -->
       <div v-else-if="error" class="canvas-view__error">
-        <p class="canvas-view__error-title">
-          {{ error.status === 404 ? t('shared.canvasUnavailable') : t('shared.canvasLoadError') }}
-        </p>
+        <p class="canvas-view__error-title">{{ t('shared.canvasLoadError') }}</p>
         <p class="canvas-view__error-text">{{ error.message }}</p>
         <div class="canvas-view__error-actions">
-          <UiButton v-if="error.status !== 404" size="sm" @click="load">
+          <UiButton size="sm" @click="load">
             {{ t('common.retry') }}
           </UiButton>
           <UiButton variant="ghost" size="sm" to="/">{{ t('notFound.home') }}</UiButton>

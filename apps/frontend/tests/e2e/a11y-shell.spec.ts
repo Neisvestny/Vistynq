@@ -37,4 +37,24 @@ test.describe('доступный каркас', () => {
     await expect(page.locator('main#main')).toBeVisible()
     await expect(page.getByRole('link', { name: 'К канвасам' })).toBeVisible()
   })
+
+  test('несуществующая публичная ссылка даёт страницу 404', async ({ page }) => {
+    await page.route('**/api/v1/shared/canvases/*', (route) =>
+      route.fulfill({
+        status: 404,
+        contentType: 'application/json',
+        body: JSON.stringify({ error: { code: 'NOT_FOUND', message: 'Not found' } }),
+      })
+    )
+
+    await page.goto('/shared/canvas/does-not-exist')
+
+    await expect(page.getByRole('heading', { level: 1, name: /404/ })).toBeVisible()
+    await expect(page.locator('main#main')).toBeVisible()
+    // Ссылка не «схлопывается» в другой маршрут — пользователь видит адрес,
+    // по которому пришёл.
+    await expect(page).toHaveURL(/\/shared\/canvas\/does-not-exist/)
+    // Возврат на главную доступен прямо со страницы 404.
+    await expect(page.getByRole('link', { name: 'На главную', exact: true })).toBeVisible()
+  })
 })

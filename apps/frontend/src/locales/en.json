@@ -446,7 +446,6 @@
     "notFound": "Page not found",
     "loadError": "Failed to load page",
     "openOriginal": "Open original",
-    "canvasUnavailable": "Canvas unavailable",
     "canvasLoadError": "Failed to load canvas",
     "canvasNotFound": "Canvas not found",
     "noPublicNotes": "There are no public notes in this canvas yet",
