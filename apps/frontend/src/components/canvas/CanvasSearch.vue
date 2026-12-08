@@ -8,6 +8,11 @@ import { useDebounceFn } from '@/composables/useDebounce'
 
 const props = defineProps<{
   canvasId: string
+  /**
+   * Свой поиск вместо canvasApi.search: на публичной странице авторизованный
+   * эндпоинт анониму недоступен — туда передаётся локальный поиск по графу.
+   */
+  searchFn?: (query: string) => Promise<SearchHit[]>
 }>()
 
 const emit = defineEmits<{
@@ -48,9 +53,11 @@ async function runSearch(q: string) {
   loading.value = true
   error.value = null
   try {
-    const page = await canvasApi.search(props.canvasId, { q: trimmed, page: 1, perPage: 20 })
+    const items = props.searchFn
+      ? await props.searchFn(trimmed)
+      : (await canvasApi.search(props.canvasId, { q: trimmed, page: 1, perPage: 20 })).items
     if (seq !== requestSeq) return
-    results.value = page.items
+    results.value = items
     open.value = true
   } catch (e) {
     if (seq !== requestSeq) return

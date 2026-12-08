@@ -79,7 +79,7 @@ flowchart LR
 │           ├── router/             # guards: requires-auth / guest-only
 │           ├── locales/            # ru.json, en.json
 │           ├── views/              # Landing, Auth/*, Dashboard, CanvasView,
-│           │                       # SharedCanvas, SharedNote, Profile, NotFound
+│           │                       # SharedCanvas, Profile, NotFound
 │           ├── components/
 │           │   ├── canvas/         # CanvasBoard, NoteNode, ContextMenu,
 │           │   │                   # TagMenu, ImportanceFilter, ArchivePanel,
@@ -210,7 +210,7 @@ flowchart TD
 
 `Services\MarkdownRenderer` — escape-first: любой пользовательский текст проходит через `htmlspecialchars`, HTML-теги генерируются только из закрытого whitelist, сырой HTML из `bodyMd` не проходит никогда. Ссылки `[text](url)` допускаются только с `http/https`, остальные остаются литералом. Недоступная или неразрешённая `[[wikilink]]`-цель рендерится plain text без `href`. Поэтому `bodyHtml` на `/shared` уже санитизирован сервером.
 
-Клиент не должен доверять HTML из сети и обязан повторно санитизировать его перед `v-html`: `frontend/src/lib/sanitize.ts` (DOMPurify, whitelist под Tiptap) — точка интеграции для R28 (Tiptap) и R32 (`SharedNote`).
+Клиент не должен доверять HTML из сети и обязан повторно санитизировать его перед `v-html`: `frontend/src/lib/sanitize.ts` (DOMPurify, whitelist под Tiptap) — точка интеграции для R28 (Tiptap) и R32. В текущем коде `v-html` нет: попап публичной заметки (`SharedNoteModal`) рендерит `bodyMd` через read-only `MarkdownEditor`, а не серверный `bodyHtml`; `sanitizeHtml` остаётся протестированной утилитой на случай будущих `v-html`.
 
 ## Ошибки и логирование
 

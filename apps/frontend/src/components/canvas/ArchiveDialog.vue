@@ -666,7 +666,7 @@ onBeforeUnmount(() => {
   flex-direction: column;
   gap: var(--space-3);
   padding: var(--space-5);
-  border: 1px solid var(--card-border, var(--color-border));
+  border: 2px solid var(--card-border, var(--color-border));
   border-radius: var(--radius-md);
   background: var(--color-surface);
   cursor: pointer;

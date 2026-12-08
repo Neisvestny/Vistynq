@@ -37,6 +37,9 @@ test.describe('v1 journey: register → verify → canvas → note → link → 
   const displayName = 'E2E Journey'
 
   const CANVAS_TITLE = 'E2E Journey Canvas'
+  /** 1x1 PNG — загрузка аватара, чтобы публичная заметка отдавала authorAvatarUrl. */
+  const AVATAR_PNG =
+    'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=='
   const NOTES = [
     { title: 'Заметка A', x: 40, y: 40 },
     { title: 'Заметка B', x: 360, y: 40 },
@@ -314,6 +317,21 @@ test.describe('v1 journey: register → verify → canvas → note → link → 
   test('public link opens shared view without login', async ({ browser, request }) => {
     const canvas = await ensureCanvas(request)
     const token = await ensureToken(request)
+    await ensureNotes(request) // noteIds — для попапа заметки ниже
+
+    // Настоящая аватарка автора: без неё NoteSummary на публичной странице
+    // показывал бы фолбэк-инициалы вместо фото (регрессия shared-сервиса).
+    const avatarRes = await request.post(`${API_BASE}/profile/avatar`, {
+      headers: { Authorization: `Bearer ${token}` },
+      multipart: {
+        file: {
+          name: 'avatar.png',
+          mimeType: 'image/png',
+          buffer: Buffer.from(AVATAR_PNG, 'base64'),
+        },
+      },
+    })
+    expect(avatarRes.status(), 'POST /profile/avatar').toBe(201)
 
     const res = await request.put(`${API_BASE}/canvases/${canvas}/access-level`, {
       headers: { Authorization: `Bearer ${token}` },
@@ -328,8 +346,123 @@ test.describe('v1 journey: register → verify → canvas → note → link → 
     const anonContext = await browser.newContext()
     const anonPage = await anonContext.newPage()
     await anonPage.goto(`http://localhost:5173/shared/canvas/${publicSlug}`)
-    await expect(anonPage.locator('.shared-banner')).toBeVisible()
+    // Субхэдер публичной страницы: бейдж «Публичный просмотр» (без логина).
+    await expect(anonPage.locator('.canvas-view__subheader .ui-badge')).toHaveText(
+      'Публичный просмотр'
+    )
     await expect(anonPage.getByRole('heading', { name: CANVAS_TITLE })).toBeVisible()
+
+    // Публичный канвас не должен скроллиться: марджин .canvas-view не
+    // схлопывается наружу через #app (display: flow-root), а min-height
+    // упирается в свободное место внутри марджинов.
+    const scroll = await anonPage.evaluate(() => {
+      window.scrollTo({ top: 9999, left: 9999, behavior: 'instant' })
+      const result = {
+        scrollY: window.scrollY,
+        scrollX: window.scrollX,
+        scrollHeight: document.documentElement.scrollHeight,
+        innerHeight: window.innerHeight,
+        scrollWidth: document.documentElement.scrollWidth,
+        innerWidth: window.innerWidth,
+      }
+      window.scrollTo({ top: 0, left: 0, behavior: 'instant' })
+      return result
+    })
+    expect(
+      scroll.scrollHeight,
+      'страница публичного канваса не вертикально скроллится'
+    ).toBeLessThanOrEqual(scroll.innerHeight)
+    expect(
+      scroll.scrollWidth,
+      'страница публичного канваса не горизонтально скроллится'
+    ).toBeLessThanOrEqual(scroll.innerWidth)
+    expect(scroll.scrollY, 'скролл вниз остаётся на 0').toBe(0)
+    expect(scroll.scrollX, 'скролл вправо остаётся на 0').toBe(0)
+
+    // Гость без кук: кнопка-аватарка «G», в меню — вход/регистрация.
+    await anonPage.locator('.user-avatar-btn').click()
+    await expect(anonPage.getByRole('menuitem', { name: 'Войти' })).toBeVisible()
+    await expect(anonPage.getByRole('menuitem', { name: 'Регистрация' })).toBeVisible()
+    await expect(anonPage.getByRole('menuitem', { name: 'Канвасы' })).toHaveCount(0)
+    await anonPage.keyboard.press('Escape')
+
+    // Попап заметки — read-only ветка в точности как у «Зрителя»:
+    // оболочка NoteEditorDialog, нейтральный бейдж «Только чтение»,
+    // мета-строка NoteSummary, тело — MarkdownEditor (editable=false)
+    // из bodyMd; без футера и без properties-стикера.
+    const noteA = noteIds['Заметка A']
+    const noteB = noteIds['Заметка B']
+    expect(noteA, 'ensureNotes должен помнить id заметки A').toBeTruthy()
+
+    // Задерживаем ответ заметки, чтобы поймать состояние загрузки:
+    // в шапке попапа пилюля «Загрузка…» со спиннером — как у «Зрителя».
+    let releaseNote: () => void = () => {}
+    const noteGate = new Promise<void>((resolve) => {
+      releaseNote = resolve
+    })
+    const noteRoute = '**/shared/canvases/*/notes/*'
+    await anonPage.route(noteRoute, async (route) => {
+      await noteGate
+      await route.continue()
+    })
+
+    const pendingOpen = anonPage.goto(
+      `http://localhost:5173/shared/canvas/${publicSlug}?note=${noteA}`
+    )
+
+    const dialog = anonPage.locator('.note-dialog')
+    await expect(dialog.locator('.note-editor__status--loading')).toBeVisible()
+    await expect(dialog.locator('.note-editor__spin')).toBeVisible()
+
+    releaseNote()
+    await pendingOpen
+    await anonPage.unroute(noteRoute)
+
+    await expect(dialog).toBeVisible()
+    await expect(dialog.locator('.note-dialog__title')).toHaveText('Заметка A')
+    await expect(dialog.locator('.note-dialog__heading .ui-badge')).toHaveText('Только чтение')
+    await expect(dialog.locator('.note-editor--readonly')).toBeVisible()
+    await expect(dialog.locator('.note-editor__meta')).toBeVisible()
+    await expect(dialog.locator('.markdown-editor')).toContainText('См.')
+    await expect(dialog.locator('.note-editor__properties')).toHaveCount(0)
+    await expect(dialog.locator('.note-editor__footer')).toHaveCount(0)
+
+    // Автор в шапке публичной заметки: настоящее имя и настоящая аватарка
+    // из authorAvatarUrl, а не фолбэк-инициалы.
+    await expect(dialog.locator('.note-summary__author-name')).toHaveText('E2E Journey')
+    await expect(dialog.locator('.note-summary__author-avatar--image')).toBeVisible()
+
+    // Клик по [[wikilink]] переключает заметку прямо в попапе (?note= в URL).
+    await dialog.locator('.wiki-link-chip').click()
+    await expect(anonPage).toHaveURL(new RegExp(`note=${noteB}`))
+    await expect(dialog.locator('.note-dialog__title')).toHaveText('Заметка B')
+
     await anonContext.close()
+
+    // Залогиненный пользователь в том же браузере: публичная ссылка
+    // восстанавливает сессию по refresh-куке — аватарка и своё меню
+    // вместо гостевого «G» + Войти/Регистрация.
+    const authContext = await browser.newContext()
+    await loginViaApi(authContext)
+    const authPage = await authContext.newPage()
+    await authPage.goto(`http://localhost:5173/shared/canvas/${publicSlug}`)
+
+    // Кнопка-аватарка: реальное фото из профиля, не гостевая «G».
+    // До ответа /auth/refresh может кратко быть «G» — expect ретраит.
+    const avatarBtn = authPage.locator('.user-avatar-btn')
+    await expect(avatarBtn).toBeVisible()
+    await expect(avatarBtn.locator('img')).toBeVisible()
+
+    await avatarBtn.click()
+    await expect(authPage.getByRole('menuitem', { name: 'Канвасы' })).toBeVisible()
+    await expect(authPage.getByRole('menuitem', { name: 'Профиль' })).toBeVisible()
+    await expect(authPage.getByRole('menuitem', { name: 'Выйти' })).toBeVisible()
+    await expect(authPage.getByRole('menuitem', { name: 'Войти' })).toHaveCount(0)
+
+    // Один клик — и пользователь в своём дашборде.
+    await authPage.getByRole('menuitem', { name: 'Канвасы' }).click()
+    await expect(authPage).toHaveURL(/\/dashboard$/)
+
+    await authContext.close()
   })
 })

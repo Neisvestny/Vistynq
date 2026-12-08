@@ -91,11 +91,6 @@ export const router = createRouter({
       component: () => import('@/views/SharedCanvasPage.vue'),
     },
     {
-      path: '/shared/canvas/:slug/note/:noteId',
-      name: 'shared-note',
-      component: () => import('@/views/SharedNotePage.vue'),
-    },
-    {
       path: '/:pathMatch(.*)*',
       name: 'not-found',
       component: () => import('@/views/NotFoundPage.vue'),

@@ -64,5 +64,5 @@ export const useCanvasStore = defineStore('canvas', () => {
     error.value = null
   }
 
-  return { canvas, edges, tags, loading, error, load, reset }
+  return { canvas, edges, tags, loading, error, load, reset, clear }
 })

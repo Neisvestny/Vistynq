@@ -980,40 +980,13 @@ async function onMediaError(attachment: Attachment): Promise<void> {
 </template>
 
 <style scoped>
-.note-editor {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) 300px;
-  gap: var(--space-5);
-  align-items: start;
-}
-
-.note-editor__main {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-5);
-  min-width: 0;
-}
-
+/* Раскладка .note-editor (база, __main, read-only, мета-строка, состояния,
+   медиа-правила колонок) живёт в styles/components.css: она общая с
+   read-only попапом публичной заметки (SharedNoteModal). Здесь — только
+   режим правки. */
 .note-editor__title-block {
   display: grid;
   gap: var(--space-1);
-}
-
-/* Read-only: без properties-сайдбара — только колонка контента.
-   Специфичность пары классов нужна, чтобы перебить двухколоночную
-   сетку из @media ниже (у того же .note-editor). */
-.note-editor.note-editor--readonly {
-  grid-template-columns: minmax(0, 1fr);
-}
-
-/* Read-only: мета-строка (важность, теги, автор) вместо properties
-   и вместо дублирующего названия — оно в шапке диалога. */
-.note-editor__meta {
-  min-width: 0;
-  padding: var(--space-3) var(--space-4);
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-md);
-  background: var(--color-surface-alt);
 }
 
 .note-editor__title-label {
@@ -1064,10 +1037,6 @@ async function onMediaError(attachment: Attachment): Promise<void> {
   font-size: var(--font-size-xs);
 }
 
-.note-editor__content {
-  min-width: 0;
-}
-
 .note-editor__properties {
   min-width: 0;
   padding: var(--space-4);
@@ -1085,68 +1054,9 @@ async function onMediaError(attachment: Attachment): Promise<void> {
   text-transform: uppercase;
 }
 
-.note-editor__status {
-  display: inline-flex;
-  flex: 0 0 auto;
-  align-items: center;
-  gap: 0.3rem;
-  padding: 0.25rem 0.55rem;
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-full);
-  background: var(--color-surface-alt);
-  color: var(--color-text-muted);
-  font-size: var(--font-size-xs);
-  font-weight: 600;
-  line-height: 1;
-  white-space: nowrap;
-}
-
-.note-editor__status--saved {
-  color: var(--color-success);
-}
-
-.note-editor__status--dirty {
-  color: var(--color-warning);
-}
-
-.note-editor__status--saving,
-.note-editor__status--loading {
-  color: var(--color-accent);
-}
-
-.note-editor__status--save-error,
-.note-editor__status--load-error {
-  color: var(--color-danger);
-}
-
-.note-editor__status-dot {
-  width: 0.4rem;
-  height: 0.4rem;
-  border-radius: 50%;
-  background: currentColor;
-}
-
-.note-editor__spin {
-  animation: note-editor-spin 0.8s linear infinite;
-}
-
-@keyframes note-editor-spin {
-  to {
-    transform: rotate(360deg);
-  }
-}
-
-.note-editor__state {
-  padding: var(--space-4) 0;
-  color: var(--color-text-muted);
-  font-size: var(--font-size-sm);
-}
-
-.note-editor__state-detail {
-  margin: 0.25rem 0 0.75rem;
-  font-size: var(--font-size-xs);
-}
-
+/* Статус-пилюля и спиннер (.note-editor__status*, .note-editor__spin) живут
+   в styles/components.css: общие с read-only попапом публичной заметки
+   (SharedNoteModal). Здесь — только режим правки. */
 .note-editor__footer {
   display: flex;
   flex: 1 1 auto;
@@ -1183,28 +1093,13 @@ async function onMediaError(attachment: Attachment): Promise<void> {
   display: none;
 }
 
-@media (max-width: 1024px) {
-  .note-editor {
-    grid-template-columns: minmax(0, 1fr) 260px;
-    gap: var(--space-4);
-  }
-}
-
 @media (max-width: 820px) {
-  .note-editor {
-    grid-template-columns: minmax(0, 1fr);
-  }
-
   .note-editor__properties {
     padding: var(--space-4);
   }
 }
 
 @media (max-width: 375px) {
-  .note-editor__main {
-    gap: var(--space-4);
-  }
-
   .note-editor__footer-actions {
     width: 100%;
     margin-left: 0;
@@ -1223,10 +1118,6 @@ async function onMediaError(attachment: Attachment): Promise<void> {
    Брейкпоинт обязан совпадать с @media (min-width: 1280px)
    в NoteEditorDialog.vue. */
 @media (min-width: 1280px) {
-  .note-editor {
-    grid-template-columns: minmax(0, 1fr);
-  }
-
   .note-editor__properties {
     position: absolute;
     top: 50%;
@@ -1237,12 +1128,6 @@ async function onMediaError(attachment: Attachment): Promise<void> {
     overscroll-behavior: contain;
     transform: translateY(-50%);
     z-index: 1;
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .note-editor__spin {
-    animation: none;
   }
 }
 </style>

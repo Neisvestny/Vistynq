@@ -1,264 +1,510 @@
 <script setup lang="ts">
-/** Publichnyy (anonimnyy) vid kanvasa — read-only (R32). */
-import { computed, onMounted, ref, watch } from 'vue'
+/**
+ * Публичная (анонимная) страница канваса — read-only (R32).
+ *
+ * Дизайн и логика — как у CanvasViewPage в режиме «Только чтение»:
+ * та же шапка/субхэдер (.canvas-view__* из screens.css), фильтры тегов
+ * и важности, локальный поиск, контекстное меню и горячие клавиши.
+ * Граф живёт в Pinia-сторах с синтезированным viewer-доступом (бэкенд
+ * отдаёт публичный канвас без поля access), поэтому read-only ветки
+ * useAccessGuard и фильтры/димминг работают как на обычном канвасе.
+ * Заметки открываются попапом (SharedNoteModal), состояние синхронизируется
+ * с query ?note=<id> — обновление страницы сохраняет открытую заметку.
+ */
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
-import { MarkerType } from '@vue-flow/core'
-import type { Edge, Node } from '@vue-flow/core'
+import type { XYPosition } from '@vue-flow/core'
 import { ApiError } from '@/api/http'
 import { sharedApi } from '@/api/shared'
-import type { GraphResponse } from '@/api/types'
-import CanvasBoard from '@/components/canvas/CanvasBoard.vue'
+import type { GraphNode, SearchHit } from '@/api/types'
 import AppBrand from '@/components/AppBrand.vue'
+import CanvasBoard from '@/components/canvas/CanvasBoard.vue'
+import CanvasSearch from '@/components/canvas/CanvasSearch.vue'
+import ContextMenu, { type ContextMenuItem } from '@/components/canvas/ContextMenu.vue'
+import ImportanceFilter from '@/components/canvas/ImportanceFilter.vue'
+import TagMenu from '@/components/canvas/TagMenu.vue'
+import SharedNoteModal from '@/components/note/SharedNoteModal.vue'
+import UserAvatarMenu from '@/components/UserAvatarMenu.vue'
+import UiBadge from '@/components/ui/UiBadge.vue'
 import UiButton from '@/components/ui/UiButton.vue'
-import UiCard from '@/components/ui/UiCard.vue'
+import type { MenuItem } from '@/components/ui/UiDropdownMenu.vue'
+import {
+  buildCanvasNodeMenu,
+  buildCanvasPaneMenu,
+  useCanvasHotkeys,
+} from '@/composables/useCanvasCommands'
+import { useContextMenu } from '@/composables/useContextMenu'
+import { useGraph } from '@/composables/useGraph'
 import { useUnsupportedResolution } from '@/composables/useUnsupportedResolution'
-import type { NoteNodeData } from '@/components/canvas/NoteNode.vue'
+import { useUserMenuItems } from '@/composables/useUserMenuItems'
+import { useAuthStore } from '@/stores/auth'
+import { useCanvasStore } from '@/stores/canvas'
+import { useNotesStore } from '@/stores/notes'
+
+type PaneMenuContext = { kind: 'pane'; flowPosition: XYPosition }
+type NodeMenuContext = { kind: 'node'; nodeId: string }
+type MenuContext = PaneMenuContext | NodeMenuContext
 
 const { t } = useI18n()
 const route = useRoute()
 const router = useRouter()
+const auth = useAuthStore()
+
+/** Гостевое меню: кнопка-аватарка «G» вместо кнопки «Войти». */
+const guestMenuItems = computed<MenuItem[]>(() => [
+  { label: t('nav.login'), onSelect: () => void router.push({ name: 'login' }) },
+  { label: t('nav.register'), onSelect: () => void router.push({ name: 'register' }) },
+])
+
+/** Меню авторизованного пользователя: канвасы, профиль, выход. */
+const userMenuItems = useUserMenuItems()
+
+/**
+ * Публичная ссылка открывается и залогиненным пользователем (тот же браузер):
+ * пока сессия не восстановлена — гостевое меню, после refresh-cookie —
+ * аватарка и пункты «Канвасы»/«Профиль»/«Выход».
+ */
+const avatarMenuItems = computed<MenuItem[]>(() =>
+  auth.isAuthenticated ? userMenuItems.value : guestMenuItems.value
+)
+
+const canvasStore = useCanvasStore()
+const notesStore = useNotesStore()
 
 /** Экран «неподдерживаемое разрешение»: окно уже 236px или ниже 420px. */
 const unsupportedResolution = useUnsupportedResolution()
 
 const loading = ref(true)
 const error = ref<ApiError | null>(null)
-const graph = ref<GraphResponse | null>(null)
 let loadSequence = 0
+
+const slug = computed(() => String(route.params.slug ?? ''))
+/** Активный канвас из стора: после load() — синтезированный viewer-граф. */
+const graph = computed(() => canvasStore.canvas)
 
 async function load(): Promise<void> {
   const sequence = ++loadSequence
-  const slug = String(route.params.slug ?? '')
-  if (!slug) {
+  if (!slug.value) {
     if (sequence !== loadSequence) return
     error.value = new ApiError(404, 'NOT_FOUND', t('shared.canvasNotFound'))
     loading.value = false
-    graph.value = null
+    canvasStore.clear()
     return
   }
   loading.value = true
   error.value = null
-  graph.value = null
   try {
-    const next = await sharedApi.canvas(slug)
+    const next = await sharedApi.canvas(slug.value)
     if (sequence !== loadSequence) return
-    graph.value = next
+    // SharedService::canvas убирает поле access — синтезируем viewer-доступ,
+    // иначе useAccessGuard упадёт/запретит read-only ветки.
+    canvasStore.canvas = {
+      ...next.canvas,
+      access: { level: 'public', publicSlug: slug.value, myRole: 'viewer' },
+    }
+    canvasStore.edges = next.edges
+    canvasStore.tags = next.tags
+    notesStore.setNodes(next.nodes)
   } catch (e) {
     if (sequence !== loadSequence) return
     error.value = e instanceof ApiError ? e : ApiError.network()
+    canvasStore.clear()
   } finally {
     if (sequence === loadSequence) loading.value = false
   }
 }
 
-const tagColors = computed<Record<string, string>>(() =>
-  Object.fromEntries((graph.value?.tags ?? []).map((tag) => [tag.name, tag.color]))
-)
+/** Selected/hovered ноды — подсветка рёбер (useGraph). */
+const selectedNodeId = ref<string | null>(null)
+const hoveredNodeId = ref<string | null>(null)
 
-const flowNodes = computed<Node<NoteNodeData>[]>(() =>
-  (graph.value?.nodes ?? []).map((node) => ({
-    id: node.id,
-    type: 'note',
-    position: { x: node.x, y: node.y },
-    width: node.width || 220,
-    height: node.height ?? undefined,
-    draggable: false,
-    selectable: false,
-    data: {
-      title: node.title,
-      importance: node.importance,
-      tags: node.tags,
-      tagColors: tagColors.value,
-      visibility: node.visibility,
-      authorId: node.authorId,
-      isRelevant: node.isRelevant,
-      canMove: false,
-      fixedHeight: node.height != null,
-    },
-  }))
-)
-
-const flowEdges = computed<Edge[]>(() => {
-  const visibleIds = new Set((graph.value?.nodes ?? []).map((n) => n.id))
-  return (graph.value?.edges ?? []).flatMap((edge) => {
-    if (!visibleIds.has(edge.from) || !visibleIds.has(edge.to)) return []
-    return [
-      {
-        id: edge.id,
-        source: edge.from,
-        target: edge.to,
-        type: 'linkEdge',
-        selectable: false,
-        focusable: false,
-        deletable: false,
-        markerEnd: MarkerType.ArrowClosed,
-        class: 'canvas-edge',
-      } as Edge,
-    ]
-  })
+const { flowNodes, flowEdges, visibleNodes, guard } = useGraph({
+  editableLayout: false,
+  selectable: true,
+  selectedNodeId,
+  hoveredNodeId,
 })
 
-function openSharedNote(noteId: string): void {
-  router.push({
-    name: 'shared-note',
-    params: { slug: route.params.slug, noteId },
+const boardRef = ref<InstanceType<typeof CanvasBoard> | null>(null)
+const canvasSearchRef = ref<InstanceType<typeof CanvasSearch> | null>(null)
+
+const tagMenuOpen = ref(false)
+const importanceMenuOpen = ref(false)
+
+/** Мобильный режим (≤767px) — влияет на видимость строки поиска. */
+const isNarrow = ref(false)
+const narrowMediaQuery =
+  typeof window !== 'undefined' ? window.matchMedia('(max-width: 767px)') : null
+const syncNarrow = () => {
+  isNarrow.value = narrowMediaQuery?.matches ?? false
+  updateSearchVisibility()
+}
+
+/** Строка поиска: на мобильном прячем, если ей остаётся меньше 100px. */
+const headerRowRef = ref<HTMLElement | null>(null)
+const searchHidden = ref(false)
+let headerResizeObserver: ResizeObserver | null = null
+
+const updateSearchVisibility = () => {
+  const row = headerRowRef.value
+  if (!row) return
+  if (!isNarrow.value) {
+    searchHidden.value = false
+    return
+  }
+  const start = row.querySelector<HTMLElement>('.canvas-view__header-start')
+  const end = row.querySelector<HTMLElement>('.canvas-view__header-end')
+  const gap = Number.parseFloat(getComputedStyle(row).gap) || 0
+  const available = row.clientWidth - (start?.offsetWidth ?? 0) - (end?.offsetWidth ?? 0) - gap * 2
+  searchHidden.value = available < 100
+}
+
+/**
+ * Локальный поиск по заголовкам и тегам: авторизованный canvasApi.search
+ * анониму недоступен, поэтому ищем по уже загруженному графу.
+ */
+async function localSearch(query: string): Promise<SearchHit[]> {
+  const needle = query.trim().toLowerCase()
+  if (!needle) return []
+  const hits: SearchHit[] = []
+  for (const node of notesStore.nodes) {
+    const matchedTag = node.tags.find((name) => name.toLowerCase().includes(needle)) ?? null
+    if (node.title.toLowerCase().includes(needle) || matchedTag) {
+      hits.push({ id: node.id, title: node.title, importance: node.importance, matchedTag })
+    }
+    if (hits.length >= 20) break
+  }
+  return hits
+}
+
+function onSearchSelect(nodeId: string): void {
+  notesStore.select(nodeId)
+  selectedNodeId.value = nodeId
+  requestAnimationFrame(() => {
+    boardRef.value?.focusNode(nodeId)
   })
+}
+
+/* --- Открытие заметки: попап + query ?note=<id> ------------------------- */
+
+const openNoteId = ref<string | null>(null)
+const modalOpen = computed(() => openNoteId.value !== null)
+/** Попап остаётся смонтированным после первого открытия (анимация закрытия). */
+const modalMounted = ref(false)
+
+function syncOpenNoteFromQuery(): void {
+  const value = route.query.note
+  openNoteId.value = typeof value === 'string' && value.length > 0 ? value : null
+}
+
+function openNote(noteId: string): void {
+  if (openNoteId.value === noteId) return
+  openNoteId.value = noteId
+  modalMounted.value = true
+  void router.replace({ query: { ...route.query, note: noteId } })
+}
+
+function closeNote(): void {
+  if (openNoteId.value === null) return
+  openNoteId.value = null
+  const query = { ...route.query }
+  delete query.note
+  void router.replace({ query })
+}
+
+function onModalOpenChange(value: boolean): void {
+  if (!value) closeNote()
+}
+
+watch(openNoteId, (id) => {
+  if (id) modalMounted.value = true
+})
+
+/* --- Выделение/ховер нод ---------------------------------------------- */
+
+function onPaneClick(): void {
+  selectedNodeId.value = null
+  notesStore.select(null)
 }
 
 function onNodeClick(payload: { event: MouseEvent; nodeId: string }): void {
-  openSharedNote(payload.nodeId)
+  selectedNodeId.value = payload.nodeId
+  notesStore.select(payload.nodeId)
 }
 
-function onNodeOpen(noteId: string): void {
-  openSharedNote(noteId)
+function onNodeFocus(nodeId: string): void {
+  selectedNodeId.value = nodeId || null
 }
 
-onMounted(load)
-watch(() => route.params.slug, load)
+function onNodeHover(nodeId: string | null): void {
+  hoveredNodeId.value = nodeId
+}
+
+/* --- Контекстное меню (read-only: «Открыть» / «Зум в центр») ----------- */
+
+const contextMenu = useContextMenu<MenuContext>()
+const contextMenuRef = ref<InstanceType<typeof ContextMenu> | null>(null)
+
+function translate(key: string, values?: Record<string, unknown>): string {
+  return values ? String(t(key, values)) : String(t(key))
+}
+
+function noop(): void {}
+
+function buildNodeMenu(node: GraphNode): ContextMenuItem[] {
+  return buildCanvasNodeMenu(node, {
+    canEditCanvas: false,
+    canManageVisibility: false,
+    tags: canvasStore.tags,
+    t: translate,
+    openEditor: openNote,
+    toggleNodeTag: noop,
+    createAndAssignTag: noop,
+    setImportance: noop,
+    toggleVisibility: noop,
+    archiveNode: noop,
+    deleteNode: noop,
+  })
+}
+
+function buildPaneMenu(flowPosition: XYPosition): ContextMenuItem[] {
+  return buildCanvasPaneMenu(flowPosition, {
+    canEditCanvas: false,
+    t: translate,
+    createNoteAt: noop,
+    triggerImportAt: noop,
+    fitAll: () => boardRef.value?.fitAll(),
+  })
+}
+
+const menuItems = computed<ContextMenuItem[]>(() => {
+  const ctx = contextMenu.context.value
+  if (!ctx) return []
+  if (ctx.kind === 'pane') return buildPaneMenu(ctx.flowPosition)
+  const node = notesStore.getNodeById(ctx.nodeId)
+  if (!node) return []
+  return buildNodeMenu(node)
+})
+
+watch(
+  () => [contextMenu.state.open, menuItems.value.length] as const,
+  ([open, count]) => {
+    if (open && count === 0) contextMenu.close()
+  }
+)
+
+watch(
+  [contextMenuRef, () => contextMenu.state.open],
+  () => {
+    const exposed = contextMenuRef.value?.menuRef as
+      HTMLElement | { value: HTMLElement | null } | null | undefined
+    contextMenu.menuEl.value =
+      exposed && typeof exposed === 'object' && 'value' in exposed
+        ? exposed.value
+        : ((exposed as HTMLElement | null) ?? null)
+  },
+  { flush: 'post' }
+)
+
+function onPaneContextMenu(payload: { event: MouseEvent; flowPosition: XYPosition }): void {
+  selectedNodeId.value = null
+  const items = buildPaneMenu(payload.flowPosition)
+  if (items.length === 0) return
+  contextMenu.open(payload.event, { kind: 'pane', flowPosition: payload.flowPosition })
+}
+
+function onNodeContextMenu(payload: { event: MouseEvent; nodeId: string }): void {
+  selectedNodeId.value = payload.nodeId
+  contextMenu.open(payload.event, { kind: 'node', nodeId: payload.nodeId })
+}
+
+/* --- Горячие клавиши (Esc/Ctrl+F; Del выключен правами) ---------------- */
+
+useCanvasHotkeys({
+  contextMenuOpen: () => contextMenu.state.open,
+  closeContextMenu: () => contextMenu.close(),
+  overlayOpen: () => modalOpen.value,
+  canSearch: () =>
+    !unsupportedResolution.value && !error.value && !loading.value && Boolean(canvasStore.canvas),
+  focusSearch: () => canvasSearchRef.value?.focus(),
+  isInSearch: (target) =>
+    Boolean(target && canvasSearchRef.value?.rootEl?.contains(target as Node)),
+  canEditCanvas: guard.canEditCanvas,
+  selectedNodeId,
+  onDeleteSelected: noop,
+})
+
+/* --- Жизненный цикл ---------------------------------------------------- */
+
+onMounted(() => {
+  // Тихое восстановление сессии по refresh-cookie (паттерн TheSiteHeader):
+  // гость остаётся гостем, залогиненный получает аватарку и своё меню.
+  void auth.ensureRestored()
+  syncOpenNoteFromQuery()
+  void load()
+  syncNarrow()
+  narrowMediaQuery?.addEventListener('change', syncNarrow)
+  headerResizeObserver = new ResizeObserver(() => updateSearchVisibility())
+  if (headerRowRef.value) headerResizeObserver.observe(headerRowRef.value)
+  updateSearchVisibility()
+})
+
+/* Шапка монтируется заново после экрана неподдерживаемого разрешения —
+   подключаем наблюдатель её размеров к новому элементу. */
+watch(unsupportedResolution, async (unsupported) => {
+  if (unsupported) return
+  await nextTick()
+  if (headerRowRef.value && headerResizeObserver) {
+    headerResizeObserver.observe(headerRowRef.value)
+  }
+  updateSearchVisibility()
+})
+
+// Смена slug (навигация между публичными канвасами) перезагружает граф.
+watch(
+  () => route.params.slug,
+  () => {
+    void load()
+  }
+)
+
+// Клик по ссылке/браузерная «назад» меняет query — синхронизируем попап.
+watch(() => route.query.note, syncOpenNoteFromQuery)
+
+onBeforeUnmount(() => {
+  narrowMediaQuery?.removeEventListener('change', syncNarrow)
+  headerResizeObserver?.disconnect()
+  headerResizeObserver = null
+  loadSequence += 1
+  // Публичный граф не должен жить дальше страницы (читаемые ветки guard).
+  canvasStore.clear()
+})
 </script>
 
 <template>
-  <div>
-    <div v-if="!unsupportedResolution" class="shared-banner">{{ t('shared.banner') }}</div>
-
-    <!-- Неподдерживаемое разрешение (< 236px или < 420px): только кнопка
-         на главную и сообщение. -->
-    <div v-if="unsupportedResolution" class="shared-canvas-page shared-canvas-page--unsupported">
-      <header class="shared-canvas-page__unsupported-header">
-        <AppBrand />
-      </header>
-
-      <div class="shared-canvas-page__state shared-canvas-page__state--unsupported" role="status">
-        <h1 class="shared-canvas-page__title">{{ t('canvas.unsupportedResolutionTitle') }}</h1>
-        <p class="shared-canvas-page__muted">{{ t('canvas.unsupportedResolutionText') }}</p>
-      </div>
-    </div>
-
-    <div v-else class="shared-canvas-page">
-      <div v-if="loading" class="shared-canvas-page__state" aria-busy="true">
-        {{ t('common.loading') }}
-      </div>
-
-      <div v-else-if="error" class="shared-canvas-page__state">
-        <UiCard class="shared-canvas-page__card">
-          <h1 class="shared-canvas-page__title">
-            {{ error.status === 404 ? t('shared.canvasUnavailable') : t('shared.canvasLoadError') }}
-          </h1>
-          <p class="shared-canvas-page__muted">{{ error.message }}</p>
-          <div class="shared-canvas-page__actions">
-            <UiButton v-if="error.status !== 404" size="sm" @click="load">{{
-              t('common.retry')
-            }}</UiButton>
+  <div class="canvas-view" :class="{ 'canvas-view--unsupported': unsupportedResolution }">
+    <!-- Неподдерживаемое разрешение (окно < 236px или < 420px):
+         только кнопка на главную/«Войти» и сообщение. -->
+    <template v-if="unsupportedResolution">
+      <div class="canvas-view__topbar">
+        <header class="canvas-view__header">
+          <div class="canvas-view__header-start">
+            <div class="canvas-view__brand">
+              <AppBrand />
+            </div>
           </div>
-        </UiCard>
+
+          <div class="canvas-view__header-end">
+            <UserAvatarMenu :items="avatarMenuItems" fallback-initial="G" />
+          </div>
+        </header>
       </div>
 
-      <div v-else-if="graph" class="shared-canvas-page__content">
-        <header class="shared-canvas-page__header">
-          <div>
-            <h1 class="shared-canvas-page__title">{{ graph.canvas.title }}</h1>
-            <p class="shared-canvas-page__muted">
-              {{ t('shared.notesCount', { count: flowNodes.length }) }}
-            </p>
+      <div class="canvas-view__unsupported" role="status">
+        <p class="canvas-view__unsupported-title">{{ t('canvas.unsupportedResolutionTitle') }}</p>
+        <p class="canvas-view__unsupported-text">{{ t('canvas.unsupportedResolutionText') }}</p>
+      </div>
+    </template>
+
+    <template v-else>
+      <!-- Unified canvas header: brand | search | actions (как CanvasViewPage) -->
+      <div class="canvas-view__topbar">
+        <header ref="headerRowRef" class="canvas-view__header">
+          <div class="canvas-view__header-start">
+            <div class="canvas-view__brand">
+              <AppBrand />
+            </div>
+          </div>
+
+          <div v-show="!searchHidden" class="canvas-view__header-center">
+            <CanvasSearch
+              v-if="graph"
+              ref="canvasSearchRef"
+              :canvas-id="graph.id"
+              :search-fn="localSearch"
+              @select="onSearchSelect"
+            />
+          </div>
+
+          <div class="canvas-view__header-end">
+            <div class="canvas-view__actions">
+              <TagMenu v-if="graph" v-model:open="tagMenuOpen" />
+              <ImportanceFilter v-if="graph" v-model:open="importanceMenuOpen" />
+            </div>
+            <UserAvatarMenu :items="avatarMenuItems" fallback-initial="G" />
           </div>
         </header>
 
-        <div class="shared-canvas-page__board">
-          <CanvasBoard
-            :nodes="flowNodes"
-            :edges="flowEdges"
-            :layout-editable="false"
-            @node-click="onNodeClick"
-            @node-open="onNodeOpen"
-          >
-            <div v-if="flowNodes.length === 0" class="shared-canvas-page__empty">
-              <p class="shared-canvas-page__empty-title">{{ t('shared.noPublicNotes') }}</p>
-            </div>
-          </CanvasBoard>
+        <!-- Второй хэдер: слева название канваса, справа бейдж публичного
+             просмотра — паритет с флагом доступа на обычном канвасе. -->
+        <div v-if="graph" class="canvas-view__subheader">
+          <div class="canvas-view__canvas-name">
+            <h1 class="canvas-view__title">{{ graph.title }}</h1>
+          </div>
+          <UiBadge tone="viewer">{{ t('shared.publicView') }}</UiBadge>
         </div>
       </div>
-    </div>
+
+      <!-- Loading -->
+      <div v-if="loading" class="canvas-view__board canvas-view__board--loading" aria-busy="true">
+        <div class="canvas-view__skeleton" />
+      </div>
+
+      <!-- Error -->
+      <div v-else-if="error" class="canvas-view__error">
+        <p class="canvas-view__error-title">
+          {{ error.status === 404 ? t('shared.canvasUnavailable') : t('shared.canvasLoadError') }}
+        </p>
+        <p class="canvas-view__error-text">{{ error.message }}</p>
+        <div class="canvas-view__error-actions">
+          <UiButton v-if="error.status !== 404" size="sm" @click="load">
+            {{ t('common.retry') }}
+          </UiButton>
+          <UiButton variant="ghost" size="sm" to="/">{{ t('notFound.home') }}</UiButton>
+        </div>
+      </div>
+
+      <!-- Graph -->
+      <div v-else class="canvas-view__board">
+        <CanvasBoard
+          ref="boardRef"
+          :nodes="flowNodes"
+          :edges="flowEdges"
+          :layout-editable="false"
+          @pane-click="onPaneClick"
+          @pane-context-menu="onPaneContextMenu"
+          @node-click="onNodeClick"
+          @node-context-menu="onNodeContextMenu"
+          @node-open="openNote"
+          @node-focus="onNodeFocus"
+          @node-hover="onNodeHover"
+        >
+          <!-- Пустой публичный канвас -->
+          <div v-if="visibleNodes.length === 0" class="canvas-view__empty">
+            <p class="canvas-view__empty-title">{{ t('shared.noPublicNotes') }}</p>
+          </div>
+        </CanvasBoard>
+
+        <ContextMenu
+          ref="contextMenuRef"
+          :open="contextMenu.state.open"
+          :x="contextMenu.state.x"
+          :y="contextMenu.state.y"
+          :items="menuItems"
+          @close="contextMenu.close()"
+        />
+      </div>
+
+      <!-- Публичная заметка — read-only попап, состояние в query ?note= -->
+      <SharedNoteModal
+        v-if="modalMounted"
+        :open="modalOpen"
+        :slug="slug"
+        :note-id="openNoteId"
+        @update:open="onModalOpenChange"
+        @select-note="openNote"
+      />
+    </template>
   </div>
 </template>
-
-<style scoped>
-.shared-canvas-page {
-  min-height: calc(100vh - 56px);
-}
-/* Неподдерживаемое разрешение: баннер скрыт, значит высота на весь экран. */
-.shared-canvas-page--unsupported {
-  display: flex;
-  flex-direction: column;
-  min-height: 100vh;
-}
-.shared-canvas-page__unsupported-header {
-  padding: var(--space-3) var(--space-4);
-}
-.shared-canvas-page__state--unsupported {
-  flex: 1;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: var(--space-2);
-  text-align: center;
-}
-.shared-canvas-page__state {
-  max-width: 900px;
-  margin: 0 auto;
-  padding: var(--space-6) var(--space-4);
-}
-.shared-canvas-page__card {
-  display: grid;
-  gap: var(--space-3);
-}
-.shared-canvas-page__content {
-  display: grid;
-  grid-template-rows: auto minmax(0, 1fr);
-  min-height: calc(100vh - 56px);
-}
-.shared-canvas-page__header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-4);
-  padding: var(--space-4) var(--space-5);
-  border-bottom: 1px solid var(--color-border);
-  background: var(--color-surface);
-}
-.shared-canvas-page__title {
-  margin: 0;
-  font-size: clamp(1.25rem, 2vw, 1.75rem);
-  line-height: 1.2;
-}
-.shared-canvas-page__muted {
-  margin: 0.25rem 0 0;
-  color: var(--color-text-muted);
-  font-size: var(--font-size-sm);
-}
-.shared-canvas-page__actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-2);
-}
-.shared-canvas-page__board {
-  min-height: 560px;
-  height: calc(100vh - 140px);
-}
-.shared-canvas-page__empty {
-  position: absolute;
-  inset: 0;
-  display: grid;
-  place-items: center;
-  pointer-events: none;
-  padding: 1rem;
-}
-.shared-canvas-page__empty-title {
-  margin: 0;
-  padding: var(--space-3) var(--space-4);
-  border-radius: var(--radius-md);
-  background: color-mix(in srgb, var(--color-surface) 90%, transparent);
-  color: var(--color-text-muted);
-}
-</style>

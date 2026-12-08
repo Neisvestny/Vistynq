@@ -343,19 +343,6 @@
   display: none;
 }
 
-/* Баннер публичного read-only вида */
-.shared-banner {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: var(--space-2);
-  padding: var(--space-3);
-  background: var(--color-accent-soft);
-  color: var(--color-accent-strong);
-  font-size: 0.9rem;
-  font-weight: 500;
-}
-
 /* --- Dashboard (R14: список канвасов из GET /canvases) --- */
 
 .dashboard {
@@ -673,10 +660,13 @@
   flex-direction: column;
   gap: var(--space-3);
   /* Холст на весь экран: марджин 12px (space-3) со всех сторон,
-     main на канвасе без padding (.app-page__main--flush). */
+     main на канвасе без padding (.app-page__main--flush).
+     min-height не выше свободного места внутри марджинов — иначе на окне
+     ниже 444px (420 + 2*12) высота переполняет вьюпорт и появляется
+     прокрутка; на обычных окнах минимум остаётся 420px. */
   margin: var(--space-3);
   height: calc(100vh - 2 * var(--space-3));
-  min-height: 420px;
+  min-height: min(420px, calc(100vh - 2 * var(--space-3)));
 }
 
 /* Неподдерживаемое разрешение (окно < 236px или < 420px, useUnsupportedResolution):
