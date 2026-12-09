@@ -1,16 +1,20 @@
 <script setup lang="ts">
+import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import UiCard from '../ui/UiCard.vue'
 import { LayoutGrid, Link2, Share2, Tags } from '@lucide/vue'
 
 const { t } = useI18n()
 
-const features = [
-  { icon: LayoutGrid, title: t('home.features.0.title'), text: t('home.features.0.text') },
-  { icon: Link2, title: t('home.features.1.title'), text: t('home.features.1.text') },
-  { icon: Tags, title: t('home.features.2.title'), text: t('home.features.2.text') },
-  { icon: Share2, title: t('home.features.3.title'), text: t('home.features.3.text') },
-]
+const ICONS = [LayoutGrid, Link2, Tags, Share2]
+
+const features = computed(() =>
+  ICONS.map((icon, i) => ({
+    icon,
+    title: t(`home.features.${i}.title`),
+    text: t(`home.features.${i}.text`),
+  }))
+)
 </script>
 
 <template>
@@ -22,7 +26,7 @@ const features = [
       </header>
 
       <div class="features">
-        <UiCard v-for="feature in features" :key="feature.title" class="feature">
+        <UiCard v-for="(feature, index) in features" :key="index" class="feature">
           <h3>
             <component :is="feature.icon" :size="20" aria-hidden="true" />
             {{ feature.title }}
