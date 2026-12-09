@@ -83,7 +83,7 @@ final class RouterUuidTest extends TestCase
 
     public function testPublicSlugIsNotValidatedAsUuid(): void
     {
-        // R16: {slug} — hex-строка, а не UUID; валидация slug — в SharedService.
+
         $router = $this->makeRouter();
         $req = $this->request('GET', '/api/v1/shared/canvases/deadbeef00112233');
 

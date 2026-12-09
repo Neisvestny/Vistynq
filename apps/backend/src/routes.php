@@ -63,8 +63,7 @@ $router->add('POST', '/api/v1/canvases/{id}/tags', [TagController::class, 'creat
 $router->add('PATCH', '/api/v1/tags/{id}', [TagController::class, 'update']);
 $router->add('DELETE', '/api/v1/tags/{id}', [TagController::class, 'delete']);
 
-// Доступ и публикация (R16): участники канваса, инвайты, уровень
-// публичности. У заметок — только видимость public|private.
+
 $router->add('GET', '/api/v1/canvases/{id}/access', [AccessController::class, 'listCanvas']);
 $router->add('PUT', '/api/v1/canvases/{id}/access-level', [AccessController::class, 'setCanvasLevel']);
 $router->add('POST', '/api/v1/canvases/{id}/access/invite', [AccessController::class, 'inviteCanvas']);
@@ -74,12 +73,12 @@ $router->add('DELETE', '/api/v1/canvases/{id}/invitations/{invitationId}', [Acce
 
 $router->add('PUT', '/api/v1/notes/{id}/visibility', [AccessController::class, 'setVisibility']);
 
-// Мои приглашения (R16): список и решение по инвайту.
+
 $router->add('GET', '/api/v1/invitations', [InvitationController::class, 'index']);
 $router->add('POST', '/api/v1/invitations/{id}/accept', [InvitationController::class, 'accept']);
 $router->add('POST', '/api/v1/invitations/{id}/decline', [InvitationController::class, 'decline']);
 
-// Публичные read-only страницы (R16): без Bearer.
+
 $router->add('GET', '/api/v1/shared/canvases/{slug}', [SharedController::class, 'canvas']);
 $router->add('GET', '/api/v1/shared/canvases/{slug}/notes/{noteId}', [SharedController::class, 'note']);
 

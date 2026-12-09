@@ -70,8 +70,8 @@ final class JwtServiceTest extends TestCase
 
     public function testMissingEmailRejected(): void
     {
-        // Раньше это падало с warning "Undefined property: stdClass::$sub"
-        // и отдавало 500 вместо 401 — фиксируем контракт 401.
+
+
         $jwt = $this->makeJwt();
 
         $token = $this->craftToken(['sub' => 'user-123', 'iat' => time(), 'exp' => time() + 900]);
@@ -98,7 +98,7 @@ final class JwtServiceTest extends TestCase
 
     public function testTokenSignedForAnotherSecretRejected(): void
     {
-        // Подпись тем же секретом, но другой длины/значения — уже другая подпись.
+
         $jwt = $this->makeJwt('test-secret-key-that-is-long-enough-for-hs256');
 
         $token = $this->craftToken(
@@ -110,11 +110,7 @@ final class JwtServiceTest extends TestCase
         $this->assertSame('UNAUTHORIZED', $e->errorCode());
     }
 
-    /**
-     * Подписывает произвольный payloadHS256-секретом (для негативных кейсов).
-     *
-     * @param array<string, mixed> $payload
-     */
+    /** @param array<string, mixed> $payload */
     private function craftToken(array $payload, ?string $secret = null): string
     {
         $secret ??= 'test-secret-key-that-is-long-enough-for-hs256';

@@ -7,10 +7,6 @@ use Vistynq\Http\Request;
 use Vistynq\Support\ApiException;
 use Vistynq\Support\Pagination;
 
-/**
- * R19: разбор `page`/`perPage` и конверт `{items, page, perPage, total}`.
- * Невалидные значения — 422, page за последней страницей — корректный offset.
- */
 final class PaginationTest extends TestCase
 {
     public function testDefaults(): void
@@ -65,7 +61,7 @@ final class PaginationTest extends TestCase
 
     public function testIgnoresArrayValues(): void
     {
-        // page[]=2 приходит из $_GET как массив: трактуем как отсутствие.
+
         $pagination = Pagination::fromQuery(['page' => ['2'], 'perPage' => ['10']]);
 
         $this->assertSame(1, $pagination->page);

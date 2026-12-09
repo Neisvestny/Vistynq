@@ -106,9 +106,7 @@ final class LoggerTest extends TestCase
         }
     }
 
-    /**
-     * @return array<string, mixed>
-     */
+    /** @return array<string, mixed> */
     private function readSingleEntry(string $logFile): array
     {
         $line = trim((string) file_get_contents($logFile));

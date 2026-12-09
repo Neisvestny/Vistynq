@@ -8,11 +8,6 @@ use Vistynq\Config\Config;
 use Vistynq\Http\Request;
 use Vistynq\Http\Response;
 
-/**
- * CORS for a strict origin whitelist (docs/architecture.md):
- * Allow-Origin echoes the exact request origin only when it is whitelisted;
- * credentials are allowed; preflight is answered with 204 and stops the pipeline.
- */
 final class CorsMiddleware implements MiddlewareInterface
 {
     /** @var list<string> */
@@ -49,7 +44,7 @@ final class CorsMiddleware implements MiddlewareInterface
         }
 
         if ($request->method() === 'OPTIONS') {
-            // Preflight never reaches handlers: 200 with (or without) CORS headers.
+
             return Response::json(['ok' => true], 200, $corsHeaders);
         }
 

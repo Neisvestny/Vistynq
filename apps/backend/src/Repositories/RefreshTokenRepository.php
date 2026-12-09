@@ -14,9 +14,7 @@ final class RefreshTokenRepository implements RefreshTokenRepositoryInterface
     {
     }
 
-    /**
-     * @return array{id:string,user_id:string,family_id:string,token_hash:string,expires_at:string,revoked_at:?string,replaced_by:?string}|null
-     */
+    /** @return array{id:string,user_id:string,family_id:string,token_hash:string,expires_at:string,revoked_at:?string,replaced_by:?string}|null */
     public function findByHash(string $hash): ?array
     {
         $stmt = $this->db->pdo()->prepare(
@@ -28,12 +26,7 @@ final class RefreshTokenRepository implements RefreshTokenRepositoryInterface
         return is_array($row) ? $row : null;
     }
 
-    /**
-     * LIKE findByHash, but takes a row lock (FOR UPDATE) inside a transaction
-     * so concurrent rotations of the same refresh token are serialized.
-     *
-     * @return array{id:string,user_id:string,family_id:string,token_hash:string,expires_at:string,revoked_at:?string,replaced_by:?string}|null
-     */
+    /** @return array{id:string,user_id:string,family_id:string,token_hash:string,expires_at:string,revoked_at:?string,replaced_by:?string}|null */
     public function findByHashForUpdate(string $hash): ?array
     {
         $stmt = $this->db->pdo()->prepare(

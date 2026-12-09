@@ -4,16 +4,9 @@ declare(strict_types=1);
 
 namespace Vistynq\Models;
 
-/**
- * Canvas entity DTO (docs/data-model.md: canvases table).
- * Read-only: constructed from repository rows, serialized to the
- * `Canvas` shape of docs/openapi.yaml.
- */
 final class Canvas
 {
-    /**
-     * @param array<string, mixed> $row canvases row (optionally with my_role)
-     */
+    /** @param array<string, mixed> $row */
     public function __construct(
         public readonly string $id,
         public readonly string $title,
@@ -29,7 +22,7 @@ final class Canvas
 
     /**
      * @param array<string, mixed> $row
-     * @param string|null          $myRole resolved by AccessService when the row has no my_role column
+     * @param string|null $myRole
      */
     public static function fromRow(array $row, ?string $myRole = null): self
     {
@@ -53,11 +46,6 @@ final class Canvas
     }
 
     /**
-     * Public API shape (docs/openapi.yaml → Canvas).
-     *
-     * `noteCount` приходит только из GET /canvases (выборка со счётчиком);
-     * у графа/созданного канваса поля нет — omitted, чтобы не врать нулём.
-     *
      * @return array{
      *     id: string,
      *     title: string,
@@ -82,8 +70,7 @@ final class Canvas
             'createdAt' => $this->createdAt,
         ];
 
-        // docs/api.md §GET /canvases: updatedAt обязателен в выдаче
-        // (openapi → Canvas); опускается только если строки неоткуда взять.
+
         if ($this->updatedAt !== null) {
             $data['updatedAt'] = $this->updatedAt;
         }

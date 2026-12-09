@@ -10,10 +10,6 @@ use Vistynq\Http\Response;
 use Vistynq\Middleware\RequestIdMiddleware;
 use Vistynq\Support\RequestContext;
 
-/**
- * X-Request-Id: эхо валидного id клиента, генерация uuid при отсутствии/мусоре,
- * заголовок на любом ответе (docs/architecture.md §middleware).
- */
 final class RequestIdMiddlewareTest extends TestCase
 {
     public function testEchoesValidIncomingRequestId(): void
@@ -38,7 +34,7 @@ final class RequestIdMiddlewareTest extends TestCase
 
     public function testReplacesGarbageIncomingValue(): void
     {
-        // Пробелы/запятые/кириллица/слишком длинные значения неприемлемы.
+
         foreach (['bad id', 'a,b', 'юникод', str_repeat('x', 129), ''] as $garbage) {
             $response = $this->process($garbage);
             $id = $response->headers()['X-Request-Id'] ?? '';

@@ -14,13 +14,6 @@ use Vistynq\Services\Storage\StorageService;
 use Vistynq\Support\ApiException;
 use Vistynq\Support\Validator;
 
-/**
- * Публичные read-only страницы /shared (docs/api.md §Публичный доступ, R16).
- *
- * Аноним видит только public-заметки public-канваса: без access-деталей,
- * без архивных и приватных заметок и их тегов. Резолв wikilinks ограничен
- * публичными живыми заметками того же канваса.
- */
 final class SharedService
 {
     private const SLUG_PATTERN = '/^[a-z0-9-]{1,64}$/';
@@ -48,8 +41,7 @@ final class SharedService
         $canvas = $this->findPublicCanvas($slug);
         $canvasId = (string) $canvas['id'];
 
-        // Анонимная ветка GraphService: только public-заметки, рёбра на
-        // архивные/недоступные цели не попадают в ответ (userId = null).
+
         $graph = $this->graph->build($canvasId, null, 'viewer');
 
         $payload = Canvas::fromRow($canvas, 'viewer')->toArray();
@@ -76,9 +68,7 @@ final class SharedService
         ];
     }
 
-    /**
-     * @return array{note: array<string,mixed>, bodyHtml: string}
-     */
+    /** @return array{note: array<string,mixed>, bodyHtml: string} */
     public function note(string $slug, string $noteId): array
     {
         $canvas = $this->findPublicCanvas($slug);
@@ -109,9 +99,8 @@ final class SharedService
         }
 
         return [
-            // Паритет с NoteService::detail(): автор и его аватар — те же
-            // поля NoteDetail, что видит viewer на обычном канвасе (иначе
-            // на публичной странице NoteSummary уходит в фолбэк-инициалы).
+
+
             'note' => Note::fromRow($row, $tagIds)->toDetailArray(
                 $bodyMd,
                 'viewer',
@@ -123,12 +112,7 @@ final class SharedService
         ];
     }
 
-    /**
-     * Display name of the note author, from the users join in
-     * NoteRepository::findById. Null when the account no longer exists.
-     *
-     * @param array<string, mixed> $row
-     */
+    /** @param array<string, mixed> $row */
     private static function authorDisplayName(array $row): ?string
     {
         $name = $row['author_display_name'] ?? null;
@@ -136,13 +120,7 @@ final class SharedService
         return is_string($name) && $name !== '' ? $name : null;
     }
 
-    /**
-     * Presigned/static URL of the author's avatar (users.avatar_attachment_id
-     * via the users join in NoteRepository::findById). Null without avatar or
-     * when the account no longer exists; the key is omitted from NoteDetail.
-     *
-     * @param array<string, mixed> $row
-     */
+    /** @param array<string, mixed> $row */
     private function authorAvatarUrl(array $row): ?string
     {
         $attachmentId = $row['author_avatar_attachment_id'] ?? null;
@@ -158,11 +136,7 @@ final class SharedService
         return $this->storage->url((string) $attachment['s3_key'])['url'];
     }
 
-    /**
-     * Archived notes are not part of a public page.
-     *
-     * @param array<string, mixed> $row
-     */
+    /** @param array<string, mixed> $row */
     private static function isArchived(array $row): bool
     {
         $value = $row['is_relevant'] ?? true;
@@ -176,9 +150,7 @@ final class SharedService
         return is_string($value) && in_array(strtolower($value), ['0', 'f', 'false'], true);
     }
 
-    /**
-     * @return array<string,mixed>
-     */
+    /** @return array<string,mixed> */
     private function findPublicCanvas(string $slug): array
     {
         if (preg_match(self::SLUG_PATTERN, $slug) !== 1) {
@@ -195,8 +167,7 @@ final class SharedService
 
     /**
      * @param list<string> $targets
-     *
-     * @return array<string, string> lower(target) => noteId, только public
+     * @return array<string, string>
      */
     private function resolvePublicTargets(string $canvasId, array $targets): array
     {

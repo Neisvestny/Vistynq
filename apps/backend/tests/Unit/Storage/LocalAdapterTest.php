@@ -6,10 +6,6 @@ use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use Vistynq\Services\Storage\LocalAdapter;
 
-/**
- * LocalAdapter — dev/test fallback без MinIO (R17). Проверяем запись через
- * временный файл, защиту от path traversal и статический URL /storage/{key}.
- */
 final class LocalAdapterTest extends TestCase
 {
     private string $basePath;
@@ -82,9 +78,7 @@ final class LocalAdapterTest extends TestCase
         $adapter->putFile($key, $this->sourceFile('x'), 'image/png');
     }
 
-    /**
-     * @return iterable<string, array{string}>
-     */
+    /** @return iterable<string, array{string}> */
     public static function invalidKeys(): iterable
     {
         yield 'empty' => [''];

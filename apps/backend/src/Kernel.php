@@ -44,8 +44,7 @@ final class Kernel
         ini_set('display_errors', $config->isProd() ? '0' : '1');
 
         $container = new Container();
-        // Интерфейсы репозиториев и все биндинги — в одном месте (R17):
-        // Kernel и интеграционные тесты используют одну и ту же конфигурацию.
+
         ContainerFactory::configure($container, $config);
 
         $kernel = new self($config, $container, $container->get(Router::class));
@@ -75,9 +74,7 @@ final class Kernel
         return $response->status() >= 500 ? 1 : 0;
     }
 
-    /**
-     * @return callable(Request): Response
-     */
+    /** @return callable(Request): Response */
     private function buildPipeline(): callable
     {
         /** @var list<MiddlewareInterface> $middleware */

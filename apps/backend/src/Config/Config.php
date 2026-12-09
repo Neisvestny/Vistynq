@@ -4,12 +4,6 @@ declare(strict_types=1);
 
 namespace Vistynq\Config;
 
-/**
- * Typed access to environment-backed application configuration.
- *
- * Reads come from getenv()/$_ENV (seeded by EnvLoader in dev).
- * No magic: plain getters with sane defaults, no container wiring required.
- */
 final class Config
 {
     public function appEnv(): string
@@ -42,11 +36,7 @@ final class Config
         return rtrim(self::str('FRONTEND_URL', 'http://localhost:5173'), '/');
     }
 
-    /**
-     * CORS origins whitelist: APP_URL, FRONTEND_URL and optional CORS_ORIGINS (comma-separated).
-     *
-     * @return list<string>
-     */
+    /** @return list<string> */
     public function corsOrigins(): array
     {
         $origins = [$this->appUrl(), $this->frontendUrl()];
@@ -125,11 +115,7 @@ final class Config
         return self::str('S3_ENDPOINT', 'http://minio:9000');
     }
 
-    /**
-     * Браузерный endpoint для presigned URL (docs/architecture.md).
-     * Подпись SigV4 включает Host, поэтому подписывать нужно тем адресом,
-     * который видит клиент, а не внутренним minio:9000.
-     */
+
     public function s3PublicEndpoint(): string
     {
         return rtrim(self::str('S3_PUBLIC_ENDPOINT', $this->s3Endpoint()), '/');
@@ -185,9 +171,7 @@ final class Config
         return self::str('SMTP_PASS', '');
     }
 
-    /**
-     * SMTP encryption mode: empty (PHPMailer auto), "starttls"/"tls", or "ssl"/"smtps".
-     */
+
     public function smtpEncryption(): string
     {
         return strtolower(self::str('SMTP_ENCRYPTION', ''));
@@ -213,13 +197,7 @@ final class Config
         return self::bool('COOKIE_SECURE', false);
     }
 
-    /**
-     * Trusted reverse proxies whose X-Forwarded-For may be used for the
-     * client IP. Comma-separated list of IPs/CIDRs. Empty = do not trust
-     * X-Forwarded-For at all; fall back to REMOTE_ADDR.
-     *
-     * @return list<string>
-     */
+    /** @return list<string> */
     public function trustedProxies(): array
     {
         $raw = self::str('TRUSTED_PROXIES', '');

@@ -3,12 +3,6 @@
 
 declare(strict_types=1);
 
-/**
- * Миграционный раннер. Кросс-платформенный (Windows/Linux/macOS).
- *
- * Если pdo_pgsql не загружен, скрипт один раз перезапускает сам себя с нужными
- * -d-флагами (на Windows дополнительно подставляет extension_dir рядом с php.exe).
- */
 
 use Vistynq\Config\Config;
 use Vistynq\Config\EnvLoader;
@@ -47,7 +41,7 @@ if (!$pgsqlLoaded) {
     }
     $cmd .= ' ' . escapeshellarg(__FILE__) . ' --load-pgsql';
 
-    // Preserve CLI args after the script name (e.g. --status).
+
     foreach (array_slice($argv, 1) as $arg) {
         if ($arg === '--load-pgsql') {
             continue;
@@ -102,7 +96,7 @@ $files = is_dir($migrationsDir)
     : [];
 sort($files, SORT_STRING);
 
-/** @var array<string, string> $applied version => checksum */
+/** @var array<string, string> $applied */
 $applied = [];
 foreach ($pdo->query('SELECT version, checksum FROM schema_migrations') as $row) {
     $applied[(string) $row['version']] = (string) $row['checksum'];

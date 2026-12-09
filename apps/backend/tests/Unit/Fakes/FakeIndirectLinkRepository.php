@@ -4,18 +4,12 @@ declare(strict_types=1);
 
 use Vistynq\Repositories\IndirectLinkRepositoryInterface;
 
-/**
- * In-memory fake for GraphService unit tests (roadmap R15/R17).
- */
 final class FakeIndirectLinkRepository implements IndirectLinkRepositoryInterface
 {
     /** @var list<array<string,mixed>> */
     private array $edges = [];
 
-    /**
-     * @param array<string,mixed> $edge row (id, from_note_id, to_note_id, raw_target,
-     *                                     resolved, target_canvas_id, target_deleted_at)
-     */
+    /** @param array<string,mixed> $edge */
     public function add(array $edge): void
     {
         $this->edges[] = $edge;

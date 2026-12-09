@@ -8,10 +8,6 @@ use Vistynq\Http\Request;
 use Vistynq\Http\Response;
 use Vistynq\Services\SharedService;
 
-/**
- * Публичные read-only страницы (docs/api.md §Публичный доступ, R16).
- * Без Bearer: маршруты /api/v1/shared объявлены публичными в AuthMiddleware.
- */
 final class SharedController
 {
     public function __construct(private readonly SharedService $shared)

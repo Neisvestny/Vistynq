@@ -14,13 +14,6 @@ use Vistynq\Support\ApiException;
 use Vistynq\Support\Database;
 use Vistynq\Support\Logger;
 
-/**
- * Приглашения (docs/api.md §Доступ, docs/architecture.md §5).
- *
- * Приглашать можно только зарегистрированный адрес: он получает pending-инвайт
- * и видит его в дашборде. Для неизвестного адреса инвайт не создаётся (422).
- * Доступ выдаётся только после явного принятия приглашения.
- */
 final class InvitationService
 {
     private const ROLES = ['viewer', 'editor'];
@@ -38,9 +31,7 @@ final class InvitationService
     ) {
     }
 
-    /**
-     * @return string pending
-     */
+    /** @return string */
     public function inviteToCanvas(string $canvasId, string $inviterId, string $email, string $role): string
     {
         self::assertRole($role);
@@ -63,11 +54,7 @@ final class InvitationService
         return 'pending';
     }
 
-    /**
-     * Pending-приглашения текущего пользователя для дашборда.
-     *
-     * @return list<array<string,mixed>>
-     */
+    /** @return list<array<string,mixed>> */
     public function listForUser(string $userId): array
     {
         $user = $this->users->findById($userId);
@@ -88,11 +75,7 @@ final class InvitationService
         );
     }
 
-    /**
-     * Принять приглашение: выдать доступ и пометить инвайт accepted.
-     *
-     * @return array{canvasId: string}
-     */
+    /** @return array{canvasId: string} */
     public function acceptForUser(string $invitationId, string $userId): array
     {
         $user = $this->users->findById($userId);
@@ -115,9 +98,7 @@ final class InvitationService
         });
     }
 
-    /**
-     * Отклонить приглашение (status=revoked, resolved_at=now).
-     */
+
     public function declineForUser(string $invitationId, string $userId): void
     {
         $user = $this->users->findById($userId);
@@ -161,7 +142,7 @@ final class InvitationService
         try {
             $this->mail->sendAccessInviteEmail($email, $title, $role, $link);
         } catch (Throwable $e) {
-            // Письмо — best-effort: инвайт уже в БД.
+
             $this->logger->error('access invite mail failed', [
                 'exception' => $e::class,
                 'error' => $e->getMessage(),

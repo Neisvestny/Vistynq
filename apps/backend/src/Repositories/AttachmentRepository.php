@@ -7,9 +7,6 @@ namespace Vistynq\Repositories;
 use PDO;
 use Vistynq\Support\Database;
 
-/**
- * attachments table (docs/data-model.md).
- */
 final class AttachmentRepository implements AttachmentRepositoryInterface
 {
     public function __construct(private readonly Database $db)

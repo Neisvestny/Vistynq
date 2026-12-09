@@ -18,11 +18,6 @@ use Vistynq\Support\Database;
 use Vistynq\Support\Pagination;
 use Vistynq\Support\Validator;
 
-/**
- * Тонкий HTTP-слой над сервисами и репозиториями (roadmap R17):
- * валидация входа, вызов сервисов, формирование Response. Сборка graph
- * вынесена в GraphService, права — в AccessService.
- */
 final class CanvasController
 {
     public function __construct(
@@ -61,16 +56,14 @@ final class CanvasController
         return Response::json(Canvas::fromRow($row, 'owner')->toArray(), 201);
     }
 
-    /**
-     * GET /canvases/{id}/graph — узлы, рёбра, теги, права (docs/api.md).
-     */
+
     public function graph(Request $request): Response
     {
         $userId = AuthMiddleware::optionalUserId($request);
         $canvasId = (string) $request->routeParam('id');
 
-        // Права и 404/403 — AccessService; сборка payload'а — GraphService
-        // (роль нужна ему для фильтрации архивных заметок и рёбер, R12).
+
+
         $ctx = $this->access->getCanvasContext($canvasId, $userId);
         $canvas = Canvas::fromRow($ctx['canvas'], $ctx['role']);
 
@@ -106,8 +99,8 @@ final class CanvasController
         $canvasId = (string) $request->routeParam('id');
         $this->access->requireCanvasManage($canvasId, $userId);
 
-        // Ключи до удаления строк: attachments.note_id — SET NULL, поэтому
-        // метаданные удаляем явно, объекты — после коммита (R17).
+
+
         $keys = $this->attachments->s3KeysByCanvasId($canvasId);
         $this->db->transaction(function () use ($canvasId): void {
             $this->attachments->deleteByCanvasId($canvasId);
@@ -118,9 +111,7 @@ final class CanvasController
         return Response::noContent();
     }
 
-    /**
-     * Заголовок канваса: непустая строка ≤200 симв. (docs/openapi.yaml).
-     */
+
     private static function readTitle(array $data, bool $required): string
     {
         Validator::assert($data, ['title' => ($required ? 'required|' : '') . 'string|maxLength:200']);

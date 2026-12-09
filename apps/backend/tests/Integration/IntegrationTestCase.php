@@ -25,14 +25,6 @@ use Vistynq\Support\Container;
 use Vistynq\Support\ContainerFactory;
 use Vistynq\Support\Database;
 
-/**
- * Общая обвязка интеграционных тестов R11/R12: та же тестовая БД, что у
- * существующих интеграционных тестов (EnvLoader → .env → vistynq), очистка
- * созданных сущностей в tearDown.
- *
- * Тесты вызывают контроллеры напрямую (минуя HTTP-пайплайн), поэтому
- * контракт проверяется на статусах/телах Response и ApiException.
- */
 abstract class IntegrationTestCase extends TestCase
 {
     protected Config $config;
@@ -63,7 +55,7 @@ abstract class IntegrationTestCase extends TestCase
     /** @var list<string> */
     private array $temporaryFiles = [];
 
-    /** null — ещё не проверяли, true/false — результат пробы MinIO. */
+
     private ?bool $storageAvailable = null;
 
     protected function setUp(): void
@@ -83,8 +75,8 @@ abstract class IntegrationTestCase extends TestCase
             );
         }
         $this->container = new Container();
-        // Те же биндинги, что в Kernel::boot() (R17): единая конфигурация
-        // контейнера в ContainerFactory.
+
+
         ContainerFactory::configure($this->container, $this->config);
         $this->db = $this->container->get(Database::class);
 
@@ -104,15 +96,14 @@ abstract class IntegrationTestCase extends TestCase
 
     protected function tearDown(): void
     {
-        // setUp мог завершиться skip'ом (нет pdo_pgsql) — тогда чистить нечего
+
         if (!isset($this->db)) {
             return;
         }
 
         $pdo = $this->db->pdo();
-        // Вложения (R17): attachments.note_id — ON DELETE SET NULL, поэтому
-        // сиротские строки удаляем явно до канвасов/пользователей, а объекты
-        // в S3 — после коммита БД.
+
+
         $storageKeys = array_merge($this->storageKeys, $this->attachmentKeysForCreatedEntities());
 
         if ($this->createdUserIds !== []) {
@@ -130,8 +121,7 @@ abstract class IntegrationTestCase extends TestCase
             )->execute($this->createdCanvasIds);
         }
 
-        // notes.author_id без ON DELETE, поэтому сначала канвасы
-        // (каскад уносит notes/links/tags/access), потом юзеры.
+
         foreach ($this->createdCanvasIds as $canvasId) {
             $this->canvases->delete($canvasId);
         }
@@ -143,7 +133,7 @@ abstract class IntegrationTestCase extends TestCase
             try {
                 $this->storage->deleteMany(array_values(array_unique($storageKeys)));
             } catch (Throwable $e) {
-                // Очистка теста не должна маскировать результат проверок.
+
                 error_log('[tests] storage cleanup failed: ' . $e->getMessage());
             }
         }
@@ -160,12 +150,7 @@ abstract class IntegrationTestCase extends TestCase
         $this->temporaryFiles = [];
     }
 
-    /**
-     * Все s3_key вложений созданных тестом пользователей/канвасов — до
-     * удаления строк (R17).
-     *
-     * @return list<string>
-     */
+    /** @return list<string> */
     private function attachmentKeysForCreatedEntities(): array
     {
         $keys = [];
@@ -193,9 +178,7 @@ abstract class IntegrationTestCase extends TestCase
         return array_values(array_unique(array_map('strval', $keys)));
     }
 
-    /**
-     * Пользователь с фиксированным префиксом почты (для массовой очистки).
-     */
+
     protected function createUser(bool $verified = true): string
     {
         $email = sprintf('r11r12-%s@example.local', bin2hex(random_bytes(6)));
@@ -247,7 +230,7 @@ abstract class IntegrationTestCase extends TestCase
 
     protected function setCanvasAccessLevel(string $canvasId, string $level): void
     {
-        // CHECK canvases_public_slug_check (0004): public ↔ slug, private ↔ NULL.
+
         $this->db->pdo()->prepare(
             "UPDATE canvases
                 SET access_level = :level,
@@ -289,9 +272,7 @@ abstract class IntegrationTestCase extends TestCase
         return new Request($method, $path, $query, $headers, '', $cookies, $routeParams, $attributes);
     }
 
-    /**
-     * @return array<string, mixed>
-     */
+    /** @return array<string, mixed> */
     protected function json(Response $response): array
     {
         $decoded = json_decode($response->body(), true);
@@ -301,10 +282,7 @@ abstract class IntegrationTestCase extends TestCase
         return $decoded;
     }
 
-    /**
-     * Ожидает ApiException с заданным HTTP-статусом; возвращает её для
-     * проверки code/details.
-     */
+
     protected function assertApiStatus(int $expectedStatus, callable $fn, string $case = ''): ApiException
     {
         try {
@@ -326,30 +304,19 @@ abstract class IntegrationTestCase extends TestCase
         ));
     }
 
-    /**
-     * Канвас, созданный вне createCanvas() (например, самим контроллером),
-     * тоже должен уйти в очистку tearDown.
-     */
+
     protected function trackCanvasId(string $canvasId): void
     {
         $this->createdCanvasIds[] = $canvasId;
     }
 
-    /**
-     * Пользователь, созданный вне createUser() (например, AuthController::register),
-     * тоже должен уйти в очистку tearDown.
-     */
+
     protected function trackUserId(string $userId): void
     {
         $this->createdUserIds[] = $userId;
     }
 
-    /**
-     * Сообщения Mailpit для адреса (SMTP-приёмник dev/CI). Mailpit отдаёт
-     * новые письма первыми — на этом порядке держатся тесты email-change.
-     *
-     * @return list<array<string, mixed>>
-     */
+    /** @return list<array<string, mixed>> */
     protected function mailpitMessages(string $email): array
     {
         $api = rtrim((string) (getenv('MAILPIT_API') ?: 'http://127.0.0.1:8025'), '/');
@@ -381,11 +348,7 @@ abstract class IntegrationTestCase extends TestCase
         return is_array($message) ? (string) ($message['Text'] ?? '') : '';
     }
 
-    /**
-     * Токен подтверждения из письма /verify-email?token=… для адреса.
-     * Перебирает письма (новые первыми), чтобы не зависеть от соседних
-     * писем-приглашений в том же ящике.
-     */
+
     protected function fetchVerifyTokenFromMailpit(string $email): string
     {
         foreach ($this->mailpitMessages($email) as $message) {
@@ -421,11 +384,7 @@ abstract class IntegrationTestCase extends TestCase
         );
     }
 
-    /**
-     * Проба реального MinIO (R17): тесты хранилища не подменяют адаптер
-     * временной папкой. Если сервис/бакет недоступен — skip с понятным
-     * сообщением, а не падение всех интеграционных тестов.
-     */
+
     protected function requireStorage(): void
     {
         if ($this->storageAvailable === true) {
@@ -464,11 +423,7 @@ abstract class IntegrationTestCase extends TestCase
         $this->assertTrue($this->storageAvailable, 'MinIO не сохранил пробный объект');
     }
 
-    /**
-     * $_FILES['file']-подобная структура с реальным временным файлом.
-     *
-     * @return array<string, mixed>
-     */
+    /** @return array<string, mixed> */
     protected function uploadedFile(string $content, string $name = 'upload.bin'): array
     {
         $path = tempnam(sys_get_temp_dir(), 'vistynq-upload-');
@@ -487,7 +442,7 @@ abstract class IntegrationTestCase extends TestCase
 
     /**
      * @param array<string, mixed>|null $file
-     * @param array<string, string>     $fields
+     * @param array<string, string> $fields
      */
     protected function requestWithFile(
         string $method,
@@ -508,9 +463,7 @@ abstract class IntegrationTestCase extends TestCase
         return new Request($method, $path, [], [], '', [], $routeParams, $attributes);
     }
 
-    /**
-     * @return array<string, mixed>
-     */
+    /** @return array<string, mixed> */
     protected function attachmentRow(string $id): array
     {
         $row = $this->attachments->findById($id);
@@ -533,10 +486,7 @@ abstract class IntegrationTestCase extends TestCase
         );
     }
 
-    /**
-     * Скачивает объект по presigned/static URL — проверяет, что ссылка
-     * действительно открывается (SigV4 подписан публичным Host).
-     */
+
     protected function download(string $url): string
     {
         $content = @file_get_contents($url);
@@ -545,9 +495,7 @@ abstract class IntegrationTestCase extends TestCase
         return $content;
     }
 
-    /**
-     * @param class-string $class
-     */
+    /** @param class-string $class */
     protected function service(string $class): object
     {
         return $this->container->get($class);

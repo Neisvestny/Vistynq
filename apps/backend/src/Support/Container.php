@@ -9,10 +9,6 @@ use ReflectionClass;
 use ReflectionNamedType;
 use Throwable;
 
-/**
- * Lightweight PSR-11 container: explicit bind/singleton with factories,
- * constructor autowiring for concrete classes. No method injection, no attributes.
- */
 final class Container implements ContainerInterface
 {
     /** @var array<string, callable(self): mixed> */
@@ -24,11 +20,7 @@ final class Container implements ContainerInterface
     /** @var array<string, true> */
     private array $singletons = [];
 
-    /**
-     * Bind an id to a factory (new instance on every get) or a concrete class (autowired).
-     *
-     * @param callable(self): mixed|class-string $factory
-     */
+    /** @param callable(self): mixed|class-string $factory */
     public function bind(string $id, callable|string $factory): void
     {
         $this->factories[$id] = is_string($factory) && class_exists($factory)
@@ -37,20 +29,14 @@ final class Container implements ContainerInterface
         unset($this->instances[$id], $this->singletons[$id]);
     }
 
-    /**
-     * Bind an id to a factory cached after the first resolution.
-     *
-     * @param callable(self): mixed|class-string $factory
-     */
+    /** @param callable(self): mixed|class-string $factory */
     public function singleton(string $id, callable|string $factory): void
     {
         $this->bind($id, $factory);
         $this->singletons[$id] = true;
     }
 
-    /**
-     * @param class-string $class
-     */
+    /** @param class-string $class */
     public function make(string $class): mixed
     {
         if (isset($this->instances[$class])) {

@@ -7,20 +7,11 @@ namespace Vistynq\Services\Storage;
 use RuntimeException;
 use Vistynq\Support\ApiException;
 
-/**
- * Проверка multipart-файла по содержимому (docs/api.md §Вложения, R17).
- *
- * Доверять клиентскому Content-Type и расширению нельзя: mime определяется
- * finfo, расширение — из mime, оригинальное имя остаётся только для показа.
- * Лимит: image 5 МБ. SVG/HTML не принимаются (XSS).
- */
 final class UploadValidator
 {
     public const MAX_IMAGE_BYTES = 5 * 1024 * 1024;
 
-    /**
-     * @var array<string, array{ext: string, kind: string, limit: int}>
-     */
+    /** @var array<string, array{ext: string, kind: string, limit: int}> */
     private const TYPES = [
         'image/png' => ['ext' => 'png', 'kind' => 'image', 'limit' => self::MAX_IMAGE_BYTES],
         'image/jpeg' => ['ext' => 'jpg', 'kind' => 'image', 'limit' => self::MAX_IMAGE_BYTES],
@@ -28,9 +19,7 @@ final class UploadValidator
         'image/webp' => ['ext' => 'webp', 'kind' => 'image', 'limit' => self::MAX_IMAGE_BYTES],
     ];
 
-    /**
-     * @param array<string, mixed>|null $file $_FILES['file']
-     */
+    /** @param array<string, mixed>|null $file */
     public static function inspect(?array $file): UploadedFileData
     {
         if ($file === null) {
@@ -98,7 +87,7 @@ final class UploadValidator
             throw new RuntimeException('Расширение fileinfo недоступно');
         }
 
-        // finfo_close() deprecated в PHP 8.5: объект освобождается сам.
+
         $mime = finfo_file($finfo, $path);
 
         if (!is_string($mime) || $mime === '') {

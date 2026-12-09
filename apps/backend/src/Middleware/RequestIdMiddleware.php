@@ -8,16 +8,6 @@ use Vistynq\Http\Request;
 use Vistynq\Http\Response;
 use Vistynq\Support\RequestContext;
 
-/**
- * Correlates every response with X-Request-Id (docs/architecture.md §middleware).
- *
- * A well-formed client-supplied id is echoed back; anything else (or nothing)
- * is replaced with a fresh uuid. The id is also attached to the request
- * attributes as `requestId` so handlers/loggers can reference it.
- *
- * Outermost layer: error responses from ErrorHandlerMiddleware get the header
- * too. CORS exposes X-Request-Id (CorsMiddleware::EXPOSED_HEADERS).
- */
 final class RequestIdMiddleware implements MiddlewareInterface
 {
     private const MAX_LENGTH = 128;
@@ -42,7 +32,7 @@ final class RequestIdMiddleware implements MiddlewareInterface
             return false;
         }
 
-        // Printable ASCII without spaces/commas — enough for uuid/ULID/correlation ids.
+
         return preg_match('/^[A-Za-z0-9._:-]+$/', $value) === 1;
     }
 

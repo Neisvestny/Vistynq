@@ -4,29 +4,20 @@ declare(strict_types=1);
 
 use Vistynq\Repositories\NoteRepositoryInterface;
 
-/**
- * In-memory fake for AccessService/GraphService unit tests (roadmap R15/R17):
- * no PDO, rows are plain arrays seeded by the test.
- */
 final class FakeNoteRepository implements NoteRepositoryInterface
 {
     /** @var array<string, array<string,mixed>> */
     private array $notes = [];
 
-    /** @var array<string, list<string>> noteId => tagIds */
+    /** @var array<string, list<string>> */
     private array $noteTags = [];
 
-    /**
-     * $canvases нужен только для правила видимости private-заметки
-     * (автор либо владелец канваса); без него владелец не моделируется.
-     */
+
     public function __construct(private readonly ?FakeCanvasRepository $canvases = null)
     {
     }
 
-    /**
-     * @param array<string,mixed> $note
-     */
+    /** @param array<string,mixed> $note */
     public function add(array $note): void
     {
         $this->notes[(string) $note['id']] = $note;
@@ -145,12 +136,7 @@ final class FakeNoteRepository implements NoteRepositoryInterface
         return ['items' => array_slice($rows, $offset, $limit), 'total' => count($rows)];
     }
 
-    /**
-     * docs/data-model.md §notes: private — только автор либо владелец
-     * канваса (владелец моделируется, если передан $canvases); аноним —
-     * только public. Строки без ключа visibility (существующие юнит-фикстуры)
-     * считаются public.
-     */
+
     private function canSee(array $note, ?string $userId): bool
     {
         if (($note['visibility'] ?? 'public') !== 'private') {
@@ -170,8 +156,8 @@ final class FakeNoteRepository implements NoteRepositoryInterface
 
     public function findVisibleIdsInCanvas(string $canvasId, array $ids): array
     {
-        // Postgres сравнивает uuid без учёта регистра (550E… == 550e…),
-        // как и реальный NoteRepository: id IN (...) приводит строку к uuid.
+
+
         $byLower = [];
         foreach ($this->notes as $note) {
             if ($note['canvas_id'] === $canvasId && ($note['deleted_at'] ?? null) === null) {
@@ -192,8 +178,8 @@ final class FakeNoteRepository implements NoteRepositoryInterface
 
     public function findVisibleByLowerTitles(string $canvasId, array $titles): array
     {
-        // Реальный репозиторий биндит lower(title) IN (...), поэтому входные
-        // заголовки тоже приводятся к нижнему регистру.
+
+
         $wanted = array_flip(array_map('mb_strtolower', array_values($titles)));
 
         $byLower = [];
@@ -212,9 +198,8 @@ final class FakeNoteRepository implements NoteRepositoryInterface
 
     public function findVisibleLinkTargets(string $canvasId, ?string $userId, array $ids, array $titles): array
     {
-        // Как у реального репозитория: живые строки канваса (архив включён),
-        // visibility-предикат canSee(); входные заголовки и id — к нижнему
-        // регистру, дубли отдаются в порядке вставки (первая берётся выше).
+
+
         $wantedTitles = array_flip(array_map('mb_strtolower', array_values($titles)));
         $wantedIds = array_flip(array_map('mb_strtolower', array_values($ids)));
         $rows = [];

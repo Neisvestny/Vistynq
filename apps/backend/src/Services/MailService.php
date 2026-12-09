@@ -8,9 +8,6 @@ use PHPMailer\PHPMailer\PHPMailer;
 use Vistynq\Config\Config;
 use Vistynq\Support\Logger;
 
-/**
- * SMTP outbound mail (dev: Mailpit on SMTP_HOST:SMTP_PORT).
- */
 final class MailService implements MailServiceInterface
 {
     public function __construct(
@@ -37,10 +34,7 @@ final class MailService implements MailServiceInterface
         );
     }
 
-    /**
-     * Письмо на **новый** адрес с токеном purpose=email_change
-     * (docs/architecture.md §2: email меняется после POST /auth/verify-email).
-     */
+
     public function sendEmailChangeEmail(string $to, string $token): void
     {
         $link = $this->config->frontendUrl() . '/verify-email?token=' . rawurlencode($token);

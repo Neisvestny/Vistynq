@@ -4,37 +4,16 @@ declare(strict_types=1);
 
 namespace Vistynq\Services;
 
-/**
- * Минимальный escape-first renderer markdown для публичных /shared-страниц
- * (R16). Контракт bodyHtml не изменится в R18 — там появится полноценная
- * санитизация/расширенный markdown.
- *
- * Инвариант безопасности: любой пользовательский текст проходит через
- * htmlspecialchars; HTML-теги генерируются только из закрытого whitelist.
- * Сырой HTML из bodyMd не проходит никогда. Ссылки [text](url) допускаются
- * только с http/https.
- *
- * Недоступная [[wikilink]]-цель (приватная/удалённая/чужая) превращается в
- * plain text: label, иначе raw target — без скобок и без href.
- *
- * R18: инварианты зафиксированы adversarial-тестами; NUL-байты вырезаются,
- * чтобы пользовательский текст не мог подменить внутренние placeholder'ы
- * (`\x00N\x00`), которыми inline-рендер защищает уже собранные HTML-токены.
- */
 final class MarkdownRenderer
 {
     private const WIKILINK_PATTERN = '/\[\[([^\]|]+)(?:\|([^\]]+))?\]\]/u';
 
-    /**
-     * Сырые цели wikilinks из тела (для пакетного резолва вызывающим кодом).
-     *
-     * @return list<string>
-     */
+    /** @return list<string> */
     public function extractTargets(string $bodyMd): array
     {
         $bodyMd = self::stripNul($bodyMd);
         preg_match_all(self::WIKILINK_PATTERN, $bodyMd, $matches, PREG_SET_ORDER);
-        /** @var array<string, string> $targets lower(target) => first spelling */
+        /** @var array<string, string> $targets */
         $targets = [];
         foreach ($matches as $match) {
             $target = trim((string) ($match[1] ?? ''));
@@ -46,9 +25,7 @@ final class MarkdownRenderer
         return array_values($targets);
     }
 
-    /**
-     * @param array<string, string> $resolvedByLowerTarget lower(rawTarget) => noteId
-     */
+    /** @param array<string, string> $resolvedByLowerTarget */
     public function render(string $bodyMd, array $resolvedByLowerTarget, string $slug): string
     {
         $bodyMd = self::stripNul($bodyMd);
@@ -131,9 +108,7 @@ final class MarkdownRenderer
         return implode("\n", $blocks);
     }
 
-    /**
-     * @param array<string, string> $resolvedByLowerTarget
-     */
+    /** @param array<string, string> $resolvedByLowerTarget */
     private function inline(string $text, array $resolvedByLowerTarget, string $slug): string
     {
         /** @var list<string> $tokens */

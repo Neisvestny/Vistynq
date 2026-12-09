@@ -9,14 +9,7 @@ require_once __DIR__ . '/Fakes/FakeNoteRepository.php';
 require_once __DIR__ . '/Fakes/FakeTagRepository.php';
 require_once __DIR__ . '/Fakes/FakeIndirectLinkRepository.php';
 
-/**
- * Unit-тесты сборки /graph (roadmap R17: GraphService вынесен из
- * CanvasController — тонкие контроллеры; фейки репозиториев без PDO, R15).
- *
- * Контракт (docs/api.md): узлы/рёбра без доступа к концу исключаются,
- * архивные заметки не попадают в граф, кросс-канвасные цели не
- * раскрываются вовсе. Прямые связи удалены — все рёбра индиректные.
- */
+
 final class GraphServiceTest extends TestCase
 {
     private const CANVAS = 'canvas-1';
@@ -47,7 +40,7 @@ final class GraphServiceTest extends TestCase
                 'width' => 240,
                 'deleted_at' => null,
             ];
-            // Строка без колонки height (старые фейки/запросы): сервис обязан вернуть null.
+
             if ($id === 'note-1') {
                 $row['height'] = 160;
             }
@@ -164,7 +157,7 @@ final class GraphServiceTest extends TestCase
         $this->assertSame(['nodes' => [], 'edges' => [], 'tags' => []], $graph);
     }
 
-    // --- Архив: заметка вне графа, ссылки на неё не рендерятся ---
+
 
     public function testArchivedNoteAndItsEdgesAreExcludedFromGraph(): void
     {

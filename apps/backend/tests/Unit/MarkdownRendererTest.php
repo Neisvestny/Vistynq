@@ -5,12 +5,6 @@ declare(strict_types=1);
 use PHPUnit\Framework\TestCase;
 use Vistynq\Services\MarkdownRenderer;
 
-/**
- * Unit-тесты escape-first рендера публичных страниц (R16).
- *
- * Инвариант: пользовательский текст не может превратиться в HTML или
- * опасный href — рендер строится только из закрытого whitelist.
- */
 final class MarkdownRendererTest extends TestCase
 {
     private const SLUG = 'abc123';

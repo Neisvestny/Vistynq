@@ -8,29 +8,16 @@ use Vistynq\Repositories\NoteRepositoryInterface;
 use Vistynq\Support\ApiException;
 use Vistynq\Support\Validator;
 
-/**
- * Статусы целей [[wikilink]] для капсул редактора заметок
- * (POST /notes/link-status, docs/openapi.yaml):
- *  - active      — живая заметка, видимая вызывающему (капсула синяя);
- *  - archived    — заметка в архиве, но видима (капсула жёлтая);
- *  - unavailable — заметки нет, она удалена либо не читается из-за
- *                  приватности (капсула красная).
- *
- * Политика повторяет AccessService::buildNoteContext: сначала доступ к
- * канвасу (404 — не раскрываем существование), затем правило видимости
- * private-заметки (автор или владелец канваса). Без совпадения строки —
- * unavailable, чтобы не угадывать причину на клиенте.
- */
 final class LinkStatusService
 {
     public const STATUS_ACTIVE = 'active';
     public const STATUS_ARCHIVED = 'archived';
     public const STATUS_UNAVAILABLE = 'unavailable';
 
-    /** Потолок одной партии целей — защита тела запроса. */
+
     private const MAX_TARGETS = 100;
 
-    /** Длиннее заголовка заметки (title maxLength:200) не бывает. */
+
     private const MAX_TARGET_LENGTH = 200;
 
     public function __construct(
@@ -40,9 +27,8 @@ final class LinkStatusService
     }
 
     /**
-     * @param list<mixed> $targets сырые цели [[...]] (uuid или заголовок)
-     *
-     * @return array<string, string> цель => статус; ключи — все нормализованные входные цели
+     * @param list<mixed> $targets
+     * @return array<string, string> цель => статус; ключи — все нормализованные в�
      */
     public function resolve(string $canvasId, string $userId, array $targets): array
     {
@@ -50,14 +36,8 @@ final class LinkStatusService
     }
 
     /**
-     * То же, что resolve(), плюс id найденных целей — для перехода по
-     * ссылке на заметку, которой нет в графе канваса (архив).
-     *
-     * @param list<mixed> $targets сырые цели [[...]] (uuid или заголовок)
-     *
+     * @param list<mixed> $targets
      * @return array{statuses: array<string, string>, ids: array<string, string|null>}
-     *         ids: цель => id заметки либо null (цель не найдена / не видна);
-     *         ключи — все нормализованные входные цели
      */
     public function resolveWithIds(string $canvasId, string $userId, array $targets): array
     {
@@ -94,17 +74,17 @@ final class LinkStatusService
             throw ApiException::validation(['targets' => [sprintf('не более %d целей за запрос', self::MAX_TARGETS)]]);
         }
 
-        // Без целей — пустой ответ без проверки канваса (валидация уже пройдена).
+
         if ($normalized === []) {
             return ['statuses' => [], 'ids' => []];
         }
 
-        // 404: канваса нет либо у вызывающего нет прав на чтение.
+
         $this->access->getCanvasContext($canvasId, $userId);
 
         /** @var array<string, string> $statuses */
         $statuses = array_fill_keys($normalized, self::STATUS_UNAVAILABLE);
-        /** @var array<string, string|null> $resolvedIds цель => id найденной заметки */
+        /** @var array<string, string|null> $resolvedIds */
         $resolvedIds = array_fill_keys($normalized, null);
 
         $ids = [];

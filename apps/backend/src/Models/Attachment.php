@@ -4,11 +4,6 @@ declare(strict_types=1);
 
 namespace Vistynq\Models;
 
-/**
- * Attachment entity DTO (docs/data-model.md: attachments table).
- * Read-only: constructed from repository rows, serialized to the
- * `Attachment` shape of docs/openapi.yaml. s3_key наружу не отдаётся.
- */
 final class Attachment
 {
     public function __construct(
@@ -25,9 +20,7 @@ final class Attachment
     ) {
     }
 
-    /**
-     * @param array<string, mixed> $row
-     */
+    /** @param array<string, mixed> $row */
     public static function fromRow(array $row): self
     {
         return new self(
@@ -45,8 +38,6 @@ final class Attachment
     }
 
     /**
-     * Public API shape (docs/openapi.yaml → Attachment).
-     *
      * @return array{
      *     id: string,
      *     noteId: string|null,

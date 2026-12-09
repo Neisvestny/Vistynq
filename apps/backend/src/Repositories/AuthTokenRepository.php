@@ -6,10 +6,6 @@ namespace Vistynq\Repositories;
 
 use Vistynq\Support\Database;
 
-/**
- * auth_tokens table: one-time tokens for email verification and password reset.
- * Only the sha256 hash of a token is stored (docs/data-model.md).
- */
 final class AuthTokenRepository implements AuthTokenRepositoryInterface
 {
     public function __construct(private readonly Database $db)
@@ -30,9 +26,7 @@ final class AuthTokenRepository implements AuthTokenRepositoryInterface
         ]);
     }
 
-    /**
-     * @return array{id: string, user_id: string}|null
-     */
+    /** @return array{id: string, user_id: string}|null */
     public function findValid(string $tokenHash, string $purpose): ?array
     {
         $stmt = $this->db->pdo()->prepare(

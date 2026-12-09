@@ -101,7 +101,7 @@ final class ValidatorTest extends TestCase
         $rules = ['flag' => 'bool'];
         $this->assertSame([], Validator::validate(['flag' => false], $rules));
         $this->assertSame([], Validator::validate(['flag' => true], $rules));
-        // строка "false" не должна превращаться в true
+
         $this->assertArrayHasKey('flag', Validator::validate(['flag' => 'false'], $rules));
         $this->assertArrayHasKey('flag', Validator::validate(['flag' => 0], $rules));
     }
@@ -161,7 +161,7 @@ final class ValidatorTest extends TestCase
 
     public function testInRuleRejectsNonStringableArrayValue(): void
     {
-        // Массив нельзя привести к строке стабильно — считаем нарушением.
+
         $errors = Validator::validate(['status' => ['active']], ['status' => 'in:active']);
 
         $this->assertArrayHasKey('status', $errors);
@@ -173,7 +173,7 @@ final class ValidatorTest extends TestCase
 
         $this->assertSame([], Validator::validate(['title' => 'абвгд'], $rules));
         $this->assertArrayHasKey('title', Validator::validate(['title' => 'абвгде'], $rules));
-        // длина в символах, а не в байтах (UTF-8)
+
         $this->assertArrayHasKey('title', Validator::validate(['title' => 'abcdefghij'], $rules));
     }
 
@@ -185,9 +185,9 @@ final class ValidatorTest extends TestCase
 
     public function testEmptyStringTreatedAsAbsentForOptionalField(): void
     {
-        // Пустая строка = поле не заполнено: без required — без ошибок.
+
         $this->assertSame([], Validator::validate(['note' => ''], ['note' => 'string|maxLength:5']));
-        // с required — ошибка «обязательное поле», а не «должно быть строкой».
+
         $errors = Validator::validate(['note' => ''], ['note' => 'required|string']);
         $this->assertSame(['обязательное поле'], $errors['note']);
     }
@@ -205,7 +205,7 @@ final class ValidatorTest extends TestCase
         $null = Validator::validate(['bodyMd' => null], $rules);
         $this->assertSame(['обязательное поле'], $null['bodyMd']);
 
-        // present не отменяет остальные правила типа.
+
         $this->assertArrayHasKey('bodyMd', Validator::validate(['bodyMd' => 123], $rules));
     }
 

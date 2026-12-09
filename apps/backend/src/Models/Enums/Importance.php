@@ -4,9 +4,6 @@ declare(strict_types=1);
 
 namespace Vistynq\Models\Enums;
 
-/**
- * notes.importance, CHECK 1..5, default 3 (docs/data-model.md).
- */
 enum Importance: int
 {
     case Lowest = 1;

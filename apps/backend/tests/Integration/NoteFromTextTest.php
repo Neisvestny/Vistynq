@@ -7,13 +7,6 @@ require_once __DIR__ . '/IntegrationTestCase.php';
 use Vistynq\Http\Request;
 use Vistynq\Http\Response;
 
-/**
- * POST /canvases/{id}/notes/from-text — импорт .md/.txt
- * (docs/api.md §Заметки, docs/openapi.yaml, ROADMAP R13).
- *
- * multipart: file (.md/.txt ≤1 МБ), поля title?/x?/y?/height?; тело файла →
- * bodyMd + парсинг [[wikilinks]], заголовок — из поля, иначе из имени файла.
- */
 final class NoteFromTextTest extends IntegrationTestCase
 {
     private string $ownerId;
@@ -135,7 +128,7 @@ final class NoteFromTextTest extends IntegrationTestCase
     public function testOversizedFileIs413(): void
     {
         $file = $this->upload('big.md', str_repeat('a', 1024));
-        $file['size'] = 2 * 1024 * 1024; // > 1 МБ по заявленному размеру
+        $file['size'] = 2 * 1024 * 1024;
 
         $e = $this->assertApiStatus(
             413,
@@ -157,10 +150,7 @@ final class NoteFromTextTest extends IntegrationTestCase
         );
     }
 
-    /**
-     * multipart-поля приходят строками: 'height' => '60' обязано пройти
-     * валидацию int и стать фикс-высотой (NEW_NOTE_HEIGHT_PX на клиенте).
-     */
+
     public function testHeightFieldSetsFixedHeight(): void
     {
         $response = $this->fromText(
@@ -191,14 +181,14 @@ final class NoteFromTextTest extends IntegrationTestCase
     {
         $file = $this->upload('a.md', 'текст');
 
-        // viewer видит канвас, но не редактирует → 403; посторонний → 404
+
         $this->assertApiStatus(403, fn (): Response => $this->fromText([], $file, $this->viewerId));
         $this->assertApiStatus(404, fn (): Response => $this->fromText([], $file, $this->strangerId));
 
-        // мутации требуют верифицированного email (docs/api.md)
+
         $this->assertApiStatus(403, fn (): Response => $this->fromText([], $file, $this->unverifiedId));
 
-        // editor импортирует — 201
+
         $this->assertSame(201, $this->fromText([], $file, $this->editorId)->status());
     }
 
@@ -248,9 +238,7 @@ final class NoteFromTextTest extends IntegrationTestCase
         return $this->noteController->fromText($request);
     }
 
-    /**
-     * @return array<string, mixed> $_FILES-подобная запись с реальным tmp-файлом
-     */
+    /** @return array<string, mixed> */
     private function upload(string $name, string $contents): array
     {
         $path = tempnam(sys_get_temp_dir(), 'vistynq-import-');
@@ -267,9 +255,7 @@ final class NoteFromTextTest extends IntegrationTestCase
         ];
     }
 
-    /**
-     * @return array<string, mixed>
-     */
+    /** @return array<string, mixed> */
     private function noteRow(string $id): array
     {
         $rows = $this->rows('SELECT * FROM notes WHERE id = :id', ['id' => $id]);
@@ -280,7 +266,6 @@ final class NoteFromTextTest extends IntegrationTestCase
 
     /**
      * @param array<string, mixed> $params
-     *
      * @return list<array<string, mixed>>
      */
     private function rows(string $sql, array $params): array
@@ -291,9 +276,7 @@ final class NoteFromTextTest extends IntegrationTestCase
         return $stmt->fetchAll();
     }
 
-    /**
-     * @param array<string, mixed> $params
-     */
+    /** @param array<string, mixed> $params */
     private function countRows(string $sql, array $params): int
     {
         return (int) $this->rows($sql, $params)[0]['count'];

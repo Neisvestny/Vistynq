@@ -13,10 +13,7 @@ final class DeletedNoteRepository implements DeletedNoteRepositoryInterface
     {
     }
 
-    /**
-     * Tombstone survives its note by design (migrations/0002_domain.sql):
-     * no FK to notes, created on purge only.
-     */
+
     public function create(string $noteId, ?string $canvasId, string $title, ?string $deletedBy): void
     {
         $stmt = $this->db->pdo()->prepare(
@@ -30,9 +27,7 @@ final class DeletedNoteRepository implements DeletedNoteRepositoryInterface
         ]);
     }
 
-    /**
-     * @return array<string,mixed>|null
-     */
+    /** @return array<string,mixed>|null */
     public function findByNoteId(string $noteId): ?array
     {
         $stmt = $this->db->pdo()->prepare('SELECT * FROM deleted_notes WHERE note_id = :noteId');
@@ -42,9 +37,7 @@ final class DeletedNoteRepository implements DeletedNoteRepositoryInterface
         return is_array($row) ? $row : null;
     }
 
-    /**
-     * @return list<array<string,mixed>>
-     */
+    /** @return list<array<string,mixed>> */
     public function findByCanvas(string $canvasId): array
     {
         $stmt = $this->db->pdo()->prepare('SELECT * FROM deleted_notes WHERE canvas_id = :canvasId ORDER BY deleted_at DESC');
@@ -59,10 +52,7 @@ final class DeletedNoteRepository implements DeletedNoteRepositoryInterface
         $stmt->execute(['noteId' => $noteId]);
     }
 
-    /**
-     * Tombstones of a canvas that is being hard-deleted: they would point at
-     * a canvas that no longer exists and could never be rendered again.
-     */
+
     public function deleteForCanvas(string $canvasId): void
     {
         $stmt = $this->db->pdo()->prepare('DELETE FROM deleted_notes WHERE canvas_id = :canvasId');

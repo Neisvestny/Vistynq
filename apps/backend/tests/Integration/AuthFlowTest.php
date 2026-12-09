@@ -5,17 +5,6 @@ declare(strict_types=1);
 use Vistynq\Controllers\AuthController;
 use Vistynq\Http\Request;
 
-/**
- * R15/R21 · интеграция auth на test-postgres: register → verify (письмо из
- * Mailpit) → login → refresh → logout. Login до verify обязан отвечать 403
- * EMAIL_NOT_VERIFIED — скипа «dev сразу verified» больше нет.
- *
- * Контроллеры вызываются напрямую (паттерн остальных интеграционных тестов),
- * контракт проверяется на статусах/телах Response и Set-Cookie.
- *
- * Запуск (нужен pdo_pgsql + test-postgres из docker-compose):
- *   DB_HOST=127.0.0.1 DB_PORT=5433 DB_NAME=vistynq_test vendor/bin/phpunit --testsuite integration
- */
 final class AuthFlowTest extends IntegrationTestCase
 {
     private AuthController $auth;
@@ -30,11 +19,10 @@ final class AuthFlowTest extends IntegrationTestCase
         $this->email = sprintf('r15-auth-%s@example.local', bin2hex(random_bytes(6)));
     }
 
-    // --- Позитивный поток ---
 
     public function testRegisterLoginRefreshLogoutFlow(): void
     {
-        // 1. register → 201
+
         $register = $this->auth->register($this->jsonRequest([
             'email' => $this->email,
             'password' => $this->password,
@@ -47,18 +35,17 @@ final class AuthFlowTest extends IntegrationTestCase
         $this->assertNotNull($userId, 'юзер должен быть создан в БД');
         $this->trackUserId($userId);
 
-        // 2. login до подтверждения → 403 EMAIL_NOT_VERIFIED: скипа для dev
-        // больше нет, «войти без подтверждённого email нельзя» (R21).
+
         $e = $this->assertApiStatus(403, fn (): mixed => $this->auth->login($this->jsonRequest([
             'email' => $this->email,
             'password' => $this->password,
         ])), 'login до verify');
         $this->assertSame('EMAIL_NOT_VERIFIED', $e->errorCode());
 
-        // 3. токен подтверждения — из письма в Mailpit, verify → 200
+
         $this->verifyEmailViaMailpit();
 
-        // 4. login → 200: accessToken + refresh-кука
+
         $login = $this->auth->login($this->jsonRequest([
             'email' => $this->email,
             'password' => $this->password,
@@ -70,7 +57,7 @@ final class AuthFlowTest extends IntegrationTestCase
         $this->assertNotSame('', $loginBody['accessToken']);
         $this->assertSame($this->config->accessTtl(), $loginBody['accessTokenExpiresIn']);
 
-        // access-JWT реально верифицируется тем же секретом
+
         $claims = $this->jwt->verify($loginBody['accessToken']);
         $this->assertSame($userId, $claims['sub']);
 
@@ -84,7 +71,7 @@ final class AuthFlowTest extends IntegrationTestCase
         $rawCookie = $this->refreshCookieValue($cookieHeader);
         $this->assertNotSame('', $rawCookie);
 
-        // 5. refresh → 200: новая кука (ротация), старый токен отзывается
+
         $refresh = $this->auth->refresh($this->cookieRequest($rawCookie));
         $this->assertSame(200, $refresh->status());
 
@@ -98,10 +85,10 @@ final class AuthFlowTest extends IntegrationTestCase
         $this->assertNotSame('', $newRaw);
         $this->assertNotSame($rawCookie, $newRaw, 'refresh должен выдавать новый токен');
 
-        // повторный refresh старым токеном = reuse → 401 (R10)
+
         $reuse = $this->assertApiStatus(401, fn (): mixed => $this->auth->refresh($this->cookieRequest($rawCookie)));
 
-        // 6. logout с актуальной кукой → 200 + очистка куки
+
         $logout = $this->auth->logout($this->cookieRequest($newRaw));
         $this->assertSame(200, $logout->status());
         $this->assertSame(['ok' => true], $this->json($logout));
@@ -111,7 +98,7 @@ final class AuthFlowTest extends IntegrationTestCase
         $this->assertStringContainsString('vistynq_refresh=;', $clearCookie);
         $this->assertStringContainsString('Max-Age=0', $clearCookie);
 
-        // после logout refresh невозможен → 401
+
         $this->assertApiStatus(
             401,
             fn (): mixed => $this->auth->refresh($this->cookieRequest($newRaw)),
@@ -119,10 +106,7 @@ final class AuthFlowTest extends IntegrationTestCase
         );
     }
 
-    /**
-     * Регистрация/вход не должны наследовать сессию другого аккаунта:
-     * именно так свежая регистрация попадала в старую фикстуру из dev-БД.
-     */
+
     public function testRegisterAndLoginTerminatePreviousSession(): void
     {
         $old = $this->users->findById($this->createUser(true));
@@ -138,7 +122,7 @@ final class AuthFlowTest extends IntegrationTestCase
         $oldCookie = $this->refreshCookieValue((string) ($oldLogin->headers()['Set-Cookie'] ?? ''));
         $this->assertNotSame('', $oldCookie);
 
-        // Register при живой куке другого юзера: 201 + очистка куки в ответе.
+
         $newEmail = sprintf('r15-inherit-%s@example.local', bin2hex(random_bytes(6)));
         $register = $this->auth->register($this->jsonRequestWithCookie([
             'email' => $newEmail,
@@ -159,7 +143,7 @@ final class AuthFlowTest extends IntegrationTestCase
         $this->assertNotNull($newUserId);
         $this->trackUserId($newUserId);
 
-        // Login в другой аккаунт тоже отзывает предыдущую семью, но выдаёт новую.
+
         $anotherLogin = $this->auth->login($this->jsonRequestWithCookie([
             'email' => $another->email,
             'password' => 'test-pass123',
@@ -179,8 +163,7 @@ final class AuthFlowTest extends IntegrationTestCase
         $this->registerUser();
         $token = $this->loginAndGetToken();
 
-        // В боевом пайплайне authUserId расставляет AuthMiddleware после
-        // verify() токена; здесь middleware нет, поэтому передаём явно.
+
         $claims = $this->jwt->verify($token);
         $me = $this->auth->me($this->request(
             'GET',
@@ -201,7 +184,7 @@ final class AuthFlowTest extends IntegrationTestCase
 
     public function testLoginWithoutEmailVerificationIs403(): void
     {
-        // R21/docs: «войти без подтверждённого email нельзя» — без скипа для dev.
+
         $this->auth->register($this->jsonRequest([
             'email' => $this->email,
             'password' => $this->password,
@@ -216,7 +199,6 @@ final class AuthFlowTest extends IntegrationTestCase
         $this->assertSame('EMAIL_NOT_VERIFIED', $e->errorCode());
     }
 
-    // --- Негативы ---
 
     public function testDuplicateRegisterIs409(): void
     {
@@ -245,7 +227,7 @@ final class AuthFlowTest extends IntegrationTestCase
             'register без валидации полей',
         );
 
-        // ни одного юзера не создано
+
         $this->assertNull($this->userIdByEmail($this->email));
     }
 
@@ -295,14 +277,13 @@ final class AuthFlowTest extends IntegrationTestCase
 
     public function testLogoutWithoutCookieStillSucceeds(): void
     {
-        // logout идемпотентен: без куки — 200 + кука-очистка (R10).
+
         $response = $this->auth->logout($this->cookieRequest(''));
 
         $this->assertSame(200, $response->status());
         $this->assertStringContainsString('vistynq_refresh=;', $response->headers()['Set-Cookie'] ?? '');
     }
 
-    // --- хелперы ---
 
     private function registerUser(): void
     {
@@ -317,13 +298,11 @@ final class AuthFlowTest extends IntegrationTestCase
         $this->assertNotNull($userId);
         $this->trackUserId($userId);
 
-        // Без verify login падает с 403 — подтверждаем через письмо в Mailpit.
+
         $this->verifyEmailViaMailpit();
     }
 
-    /**
-     * register → verify-email токеном из письма → 200 (R21, docs/ROADMAP.md).
-     */
+
     private function verifyEmailViaMailpit(): void
     {
         $token = $this->fetchVerifyTokenFromMailpit($this->email);
@@ -350,17 +329,13 @@ final class AuthFlowTest extends IntegrationTestCase
         return (string) $this->json($response)['accessToken'];
     }
 
-    /**
-     * @param array<string, mixed> $json
-     */
+    /** @param array<string, mixed> $json */
     private function jsonRequest(array $json): Request
     {
         return $this->request('POST', '/api/v1/auth/register', [], $json);
     }
 
-    /**
-     * @param array<string, mixed> $json
-     */
+    /** @param array<string, mixed> $json */
     private function jsonRequestWithCookie(array $json, string $rawCookie): Request
     {
         return $this->request(
@@ -382,9 +357,7 @@ final class AuthFlowTest extends IntegrationTestCase
         return $this->request('POST', '/api/v1/auth/refresh', [], null, [], [], null, $cookies);
     }
 
-    /**
-     * Извлекает сырое значение refresh-токена из заголовка Set-Cookie.
-     */
+
     private function refreshCookieValue(string $setCookie): string
     {
         $pair = explode(';', $setCookie, 2)[0];

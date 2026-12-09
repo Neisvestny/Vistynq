@@ -9,10 +9,6 @@ use Vistynq\Controllers\AuthController;
 use Vistynq\Controllers\InvitationController;
 use Vistynq\Http\Response;
 
-/**
- * Входящие приглашения (docs/api.md §Доступ, R16): список в дашборде,
- * явное принятие/отклонение. Подтверждение email больше не выдаёт доступ.
- */
 final class InvitationAcceptTest extends IntegrationTestCase
 {
     private string $ownerId;
@@ -87,7 +83,7 @@ final class InvitationAcceptTest extends IntegrationTestCase
         $this->assertSame('accepted', $this->invitationStatus($invitationId));
         $this->assertSame([], $this->listInvitations($inviteeId));
 
-        // Повторный accept уже обработанного инвайта — 404.
+
         $this->assertApiStatus(404, fn (): Response => $this->acceptInvitation($inviteeId, $invitationId));
     }
 
@@ -102,7 +98,7 @@ final class InvitationAcceptTest extends IntegrationTestCase
         $this->assertNull($this->canvasAccessRole($inviteeId));
         $this->assertSame([], $this->listInvitations($inviteeId));
 
-        // Повторный отказ уже обработанного инвайта — 404.
+
         $this->assertApiStatus(404, fn (): Response => $this->declineInvitation($inviteeId, $invitationId));
     }
 
@@ -112,13 +108,13 @@ final class InvitationAcceptTest extends IntegrationTestCase
         $strangerId = $this->createUser();
         $invitationId = $this->inviteCanvas($this->emailOf($inviteeId), 'viewer');
 
-        // Чужой инвайт не виден и не обрабатывается.
+
         $this->assertSame([], $this->listInvitations($strangerId));
         $this->assertApiStatus(404, fn (): Response => $this->acceptInvitation($strangerId, $invitationId));
         $this->assertApiStatus(404, fn (): Response => $this->declineInvitation($strangerId, $invitationId));
         $this->assertSame('pending', $this->invitationStatus($invitationId));
 
-        // Несуществующий id — тоже 404.
+
         $this->assertApiStatus(404, fn (): Response => $this->acceptInvitation($inviteeId, $this->uuid()));
     }
 
@@ -157,9 +153,7 @@ final class InvitationAcceptTest extends IntegrationTestCase
         return $this->pendingInvitationId('canvas_id', $this->canvasId, $email);
     }
 
-    /**
-     * @return list<array<string, mixed>>
-     */
+    /** @return list<array<string, mixed>> */
     private function listInvitations(string $userId): array
     {
         $response = $this->invitations->index($this->request(

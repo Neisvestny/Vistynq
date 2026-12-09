@@ -7,14 +7,6 @@ use Vistynq\Controllers\ProfileController;
 use Vistynq\Http\Request;
 use Vistynq\Http\Response;
 
-/**
- * R10 · PATCH /profile и смена email через pending_email:
- * имя — сразу; email — письмо на НОВЫЙ адрес (purpose=email_change),
- * смена только после POST /auth/verify-email (docs/architecture.md §2).
- *
- * Запуск (нужен pdo_pgsql + test-postgres + Mailpit из docker-compose):
- *   DB_HOST=127.0.0.1 DB_PORT=5433 DB_NAME=vistynq_test vendor/bin/phpunit --testsuite integration
- */
 final class ProfileEmailChangeTest extends IntegrationTestCase
 {
     private AuthController $auth;
@@ -35,7 +27,6 @@ final class ProfileEmailChangeTest extends IntegrationTestCase
         $this->registerVerifyLogin();
     }
 
-    // --- displayName ---
 
     public function testUpdateDisplayNameChangesNameImmediately(): void
     {
@@ -47,18 +38,17 @@ final class ProfileEmailChangeTest extends IntegrationTestCase
         $this->assertSame($this->email, $body['email']);
         $this->assertNull($body['pendingEmail'], 'pendingEmail должен отсутствовать, пока смена не запрошена');
 
-        // Имя видно и в /auth/me
+
         $me = $this->auth->me($this->authedRequest('GET', '/api/v1/auth/me'));
         $this->assertSame('Новое Имя', $this->json($me)['displayName']);
     }
 
-    // --- смена email ---
 
     public function testEmailChangeFlowViaMailpit(): void
     {
         $newEmail = sprintf('r10-new-%s@example.local', bin2hex(random_bytes(6)));
 
-        // 1. PATCH email → 200: email старый, pendingEmail новый
+
         $response = $this->patchProfile(['email' => $newEmail]);
         $this->assertSame(200, $response->status());
 
@@ -67,26 +57,26 @@ final class ProfileEmailChangeTest extends IntegrationTestCase
         $this->assertSame($newEmail, $body['pendingEmail']);
         $this->assertTrue($body['emailVerified'], 'пользователь остаётся верифицированным по старому адресу');
 
-        // 2. вход со старым адресом всё ещё работает (docs/data-model.md §31)
+
         $login = $this->auth->login($this->jsonRequest('/api/v1/auth/login', [
             'email' => $this->email,
             'password' => $this->password,
         ]));
         $this->assertSame(200, $login->status());
 
-        // 3. письмо смены пришло на НОВЫЙ адрес, токен подтверждает смену
+
         $token = $this->fetchVerifyTokenFromMailpit($newEmail);
         $verify = $this->auth->verifyEmail($this->jsonRequest('/api/v1/auth/verify-email', ['token' => $token]));
         $this->assertSame(200, $verify->status());
 
-        // 4. email обновлён, pendingEmail очищен
+
         $me = $this->auth->me($this->authedRequest('GET', '/api/v1/auth/me'));
         $meBody = $this->json($me);
         $this->assertSame($newEmail, $meBody['email']);
         $this->assertNull($meBody['pendingEmail']);
         $this->assertTrue($meBody['emailVerified']);
 
-        // 5. вход со старым адресом падает, с новым — работает
+
         $this->assertApiStatus(401, fn (): mixed => $this->auth->login($this->jsonRequest('/api/v1/auth/login', [
             'email' => $this->email,
             'password' => $this->password,
@@ -107,7 +97,7 @@ final class ProfileEmailChangeTest extends IntegrationTestCase
         $this->patchProfile(['email' => $first]);
         $staleToken = $this->fetchVerifyTokenFromMailpit($first);
 
-        // Новый PATCH перезаписывает pending_email и отзывает старый токен
+
         $this->patchProfile(['email' => $second]);
 
         $this->assertApiStatus(
@@ -116,7 +106,7 @@ final class ProfileEmailChangeTest extends IntegrationTestCase
             'старый токен смены после повторного PATCH',
         );
 
-        // Актуальным токеном (на второй адрес) смена проходит
+
         $token = $this->fetchVerifyTokenFromMailpit($second);
         $verify = $this->auth->verifyEmail($this->jsonRequest('/api/v1/auth/verify-email', ['token' => $token]));
         $this->assertSame(200, $verify->status());
@@ -127,7 +117,7 @@ final class ProfileEmailChangeTest extends IntegrationTestCase
 
     public function testEmailChangeConflictIs409(): void
     {
-        // Чужой email с pending_email другого юзера тоже занят (partial UNIQUE)
+
         $otherId = $this->createUser();
         $taken = sprintf('r10-taken-%s@example.local', bin2hex(random_bytes(6)));
         $this->users->setPendingEmail($otherId, $taken);
@@ -148,7 +138,6 @@ final class ProfileEmailChangeTest extends IntegrationTestCase
         $this->assertNull($this->json($response)['pendingEmail'], 'смена на текущий адрес не создаёт pending');
     }
 
-    // --- валидация / авторизация ---
 
     public function testInvalidPayloadIs422(): void
     {
@@ -190,7 +179,6 @@ final class ProfileEmailChangeTest extends IntegrationTestCase
         $this->assertNull($body['pendingEmail']);
     }
 
-    // --- хелперы ---
 
     private function registerVerifyLogin(): void
     {
@@ -218,27 +206,21 @@ final class ProfileEmailChangeTest extends IntegrationTestCase
         $this->accessToken = (string) $this->json($login)['accessToken'];
     }
 
-    /**
-     * @param array<string, mixed> $json
-     */
+    /** @param array<string, mixed> $json */
     private function patchProfile(array $json): Response
     {
         return $this->profile->update($this->authedRequest('PATCH', '/api/v1/profile', $json));
     }
 
-    /**
-     * @param array<string, mixed> $json
-     */
+    /** @param array<string, mixed> $json */
     private function authedRequest(string $method, string $path, ?array $json = null): Request
     {
-        // Bearer расставляет AuthMiddleware в боевом пайплайне; здесь его нет,
-        // поэтому authUserId передаём явно (паттерн AuthFlowTest::testMe…).
+
+
         return $this->request($method, $path, [], $json, [], ['authorization' => 'Bearer ' . $this->accessToken], $this->userId);
     }
 
-    /**
-     * @param array<string, mixed> $json
-     */
+    /** @param array<string, mixed> $json */
     private function jsonRequest(string $path, array $json): Request
     {
         return $this->request('POST', $path, [], $json);

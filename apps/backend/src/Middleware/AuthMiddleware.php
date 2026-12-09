@@ -53,10 +53,10 @@ final class AuthMiddleware implements MiddlewareInterface
             $optional = true;
         }
 
-        // Аноним доступен только при полном отсутствии заголовка: присланный,
-        // но невалидный/просроченный Bearer — это 401, а не «гость». Иначе
-        // клиент с протухшим access молча получает 404 на optional-маршрутах
-        // (graph/search/GET note) и ломает refresh-flow.
+
+
+
+
         $header = $request->header('Authorization', '');
         if ($header === '') {
             if ($optional) {
@@ -94,10 +94,7 @@ final class AuthMiddleware implements MiddlewareInterface
         return $userId;
     }
 
-    /**
-     * Пользователь авторизованного запроса либо null для анонимного.
-     * Для optional-маршрутов: невалидный токен сюда не доходит (см. process()).
-     */
+
     public static function optionalUserId(Request $request): ?string
     {
         $userId = $request->attribute('authUserId');

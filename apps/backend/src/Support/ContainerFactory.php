@@ -35,11 +35,6 @@ use Vistynq\Services\Storage\LocalAdapter;
 use Vistynq\Services\Storage\S3Adapter;
 use Vistynq\Services\Storage\StorageInterface;
 
-/**
- * Единая точка регистрации зависимостей (roadmap R17): Kernel::boot() и
- * интеграционные тесты подключают одни и те же биндинги, чтобы тестовая
- * обвязка не расходилась с продакшен-сборкой.
- */
 final class ContainerFactory
 {
     private function __construct()
@@ -59,8 +54,8 @@ final class ContainerFactory
             $c->get(Logger::class),
         ));
 
-        // Интерфейсы репозиториев (R17): сервисы и контроллеры зависят от
-        // контрактов, unit-тесты подставляют фейки (R15).
+
+
         $container->bind(UserRepositoryInterface::class, UserRepository::class);
         $container->bind(CanvasRepositoryInterface::class, CanvasRepository::class);
         $container->bind(NoteRepositoryInterface::class, NoteRepository::class);
@@ -74,8 +69,8 @@ final class ContainerFactory
         $container->bind(MailServiceInterface::class, MailService::class);
         $container->bind(AttachmentRepositoryInterface::class, AttachmentRepository::class);
 
-        // Хранилище (R17): драйвер выбирается env, адаптеры создаются здесь,
-        // чтобы Kernel и интеграционные тесты видели одинаковую конфигурацию.
+
+
         $container->singleton(StorageInterface::class, static function (Container $c): StorageInterface {
             $config = $c->get(Config::class);
 

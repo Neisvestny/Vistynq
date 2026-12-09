@@ -24,9 +24,7 @@ final class RefreshTokenService
     ) {
     }
 
-    /**
-     * @return array{user: \Vistynq\Models\User, accessToken: string, cookie: string}
-     */
+    /** @return array{user: \Vistynq\Models\User, accessToken: string, cookie: string} */
     public function issue(string $userId): array
     {
         $user = $this->users->findById($userId);
@@ -46,25 +44,21 @@ final class RefreshTokenService
         ];
     }
 
-    /**
-     * @return array{user: \Vistynq\Models\User, accessToken: string, cookie: string}
-     */
+    /** @return array{user: \Vistynq\Models\User, accessToken: string, cookie: string} */
     public function rotate(string $rawToken): array
     {
-        // Вся работа — одной транзакцией (Database::transaction): при
-        // исключении всё откатывается. Ветки отказа не бросают исключение
-        // внутри транзакции, а возвращают abort-сигнал: revokeFamily должен
-        // успеть закоммититься до того, как вернётся 401.
+
+
         $result = $this->db->transaction(function () use ($rawToken): array {
             $hash = hash('sha256', $rawToken);
-            // Блокируем строку для сериализации конкурентных ротаций одного токена.
+
             $tokenRow = $this->refreshTokens->findByHashForUpdate($hash);
             if ($tokenRow === null) {
                 return ['aborted' => true];
             }
 
             if ($tokenRow['revoked_at'] !== null || $tokenRow['replaced_by'] !== null) {
-                // reuse detected - revoke entire family and persist it
+
                 $this->refreshTokens->revokeFamily($tokenRow['family_id']);
 
                 return ['aborted' => true];

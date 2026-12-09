@@ -1,7 +1,5 @@
--- 0008: Лимиты размера ноды 40..400 по обеим осям (docs/data-model.md,
--- requirements FR-09): раньше ширина была 120..800, высота 40..800.
--- Сначала ужимаем существующие значения — иначе пересоздание чеков упадёт
--- на заметках шире 400.
+
+
 
 UPDATE notes SET width = LEAST(GREATEST(width, 40), 400);
 UPDATE notes SET height = LEAST(GREATEST(height, 40), 400) WHERE height IS NOT NULL;

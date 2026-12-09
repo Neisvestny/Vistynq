@@ -8,13 +8,6 @@ use PDO;
 use Throwable;
 use Vistynq\Config\Config;
 
-/**
- * Lazy PDO holder registered in the container as a singleton.
- * Repositories depend on this instead of raw PDO (not autowirable).
- *
- * Единственное место, где живёт PDO (roadmap R17): сервисы работают через
- * transaction()/ping(), прямой доступ к PDO у них отсутствует.
- */
 final class Database
 {
     private ?PDO $pdo = null;
@@ -40,13 +33,8 @@ final class Database
     }
 
     /**
-     * Выполняет $fn одной транзакцией: исключение откатывает все изменения.
-     * Реентерабельный: вложенная транзакция откатывается внешней.
-     *
      * @template T
-     *
      * @param callable(): T $fn
-     *
      * @return T
      */
     public function transaction(callable $fn): mixed
@@ -70,12 +58,7 @@ final class Database
         return $result;
     }
 
-    /**
-     * Liveness-проба БД отдельным соединением с коротким таймаутом
-     * (GET /healthz, contract-sensitive: compose/nginx healthchecks).
-     *
-     * @return string|null null — БД доступна, иначе код причины недоступности
-     */
+    /** @return string|null null — */
     public function ping(int $timeoutSeconds): ?string
     {
         if (!in_array('pgsql', PDO::getAvailableDrivers(), true)) {
@@ -85,8 +68,8 @@ final class Database
         }
 
         try {
-            // Отдельное короткоживущее соединение, а не общий ленивый pdo():
-            // проба не должна зависеть от состояния основного соединения.
+
+
             $pdo = new PDO(
                 $this->config->dbDsn(),
                 $this->config->dbUser(),

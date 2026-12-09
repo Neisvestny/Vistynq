@@ -4,10 +4,6 @@ declare(strict_types=1);
 
 namespace Vistynq\Config;
 
-/**
- * Loads KEY=VALUE pairs from a .env file into putenv()/$_ENV.
- * Values already present in the environment win over the file.
- */
 final class EnvLoader
 {
     public static function load(string $file): void

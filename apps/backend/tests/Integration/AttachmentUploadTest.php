@@ -6,10 +6,6 @@ require_once __DIR__ . '/IntegrationTestCase.php';
 
 use Vistynq\Http\Response;
 
-/**
- * Загрузка вложений заметки через реальный MinIO (R17, docs/api.md §Вложения):
- * mime по содержимому, ключ без оригинального имени, presigned URL, права.
- */
 final class AttachmentUploadTest extends IntegrationTestCase
 {
     private const PNG = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
@@ -62,7 +58,7 @@ final class AttachmentUploadTest extends IntegrationTestCase
         $row = $this->attachmentRow((string) $attachment['id']);
         $key = (string) $row['s3_key'];
 
-        // Ключ: canvases/{canvasId}/notes/{noteId}/{uuid}.{ext}, без имени файла.
+
         $this->assertMatchesRegularExpression(
             '#^canvases/' . preg_quote($this->canvasId, '#') . '/notes/' . preg_quote($this->noteId, '#') . '/[0-9a-f-]{36}\.png$#',
             $key,

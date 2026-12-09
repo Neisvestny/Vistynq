@@ -7,13 +7,6 @@ namespace Vistynq\Services\Storage;
 use InvalidArgumentException;
 use RuntimeException;
 
-/**
- * Локальный fallback для dev/test без MinIO (docs/architecture.md R17).
- *
- * Файлы лежат в apps/backend/storage (gitignored), nginx отдаёт их по
- * /storage/{key}. Ссылка статическая, без TTL: это осознанно только для
- * локального запуска, в проде используется S3Adapter.
- */
 final class LocalAdapter implements StorageInterface
 {
     public function __construct(
@@ -32,8 +25,8 @@ final class LocalAdapter implements StorageInterface
             throw new RuntimeException("Не удалось создать каталог хранилища: {$directory}");
         }
 
-        // Запись через временный файл в том же каталоге: читатель никогда не
-        // увидит частично записанный объект.
+
+
         $temporary = tempnam($directory, '.upload-');
         if ($temporary === false) {
             throw new RuntimeException("Не удалось создать временный файл в {$directory}");

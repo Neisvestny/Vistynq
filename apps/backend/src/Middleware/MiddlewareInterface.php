@@ -9,8 +9,6 @@ use Vistynq\Http\Response;
 
 interface MiddlewareInterface
 {
-    /**
-     * @param callable(Request): Response $next
-     */
+    /** @param callable(Request): Response $next */
     public function process(Request $request, callable $next): Response;
 }

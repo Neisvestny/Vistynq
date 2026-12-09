@@ -9,17 +9,7 @@ use Vistynq\Services\LinkParserService;
 require_once __DIR__ . '/Fakes/FakeNoteRepository.php';
 require_once __DIR__ . '/Fakes/FakeIndirectLinkRepository.php';
 
-/**
- * Табличные unit-кейсы разбора [[wikilinks]] (roadmap R15):
- * изолированный regex-парсер, резолв по uuid и заголовку, дедуп по цели,
- * полная замена строк заметки при каждом сохранении тела.
- *
- * Контракт (docs/architecture.md §4, docs/data-model.md §indirect_links):
- *  - живая цель → resolved = true, to_note_id = id;
- *  - опечатка/чужой канвас → resolved = false, to_note_id = null;
- *  - повторяющаяся цель → одна строка (UNIQUE (from_note_id, raw_target));
- *  - пустое тело → старые линки удаляются.
- */
+
 final class LinkParserServiceTest extends TestCase
 {
     private const CANVAS = 'canvas-1';
@@ -66,11 +56,7 @@ final class LinkParserServiceTest extends TestCase
     }
 
     /**
-     * raw_target хранится с скобками — это исходный текст [[...]],
-     * который GraphService отдаёт как label «ссылка удалена» (docs/api.md).
-     *
      * @param list<array{rawTarget: string, resolved: bool, toNoteId: string|null}> $expected
-     *
      * @return list<array{rawTarget: string, resolved: bool, toNoteId: string|null}>
      */
     private static function wrapped(array $expected): array
@@ -85,9 +71,7 @@ final class LinkParserServiceTest extends TestCase
         );
     }
 
-    /**
-     * @return array<string, array{0: string, 1: list<array{rawTarget: string, resolved: bool, toNoteId: string|null}>}>
-     */
+    /** @return array<string, array{0: string, 1: list<array{rawTarget: string, resolved: bool, toNoteId: string|null}>}> */
     public static function parseCases(): array
     {
         $uuid = self::TARGET_UUID;
@@ -194,8 +178,7 @@ final class LinkParserServiceTest extends TestCase
         $this->parser->parseAndStore(self::CANVAS, self::SOURCE, '[[' . self::TARGET_UUID . ']] [[Несуществующая]]');
         $this->assertCount(2, $this->indirectLinks->findEdgesBySource([self::SOURCE]));
 
-        // Полная замена строк заметки: старые линки уходят всегда,
-        // даже если в новом теле не осталось ни одной [[ссылки]].
+
         $this->parser->parseAndStore(self::CANVAS, self::SOURCE, 'Без ссылок');
 
         $this->assertSame([], $this->indirectLinks->findEdgesBySource([self::SOURCE]));

@@ -35,8 +35,8 @@ final class AuthController
 
         $this->auth->register((string) $data['email'], (string) $data['password'], (string) $data['displayName']);
 
-        // Новый аккаунт не должен наследовать чужую сессию: отзываем
-        // refresh-семью из куки и очищаем куку в том же ответе.
+
+
         $clearCookie = $this->auth->logout($this->refreshCookieFrom($request));
 
         return Response::json(['ok' => true], 201)->withHeaders(['Set-Cookie' => $clearCookie]);
@@ -72,8 +72,8 @@ final class AuthController
 
         $result = $this->auth->login((string) $data['email'], (string) $data['password']);
 
-        // Вход в другой аккаунт завершает предыдущую сессию — иначе старая
-        // кука останется валидной и restoreSession вернёт прежнего юзера.
+
+
         $this->auth->logout($this->refreshCookieFrom($request));
 
         $response = Response::json([

@@ -8,16 +8,6 @@ use Vistynq\Repositories\IndirectLinkRepositoryInterface;
 use Vistynq\Repositories\NoteRepositoryInterface;
 use Vistynq\Repositories\TagRepositoryInterface;
 
-/**
- * Сборка payload'а GET /canvases/{id}/graph: nodes, edges, tags
- * (docs/api.md, docs/architecture.md §4).
- *
- * Вынесена из CanvasController (roadmap R17 — тонкие контроллеры):
- * здесь только свёртка выборок репозиториев в публикуемую форму, без
- * Request/Response и без доступа к PDO.
- *
- * Прямые связи note→note удалены; все рёбра — индиректные ([[wikilink]]).
- */
 final class GraphService
 {
     public function __construct(
@@ -28,11 +18,9 @@ final class GraphService
     }
 
     /**
-     * @param string      $canvasId канвас (доступ уже проверен вызывающим кодом
-     *                             через AccessService::getCanvasContext)
-     * @param string|null $userId   null — анонимный вызов публичного канваса
-     * @param string      $role     роль вызывающего: owner/editor/viewer/none
-     *
+     * @param string $canvasId
+     * @param string|null $userId
+     * @param string $role
      * @return array{nodes: list<array<string,mixed>>, edges: list<array<string,mixed>>, tags: list<array<string,mixed>>}
      */
     public function build(string $canvasId, ?string $userId, string $role): array
@@ -54,7 +42,7 @@ final class GraphService
                 'x' => (float) $row['x'],
                 'y' => (float) $row['y'],
                 'width' => (int) $row['width'],
-                // NULL = высота по содержимому (0007_note_height.sql).
+
                 'height' => isset($row['height']) && $row['height'] !== null ? (int) $row['height'] : null,
                 'deletedAt' => null,
                 'tags' => [],
@@ -71,9 +59,8 @@ final class GraphService
         $edges = [];
         foreach ($this->indirectLinks->findEdgesBySource($noteIds) as $row) {
             $to = $row['to_note_id'] !== null ? (string) $row['to_note_id'] : null;
-            // Archived / deleted / foreign / unresolved targets are simply not
-            // in the active node set: no edge, no "removed" marker. The link
-            // chip stays in the source body and the edge returns on restore.
+
+
             if ($to === null || !(bool) $row['resolved'] || !isset($visible[$to])) {
                 continue;
             }

@@ -9,9 +9,6 @@ use Vistynq\Http\Response;
 use Vistynq\Middleware\AuthMiddleware;
 use Vistynq\Services\AttachmentService;
 
-/**
- * HTTP-обёртка вложений заметок (docs/api.md §Вложения, R17).
- */
 final class AttachmentController
 {
     public function __construct(private readonly AttachmentService $attachments)

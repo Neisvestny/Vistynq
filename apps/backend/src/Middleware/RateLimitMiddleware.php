@@ -46,14 +46,7 @@ final class RateLimitMiddleware implements MiddlewareInterface
         return $next($request);
     }
 
-    /**
-     * Resolves the client IP for rate limiting.
-     *
-     * X-Forwarded-For is used only when the direct REMOTE_ADDR belongs to a
-     * trusted reverse proxy (TRUSTED_PROXIES). Otherwise REMOTE_ADDR is the
-     * authority, which prevents clients from spoofing an arbitrary IP to
-     * bypass the per-IP limit.
-     */
+
     private function clientIp(Request $request): string
     {
         $remote = $request->remoteAddr();

@@ -13,11 +13,6 @@ use Vistynq\Services\UserPresenter;
 use Vistynq\Support\ApiException;
 use Vistynq\Support\Validator;
 
-/**
- * PATCH /api/v1/profile (docs/api.md §Auth и профиль): displayName — сразу,
- * email — через pending_email + письмо на новый адрес (R10).
- * Аватар: POST/DELETE /profile/avatar.
- */
 final class ProfileController
 {
     public function __construct(
@@ -32,8 +27,8 @@ final class ProfileController
         $data = $request->json();
         $userId = AuthMiddleware::userId($request);
 
-        // Ключ присутствует, но значение пустое — ошибка, а не «нет поля»:
-        // Validator пустую строку считает отсутствующей и молча пропустит.
+
+
         foreach (['displayName', 'email'] as $field) {
             if (array_key_exists($field, $data) && ($data[$field] === '' || $data[$field] === null)) {
                 throw ApiException::validation([$field => ['обязательное поле']]);

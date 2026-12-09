@@ -9,10 +9,6 @@ use Vistynq\Http\Response;
 use Vistynq\Middleware\AuthMiddleware;
 use Vistynq\Services\TagService;
 
-/**
- * HTTP-обёртка над TagService: статусы и тела по docs/openapi.yaml
- * (200-массив, 201/200 Tag, 204 без тела).
- */
 final class TagController
 {
     public function __construct(private readonly TagService $tags)

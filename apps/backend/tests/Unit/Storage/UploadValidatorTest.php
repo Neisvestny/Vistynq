@@ -6,10 +6,6 @@ use PHPUnit\Framework\TestCase;
 use Vistynq\Services\Storage\UploadValidator;
 use Vistynq\Support\ApiException;
 
-/**
- * Проверка загрузок по содержимому (R17): клиентский Content-Type и имя
- * игнорируются, лимит image 5 МБ, SVG/HTML и аудио не принимаются.
- */
 final class UploadValidatorTest extends TestCase
 {
     private const PNG_1X1 = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
@@ -118,13 +114,11 @@ final class UploadValidatorTest extends TestCase
 
     private function mp3(): string
     {
-        // Валидный sync-фрейм MPEG-1 Layer III: finfo определяет audio/mpeg.
+
         return "\xFF\xFB\x90\x64\x00\x00\x00\x00";
     }
 
-    /**
-     * @return array<string, mixed> $_FILES['file']-подобная структура
-     */
+    /** @return array<string, mixed> */
     private function upload(string $content, string $name = 'upload.bin'): array
     {
         $path = tempnam(sys_get_temp_dir(), 'vistynq-upload-');

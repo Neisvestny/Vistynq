@@ -83,11 +83,7 @@ final class InvitationRepository implements InvitationRepositoryInterface
         return $stmt->fetchColumn() !== false;
     }
 
-    /**
-     * Partial unique index: ON CONFLICT (canvas_id, email) WHERE pending.
-     *
-     * @return array<string,mixed> the stored invitation row
-     */
+    /** @return array<string,mixed> */
     private function upsertPending(string $canvasId, string $email, string $role, ?string $invitedBy): array
     {
         $stmt = $this->db->pdo()->prepare(

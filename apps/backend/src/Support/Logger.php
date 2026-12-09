@@ -8,10 +8,6 @@ use DateTimeImmutable;
 use Throwable;
 use Vistynq\Config\Config;
 
-/**
- * Структурный логгер (R20): одна JSON-строка на запись в stderr/stdout
- * контейнера, с requestId и контекстом. Токены/пароли/секреты редактируются.
- */
 final class Logger
 {
     private const LEVELS = [
@@ -35,43 +31,31 @@ final class Logger
         $this->minLevel = self::LEVELS[$level] ?? self::LEVELS['info'];
     }
 
-    /**
-     * @param array<string, mixed> $context
-     */
+    /** @param array<string, mixed> $context */
     public function debug(string $message, array $context = []): void
     {
         $this->log('debug', $message, $context);
     }
 
-    /**
-     * @param array<string, mixed> $context
-     */
+    /** @param array<string, mixed> $context */
     public function info(string $message, array $context = []): void
     {
         $this->log('info', $message, $context);
     }
 
-    /**
-     * @param array<string, mixed> $context
-     */
+    /** @param array<string, mixed> $context */
     public function warning(string $message, array $context = []): void
     {
         $this->log('warning', $message, $context);
     }
 
-    /**
-     * @param array<string, mixed> $context
-     */
+    /** @param array<string, mixed> $context */
     public function error(string $message, array $context = []): void
     {
         $this->log('error', $message, $context);
     }
 
-    /**
-     * Удобный хелпер для исключений.
-     *
-     * @param array<string, mixed> $context
-     */
+    /** @param array<string, mixed> $context */
     public function exception(Throwable $e, string $message = 'Unhandled exception', array $context = []): void
     {
         $context += [
@@ -84,9 +68,7 @@ final class Logger
         $this->error($message, $context);
     }
 
-    /**
-     * @param array<string, mixed> $context
-     */
+    /** @param array<string, mixed> $context */
     private function log(string $level, string $message, array $context): void
     {
         if ((self::LEVELS[$level] ?? self::LEVELS['info']) < $this->minLevel) {
@@ -113,13 +95,12 @@ final class Logger
             $json = '{"level":"error","message":"logger json_encode failed"}';
         }
 
-        // Одна строка в stderr/stdout контейнера (или файл в тестах).
+
         @file_put_contents($this->stream, $json . PHP_EOL, FILE_APPEND);
     }
 
     /**
      * @param mixed $value
-     *
      * @return mixed
      */
     private function redactValue(mixed $value, ?string $key = null): mixed

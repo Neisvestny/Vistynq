@@ -9,10 +9,6 @@ use Vistynq\Http\Request;
 use Vistynq\Http\Response;
 use Vistynq\Support\ApiException;
 
-/**
- * Parses application/json request bodies into a request attribute.
- * Malformed JSON -> 400 BAD_REQUEST (docs/api.md).
- */
 final class JsonBodyMiddleware implements MiddlewareInterface
 {
     public function process(Request $request, callable $next): Response
@@ -21,7 +17,7 @@ final class JsonBodyMiddleware implements MiddlewareInterface
         $hasBody = $request->rawBody() !== '';
 
         if ($hasBody && stripos($contentType, 'application/json') === 0) {
-            // Bodies must be JSON objects: cheap check before decoding assoc arrays.
+
             $trimmed = ltrim($request->rawBody());
             if ($trimmed === '' || $trimmed[0] !== '{') {
                 throw ApiException::badRequest('Тело запроса должно быть JSON-объектом');

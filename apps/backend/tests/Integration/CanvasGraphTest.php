@@ -9,10 +9,6 @@ use Vistynq\Http\Response;
 use Vistynq\Middleware\AuthMiddleware;
 use Vistynq\Services\NoteService;
 
-/**
- * Счётчик SQL-запросов: нужен, чтобы поймать N+1 в GET /canvases/{id}/graph
- * (см. docs/architecture.md §4 — логика в сервисах, SQL в репозиториях).
- */
 final class SqlCountingStatement extends PDOStatement
 {
     public static int $count = 0;
@@ -57,13 +53,13 @@ final class CanvasGraphTest extends IntegrationTestCase
         $this->purgedNote = $this->createNote($this->canvasId, $this->ownerId, 'Стираемая');
         $this->foreignNote = $this->createNote($this->otherCanvasId, $this->strangerId, 'Чужая заметка');
 
-        // С уходит в архив: нодой не становится, ссылка на неё не рендерится.
+
         $this->db->pdo()->prepare('UPDATE notes SET is_relevant = false WHERE id = :id')
             ->execute(['id' => $this->noteC]);
 
         $this->tagId = $this->createTag($this->canvasId, 'мой-тег');
         $foreignTagId = $this->createTag($this->otherCanvasId, 'чужой-тег');
-        // Чужой тег, привязанный к заметке в обход API: graph не должен его показать
+
         $this->attachTag($this->noteA, $this->tagId);
         $this->attachTag($this->noteA, $foreignTagId);
 
@@ -86,7 +82,7 @@ final class CanvasGraphTest extends IntegrationTestCase
         $this->assertNull($data['canvas']['access']['publicSlug']);
         $this->assertIso8601($data['canvas']['createdAt'], 'canvas.createdAt');
 
-        // С (soft-deleted) и стёртая — не ноды; чужая заметка вообще не в этом канвасе
+
         $nodeIds = array_column($data['nodes'], 'id');
         sort($nodeIds);
         $expected = [$this->noteA, $this->noteB];
@@ -101,7 +97,7 @@ final class CanvasGraphTest extends IntegrationTestCase
         $this->assertNull($nodeA['height'], 'высота по умолчанию — null (авто по контенту)');
         $this->assertNull($nodeA['deletedAt']);
         $this->assertSame($this->ownerId, $nodeA['authorId']);
-        // утечка имён чужих тегов через note_tags JOIN tags недопустима
+
         $this->assertSame(['мой-тег'], $nodeA['tags']);
 
         $this->assertCount(1, $data['tags']);
@@ -109,7 +105,7 @@ final class CanvasGraphTest extends IntegrationTestCase
         $this->assertSame('мой-тег', $data['tags'][0]['name']);
     }
 
-    /** Фиксированная высота (0007_note_height.sql) обязана выйти в /graph. */
+
     public function testGraphNodeExposesFixedHeight(): void
     {
         $this->service(NoteService::class)->updatePosition(
@@ -125,7 +121,7 @@ final class CanvasGraphTest extends IntegrationTestCase
 
     public function testGraphContainsNoDirectEdges(): void
     {
-        // Прямые связи note→note удалены: в графе только индиректные ([[wikilink]]).
+
         $data = $this->graphAs($this->ownerId);
 
         $direct = array_values(array_filter($data['edges'], static fn (array $e): bool => $e['type'] === 'direct'));
@@ -210,20 +206,19 @@ final class CanvasGraphTest extends IntegrationTestCase
         $this->db->pdo()->prepare("UPDATE notes SET visibility = 'private' WHERE id = :id")
             ->execute(['id' => $private]);
 
-        // Владелец канваса (он же автор) видит
+
         $this->assertContains($private, array_column($this->graphAs($this->ownerId)['nodes'], 'id'));
 
-        // Editor канваса не видит (docs/api.md: права канваса на private-заметку
-        // не распространяются)
+
         $this->assertNotContains($private, array_column($this->graphAs($this->editorId)['nodes'], 'id'));
 
-        // Автор-участник видит свою private-заметку
+
         $ownPrivate = $this->createNote($this->canvasId, $this->editorId, 'Своя приватная');
         $this->db->pdo()->prepare("UPDATE notes SET visibility = 'private' WHERE id = :id")
             ->execute(['id' => $ownPrivate]);
         $this->assertContains($ownPrivate, array_column($this->graphAs($this->editorId)['nodes'], 'id'));
 
-        // Аноним на публичном канвасе — только public-заметки
+
         $this->setCanvasAccessLevel($this->canvasId, 'public');
         $this->assertNotContains($private, array_column($this->graphAs(null)['nodes'], 'id'));
     }
@@ -310,9 +305,7 @@ final class CanvasGraphTest extends IntegrationTestCase
         $this->assertLessThanOrEqual(8, $after, 'ожидалось не больше 8 запросов на граф, получено ' . $after);
     }
 
-    /**
-     * @return array<string, mixed>
-     */
+    /** @return array<string, mixed> */
     private function graphAs(?string $userId): array
     {
         $response = $this->canvasController->graph($this->request(
@@ -332,7 +325,6 @@ final class CanvasGraphTest extends IntegrationTestCase
 
     /**
      * @param array<string, mixed> $data
-     *
      * @return array<string, mixed>
      */
     private function node(array $data, string $noteId): array

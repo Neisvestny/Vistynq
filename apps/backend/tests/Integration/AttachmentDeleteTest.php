@@ -6,10 +6,6 @@ require_once __DIR__ . '/IntegrationTestCase.php';
 
 use Vistynq\Http\Response;
 
-/**
- * Удаление вложений (R17): объект S3 удаляется после коммита БД; архив
- * заметки объекты сохраняет, окончательное удаление и удаление канваса — удаляют.
- */
 final class AttachmentDeleteTest extends IntegrationTestCase
 {
     private const PNG = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
@@ -107,7 +103,7 @@ final class AttachmentDeleteTest extends IntegrationTestCase
         $this->assertNotNull($this->attachments->findById($id), 'архив сохраняет вложения');
         $this->assertTrue($this->storage->exists($key), 'архив сохраняет объекты');
 
-        // Из архива вложения доступны: ссылка выдаётся (диалог архива открывает заметку).
+
         $url = $this->attachmentController->url($this->request(
             'GET',
             "/api/v1/attachments/{$id}/url",
@@ -191,9 +187,7 @@ final class AttachmentDeleteTest extends IntegrationTestCase
         $this->assertStorageMissing($key);
     }
 
-    /**
-     * @return array{0: string, 1: string} id и s3_key
-     */
+    /** @return array{0: string, 1: string} id */
     private function createAttachment(?string $uploaderId = null): array
     {
         $attachment = $this->json($this->attachmentController->uploadNote($this->requestWithFile(

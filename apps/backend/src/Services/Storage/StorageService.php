@@ -7,12 +7,6 @@ namespace Vistynq\Services\Storage;
 use Throwable;
 use Vistynq\Support\Logger;
 
-/**
- * Доменная обёртка над StorageInterface (docs/ROADMAP.md R17).
- *
- * Удаление объектов вызывается только после коммита БД: если S3 недоступен,
- * строка БД уже удалена, поэтому ошибка уходит в лог, а не превращается в 500.
- */
 final class StorageService
 {
     public function __construct(
@@ -26,9 +20,7 @@ final class StorageService
         $this->storage->putFile($key, $sourcePath, $mime);
     }
 
-    /**
-     * @return array{url: string, expiresIn: int}
-     */
+    /** @return array{url: string, expiresIn: int} */
     public function url(string $key): array
     {
         return [
@@ -37,9 +29,7 @@ final class StorageService
         ];
     }
 
-    /**
-     * @param list<string> $keys
-     */
+    /** @param list<string> $keys */
     public function deleteQuietly(array $keys): void
     {
         $keys = array_values(array_unique(array_filter($keys, static fn (string $key): bool => $key !== '')));
@@ -59,8 +49,7 @@ final class StorageService
             ]);
         }
 
-        // Батч мог упасть целиком или частично — пробуем по одному, чтобы
-        // потерять как можно меньше объектов.
+
         foreach ($keys as $key) {
             try {
                 $this->storage->delete($key);

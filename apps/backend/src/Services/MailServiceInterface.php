@@ -4,10 +4,6 @@ declare(strict_types=1);
 
 namespace Vistynq\Services;
 
-/**
- * Outbound mail contract (roadmap R16/R17): AuthService and InvitationService
- * depend on the interface, unit tests substitute a fake.
- */
 interface MailServiceInterface
 {
     public function sendVerificationEmail(string $to, string $token): void;
@@ -16,12 +12,7 @@ interface MailServiceInterface
 
     public function sendPasswordResetEmail(string $to, string $token): void;
 
-    /**
-     * Приглашение в канвас: ссылка ведёт на дашборд, где приглашение
-     * можно принять или отклонить.
-     *
-     * @param string $link абсолютная ссылка на дашборд
-     */
+    /** @param string $link */
     public function sendAccessInviteEmail(
         string $to,
         string $resourceTitle,

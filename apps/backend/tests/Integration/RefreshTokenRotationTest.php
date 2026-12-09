@@ -172,8 +172,7 @@ final class RefreshTokenRotationTest extends TestCase
         $this->assertCount(1, $successes, 'Exactly one concurrent rotation should succeed');
         $this->assertCount(1, $failures, 'Exactly one concurrent rotation should fail with 401');
 
-        // Reuse detection revokes the entire family, including the winner's new token.
-        // After both concurrent requests complete, no active tokens remain.
+
         $this->assertSame(0, $this->countActiveTokensInFamily($this->familyId));
         $this->assertSame(2, $this->countTokensInFamily($this->familyId));
     }
@@ -222,9 +221,7 @@ final class RefreshTokenRotationTest extends TestCase
         $this->assertSame(0, $this->countActiveTokensInFamily($this->familyId));
     }
 
-    /**
-     * @return array{success: bool, code?: int, code_name?: string, message?: string}
-     */
+    /** @return array{success: bool, code?: int, code_name?: string, message?: string} */
     private function readResultFile(string $file): array
     {
         $content = file_get_contents($file);

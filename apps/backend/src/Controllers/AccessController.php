@@ -10,10 +10,6 @@ use Vistynq\Middleware\AuthMiddleware;
 use Vistynq\Services\SharingService;
 use Vistynq\Support\Validator;
 
-/**
- * Доступ и публикация (docs/api.md §Доступ, R16): тонкий HTTP-слой,
- * права и транзакции — в SharingService/InvitationService.
- */
 final class AccessController
 {
     public function __construct(private readonly SharingService $sharing)
@@ -93,9 +89,7 @@ final class AccessController
         return Response::json($this->sharing->setVisibility($noteId, $userId, (string) $data['visibility']));
     }
 
-    /**
-     * @return array{0: string, 1: string} email, role
-     */
+    /** @return array{0: string, 1: string} */
     private static function invitePayload(Request $request): array
     {
         $data = $request->json();

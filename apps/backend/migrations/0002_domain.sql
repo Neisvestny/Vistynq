@@ -71,7 +71,7 @@ CREATE TABLE indirect_links (
 CREATE INDEX indirect_links_from_note_id_idx ON indirect_links (from_note_id);
 CREATE INDEX indirect_links_to_note_id_idx ON indirect_links (to_note_id);
 
--- Tombstone переживает заметку: без FK на notes, canvas_id — обычный uuid.
+
 CREATE TABLE deleted_notes (
     note_id        uuid PRIMARY KEY,
     canvas_id      uuid NULL,
@@ -132,7 +132,7 @@ CREATE TABLE attachments (
 
 CREATE INDEX attachments_note_id_idx ON attachments (note_id);
 
--- Цикл users → attachments → notes → users: FK дописывается после создания всех таблиц.
+
 ALTER TABLE users
     ADD CONSTRAINT users_avatar_attachment_id_fkey
     FOREIGN KEY (avatar_attachment_id) REFERENCES attachments (id) ON DELETE SET NULL;

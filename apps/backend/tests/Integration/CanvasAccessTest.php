@@ -7,10 +7,6 @@ require_once __DIR__ . '/IntegrationTestCase.php';
 use Vistynq\Controllers\AccessController;
 use Vistynq\Http\Response;
 
-/**
- * Доступ к канвасу (docs/ROADMAP.md R16, docs/api.md §Доступ):
- * public/private + slug, список участников, pending-инвайт, смена роли и отзыв.
- */
 final class CanvasAccessTest extends IntegrationTestCase
 {
     private string $ownerId;
@@ -69,7 +65,7 @@ final class CanvasAccessTest extends IntegrationTestCase
         $this->assertSame(201, $response->status());
         $this->assertSame(['status' => 'pending'], $this->json($response));
 
-        // Доступ появляется только после принятия приглашения.
+
         $this->assertNull($this->canvasAccessRow($this->editorId));
 
         $entries = $this->listAccess();
@@ -79,10 +75,10 @@ final class CanvasAccessTest extends IntegrationTestCase
         $this->assertTrue($entry['pending']);
         $this->assertIsString($entry['invitationId']);
 
-        // Письмо ведёт в дашборд, где приглашение можно принять.
+
         $this->assertInviteMailContains($editorEmail, 'Вас пригласили', 'Доступ к канвасу');
 
-        // Повторный pending-инвайт upsert'ит роль, а не плодит вторую строку.
+
         $this->assertSame(['status' => 'pending'], $this->json($this->invite($editorEmail, 'editor')));
         $entries = array_values(array_filter(
             $this->listAccess(),
@@ -91,7 +87,7 @@ final class CanvasAccessTest extends IntegrationTestCase
         $this->assertCount(1, $entries);
         $this->assertSame('editor', $entries[0]['role']);
 
-        // Повторная выдача уже существующего доступа — 409.
+
         $this->grantCanvasAccess($this->canvasId, $this->editorId, 'viewer');
         $this->assertApiStatus(409, fn (): Response => $this->invite($editorEmail, 'editor'));
     }
@@ -152,33 +148,33 @@ final class CanvasAccessTest extends IntegrationTestCase
         $this->grantCanvasAccess($this->canvasId, $this->viewerId, 'viewer');
         $this->grantCanvasAccess($this->canvasId, $this->editorId, 'editor');
 
-        // Владелец не может отказаться от доступа к своему канвасу.
+
         $this->assertApiStatus(
             403,
             fn (): Response => $this->revokeAccess($this->ownerId, $this->ownerId),
             'владелец сам себе',
         );
 
-        // Чужой доступ по-прежнему отзывает только владелец.
+
         $this->assertApiStatus(
             403,
             fn (): Response => $this->revokeAccess($this->editorId, $this->viewerId),
             'участник чужому участнику',
         );
 
-        // Посторонний (без доступа к канвасу) получает 404, а не 403.
+
         $this->assertApiStatus(
             404,
             fn (): Response => $this->revokeAccess($this->strangerId, $this->strangerId),
             'посторонний сам себе',
         );
 
-        // Участник отзывает собственный доступ, не будучи владельцем.
+
         $delete = $this->revokeAccess($this->viewerId, $this->viewerId);
         $this->assertSame(204, $delete->status());
         $this->assertNull($this->canvasAccessRow($this->viewerId));
 
-        // Повторный self-revoke без строки доступа — 404.
+
         $this->assertApiStatus(
             404,
             fn (): Response => $this->revokeAccess($this->viewerId, $this->viewerId),
@@ -199,9 +195,8 @@ final class CanvasAccessTest extends IntegrationTestCase
 
     public function testRevokeLocksAuthorOutOfCanvasAndOwnNotes(): void
     {
-        // Регрессия мёртвой карточки: editor пишет заметку, затем «Отказывается»
-        // от прав доступа. Канвас пропадает из списка, /graph отдаёт 404,
-        // и своя заметка по прямой ссылке тоже недостижима (полный лок-аут).
+
+
         $this->grantCanvasAccess($this->canvasId, $this->editorId, 'editor');
         $noteId = $this->createNote($this->canvasId, $this->editorId, 'Заметка ушедшего автора');
         $ownerNoteId = $this->createNote($this->canvasId, $this->ownerId, 'Заметка владельца');
@@ -209,7 +204,7 @@ final class CanvasAccessTest extends IntegrationTestCase
         $this->assertSame(204, $this->revokeAccess($this->editorId, $this->editorId)->status());
         $this->assertNull($this->canvasAccessRow($this->editorId));
 
-        // 1) Карточки нет в дашборде.
+
         $view = $this->json($this->canvasController->index($this->request(
             'GET',
             '/api/v1/canvases',
@@ -221,7 +216,7 @@ final class CanvasAccessTest extends IntegrationTestCase
         )));
         $this->assertNotContains($this->canvasId, array_column($view['items'], 'id'));
 
-        // 2) Прямой URL графа закрыт.
+
         $this->assertApiStatus(404, fn (): Response => $this->canvasController->graph($this->request(
             'GET',
             "/api/v1/canvases/{$this->canvasId}/graph",
@@ -232,7 +227,7 @@ final class CanvasAccessTest extends IntegrationTestCase
             $this->editorId,
         )));
 
-        // 3) Лок-аут действует и на собственные заметки ушедшего автора.
+
         $this->assertApiStatus(404, fn (): Response => $this->noteController->show($this->request(
             'GET',
             "/api/v1/notes/{$noteId}",
@@ -243,7 +238,7 @@ final class CanvasAccessTest extends IntegrationTestCase
             $this->editorId,
         )));
 
-        // 4) У владельца всё на месте: канвас, граф и обе заметки.
+
         $ownerView = $this->json($this->canvasController->index($this->request(
             'GET',
             '/api/v1/canvases',
@@ -283,9 +278,7 @@ final class CanvasAccessTest extends IntegrationTestCase
         $this->assertSame($this->editorId, $detail['authorId'], 'авторство остаётся метаданными');
     }
 
-    /**
-     * @return array<string, mixed>
-     */
+    /** @return array<string, mixed> */
     private function setLevel(string $level, string $userId, ?string $canvasId = null): array
     {
         $canvasId ??= $this->canvasId;
@@ -330,7 +323,7 @@ final class CanvasAccessTest extends IntegrationTestCase
         ));
     }
 
-    /** DELETE /canvases/{id}/access/{userId} от имени $actorId. */
+
     private function revokeAccess(string $targetUserId, string $actorId): Response
     {
         return $this->access->revokeCanvas($this->request(
@@ -344,9 +337,7 @@ final class CanvasAccessTest extends IntegrationTestCase
         ));
     }
 
-    /**
-     * @return list<array<string, mixed>>
-     */
+    /** @return list<array<string, mixed>> */
     private function listAccess(): array
     {
         $response = $this->access->listCanvas($this->request(
@@ -363,9 +354,7 @@ final class CanvasAccessTest extends IntegrationTestCase
         return $this->json($response);
     }
 
-    /**
-     * @return array<string, mixed>|null
-     */
+    /** @return array<string, mixed>|null */
     private function canvasAccessRow(string $userId): ?array
     {
         $stmt = $this->db->pdo()->prepare(
@@ -384,7 +373,6 @@ final class CanvasAccessTest extends IntegrationTestCase
 
     /**
      * @param list<array<string, mixed>> $entries
-     *
      * @return array<string, mixed>
      */
     private function entryFor(array $entries, string $email): array
@@ -398,9 +386,7 @@ final class CanvasAccessTest extends IntegrationTestCase
         $this->fail('в списке доступа нет ' . $email);
     }
 
-    /**
-     * @param list<array<string, mixed>> $entries
-     */
+    /** @param list<array<string, mixed>> $entries */
     private function hasEntry(array $entries, string $email): bool
     {
         foreach ($entries as $entry) {

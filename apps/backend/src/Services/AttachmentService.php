@@ -12,13 +12,6 @@ use Vistynq\Services\Storage\UploadValidator;
 use Vistynq\Support\ApiException;
 use Vistynq\Support\Uuid;
 
-/**
- * Вложения заметок (docs/api.md §Вложения, docs/ROADMAP.md R17).
- *
- * Upload идёт через бэкенд: права проверяются до файла, mime — по
- * содержимому, ключ не содержит оригинального имени. Объект S3 удаляется
- * после коммита строки; ошибка S3 не откатывает БД.
- */
 final class AttachmentService
 {
     public function __construct(
@@ -29,10 +22,7 @@ final class AttachmentService
     }
 
     /**
-     * POST /notes/{id}/attachments.
-     *
-     * @param array<string, mixed>|null $file $_FILES['file']
-     *
+     * @param array<string, mixed>|null $file
      * @return array<string, mixed> Attachment (docs/openapi.yaml)
      */
     public function uploadToNote(string $noteId, string $userId, ?array $file): array
@@ -62,7 +52,7 @@ final class AttachmentService
                 $data->height,
             );
         } catch (Throwable $e) {
-            // Компенсация: объекта без строки быть не должно.
+
             $this->storage->deleteQuietly([$key]);
             throw $e;
         }
@@ -70,11 +60,7 @@ final class AttachmentService
         return Attachment::fromRow($row)->toArray($this->storage->url($key)['url']);
     }
 
-    /**
-     * GET /attachments/{id}/url.
-     *
-     * @return array{url: string, expiresIn: int}
-     */
+    /** @return array{url: string, expiresIn: int} */
     public function url(string $attachmentId, string $userId): array
     {
         $row = $this->attachments->findById($attachmentId);
@@ -84,15 +70,15 @@ final class AttachmentService
 
         $noteId = $row['note_id'] !== null ? (string) $row['note_id'] : null;
         if ($noteId === null) {
-            // Аватар: ссылку видит только загрузчик (docs/api.md: аватар
-            // управляется через /profile/avatar).
+
+
             if ((string) $row['uploader_id'] !== $userId) {
                 throw ApiException::notFound();
             }
         } else {
             $ctx = $this->access->getNoteContext($noteId, $userId);
             if (($ctx['note']['deleted_at'] ?? null) !== null) {
-                // Окончательно удалённая заметка: ссылки на вложения не выдаём.
+
                 throw ApiException::notFound();
             }
         }
@@ -100,14 +86,12 @@ final class AttachmentService
         return $this->storage->url((string) $row['s3_key']);
     }
 
-    /**
-     * DELETE /attachments/{id}.
-     */
+
     public function delete(string $attachmentId, string $userId): void
     {
         $row = $this->attachments->findById($attachmentId);
         if ($row === null || $row['note_id'] === null) {
-            // Аватар удаляется только через DELETE /profile/avatar.
+
             throw ApiException::notFound();
         }
 
@@ -118,8 +102,7 @@ final class AttachmentService
 
         $this->attachments->delete($attachmentId);
 
-        // После коммита: если S3 недоступен, останется orphan-объект,
-        // но строка БД уже удалена — источник истины БД.
+
         $this->storage->deleteQuietly([(string) $row['s3_key']]);
     }
 }

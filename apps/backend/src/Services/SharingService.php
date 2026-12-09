@@ -13,16 +13,6 @@ use Vistynq\Repositories\NoteRepositoryInterface;
 use Vistynq\Support\ApiException;
 use Vistynq\Support\Slugger;
 
-/**
- * Управление доступом к канвасу и видимостью заметок (docs/api.md §Доступ, R16):
- * уровень публичности канваса, видимость заметки (public|private), список
- * участников канваса, смена роли, отзыв доступа и ожидающего инвайта.
- * Выдача по email — InvitationService, только для канваса.
- *
- * Права: канвасом управляет только owner (кроме самовыхода: участник может
- * отозвать собственный доступ); видимостью заметки — owner канваса или
- * автор заметки (canvas-editor не управляет видимостью).
- */
 final class SharingService
 {
     private const ROLES = ['viewer', 'editor'];
@@ -56,9 +46,7 @@ final class SharingService
         return $this->mapEntries($this->access->listCanvasEntries($canvasId));
     }
 
-    /**
-     * @return array{level:string,publicSlug:string|null}
-     */
+    /** @return array{level:string,publicSlug:string|null} */
     public function setCanvasLevel(string $canvasId, string $userId, string $level): array
     {
         self::assertLevel($level);
@@ -74,9 +62,7 @@ final class SharingService
         return ['level' => 'private', 'publicSlug' => null];
     }
 
-    /**
-     * @return string granted|pending
-     */
+    /** @return string */
     public function inviteToCanvas(string $canvasId, string $userId, string $email, string $role): string
     {
         return $this->invitationService->inviteToCanvas($canvasId, $userId, $email, $role);
@@ -98,8 +84,8 @@ final class SharingService
         $this->accessService->assertVerified($userId);
 
         if ($targetUserId === $userId) {
-            // Самовыход: участник (editor/viewer) отзывает собственный доступ,
-            // владелец — нет (документы: docs/api.md §Доступ).
+
+
             $ctx = $this->accessService->getCanvasContext($canvasId, $userId);
             if ($ctx['role'] === 'owner') {
                 throw ApiException::forbidden();
@@ -127,9 +113,7 @@ final class SharingService
         }
     }
 
-    /**
-     * @return array{visibility:string}
-     */
+    /** @return array{visibility:string} */
     public function setVisibility(string $noteId, string $userId, string $visibility): array
     {
         self::assertVisibility($visibility);
@@ -140,10 +124,7 @@ final class SharingService
         return ['visibility' => $visibility];
     }
 
-    /**
-     * Каждый PUT public ротирует slug: старая ссылка перестаёт работать
-     * (docs/api.md). Коллизия UNIQUE(public_slug) — повтор генерации.
-     */
+
     private function assignPublicSlug(string $canvasId): string
     {
         for ($attempt = 1; $attempt <= self::SLUG_ATTEMPTS; $attempt++) {
@@ -170,7 +151,6 @@ final class SharingService
      *     invitation_id: string|null,
      *     pending: bool
      * }> $rows
-     *
      * @return list<array{
      *     userId: string|null,
      *     email: string,

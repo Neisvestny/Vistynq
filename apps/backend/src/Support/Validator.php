@@ -4,23 +4,6 @@ declare(strict_types=1);
 
 namespace Vistynq\Support;
 
-/**
- * Declarative field validator.
- *
- * Usage:
- *   $errors = Validator::validate($data, [
- *       'email'    => 'required|email',
- *       'password' => 'required|string|minLength:8',
- *       'role'     => 'required|in:owner,editor,viewer',
- *   ]);
- *   if ($errors !== []) { throw ApiException::validation($errors); }
- *
- * Rules: required, present, string, int, numeric, bool, array, email, uuid,
- * in:a,b,c, min:n, max:n, minLength:n, maxLength:n. Fields absent from $data
- * are validated only when "required" or "present" is present. Difference:
- * "required" rejects empty string too, "present" accepts "" but rejects a
- * missing/null value (for fields where an empty value is legitimate input).
- */
 final class Validator
 {
     public const UUID_PATTERN = '/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i';
@@ -29,9 +12,8 @@ final class Validator
 
     /**
      * @param array<string, mixed> $data
-     * @param array<string, string> $rules field => rule string ("a|b:c")
-     *
-     * @return array<string, list<string>> field => [messages]; empty array = valid
+     * @param array<string, string> $rules
+     * @return array<string, list<string>>
      */
     public static function validate(array $data, array $rules): array
     {
@@ -49,8 +31,6 @@ final class Validator
     }
 
     /**
-     * Throws ApiException::validation() when the data does not match the rules.
-     *
      * @param array<string, mixed> $data
      * @param array<string, string> $rules
      */
@@ -62,9 +42,7 @@ final class Validator
         }
     }
 
-    /**
-     * @return list<string>
-     */
+    /** @return list<string> */
     private static function check(mixed $value, string $ruleString): array
     {
         $errors = [];
@@ -74,19 +52,19 @@ final class Validator
         $absent = $value === null || $value === '';
 
         if ($required) {
-            // required: пустая строка = поле не заполнено.
+
             if ($absent) {
                 $errors[] = 'обязательное поле';
                 return $errors;
             }
         } elseif ($mustBePresent) {
-            // present: "" — валидное значение, но null/отсутствие ключа — нет.
+
             if ($value === null) {
                 $errors[] = 'обязательное поле';
                 return $errors;
             }
         } elseif ($absent) {
-            // Опциональное поле, пропущенное или пустое: остальные правила не применяем.
+
             return $errors;
         }
 
@@ -128,13 +106,13 @@ final class Validator
                     : 'должно быть целым числом';
 
             case 'numeric':
-                // is_finite: NAN/INF проходят is_numeric, но не являются координатой
+
                 return is_numeric($value) && is_finite((float) $value)
                     ? null
                     : 'должно быть числом';
 
             case 'bool':
-                // строго булево: строка "false" не должна превращаться в true
+
                 return is_bool($value) ? null : 'должно быть булевым значением';
 
             case 'array':
@@ -152,8 +130,8 @@ final class Validator
 
             case 'in':
                 $allowed = $arg === null ? [] : explode(',', $arg);
-                // Приведение массива/объекта к строке — PHP warning (в prod это
-                // 500). Такие значения просто не входят в список допустимых.
+
+
                 if (!is_scalar($value)) {
                     return 'допустимые значения: ' . implode(', ', $allowed);
                 }

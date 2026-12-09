@@ -7,11 +7,6 @@ require_once __DIR__ . '/IntegrationTestCase.php';
 use Vistynq\Controllers\AccessController;
 use Vistynq\Controllers\SharedController;
 
-/**
- * Публичные read-only страницы (docs/api.md §Публичный доступ, R16):
- * аноним видит только public-заметки public-канваса, без access-деталей,
- * без архивных заметок и без приватных wikilinks/тегов.
- */
 final class SharedAccessTest extends IntegrationTestCase
 {
     private string $ownerId;
@@ -163,8 +158,8 @@ final class SharedAccessTest extends IntegrationTestCase
         $this->assertSame($this->notePublicId, $data['note']['id']);
         $this->assertSame('public', $data['note']['visibility']);
         $this->assertSame('viewer', $data['note']['myRole']);
-        // Паритет автора с обычным NoteDetail: имя из users-join, ключ
-        // authorAvatarUrl отсутствует, пока аватар не загружен.
+
+
         $this->assertSame('R11/R12 Test', $data['note']['authorDisplayName'] ?? null);
         $this->assertArrayNotHasKey('authorAvatarUrl', $data['note'], 'без аватара ключ не добавляется');
 

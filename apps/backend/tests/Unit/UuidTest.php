@@ -5,10 +5,6 @@ declare(strict_types=1);
 use PHPUnit\Framework\TestCase;
 use Vistynq\Support\Uuid;
 
-/**
- * UUID v4 — формат ключей хранилища (R17): версия/вариант по RFC 4122,
- * без зависимости от внешних библиотек.
- */
 final class UuidTest extends TestCase
 {
     public function testMatchesRfc4122Version4(): void

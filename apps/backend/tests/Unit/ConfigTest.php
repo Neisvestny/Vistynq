@@ -49,7 +49,7 @@ final class ConfigTest extends TestCase
         $this->assertSame('s3', $config->storageDriver());
         $this->assertStringEndsWith('/apps/backend/storage', $config->localStoragePath());
         $this->assertSame('http://minio:9000', $config->s3Endpoint());
-        // Без явного публичного endpoint'а берётся внутренний (dev).
+
         $this->assertSame('http://minio:9000', $config->s3PublicEndpoint());
         $this->assertSame(3600, $config->s3PresignTtl());
         $this->assertSame('us-east-1', $config->s3Region());

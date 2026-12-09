@@ -9,19 +9,6 @@ use Vistynq\Repositories\TagRepositoryInterface;
 use Vistynq\Support\ApiException;
 use Vistynq\Support\Validator;
 
-/**
- * Пер-канвасные теги (docs/api.md §Теги, docs/ROADMAP.md R13).
- *
- * Права: список — ≥viewer (getCanvasContext); мутации — ≥editor
- * (requireCanvasEdit) плюс верифицированный email. Тег не имеет собственных
- * прав — роль берётся от его канваса, поэтому 403/404 решает AccessService.
- *
- * Уникальность имени — UNIQUE (canvas_id, name) с citext (регистронезависимо);
- * нарушение 23505 превращается в 409 без предварительной проверки (гонка).
- *
- * Переименование/перекраска не требуют отдельных UPDATE по заметкам: заметки
- * видят тег через join note_tags, изменения отражаются на всех сразу.
- */
 final class TagService
 {
     private const DEFAULT_COLOR = '#7c3aed';
@@ -34,9 +21,7 @@ final class TagService
     ) {
     }
 
-    /**
-     * @return list<array<string, mixed>> [{id, name, color}], сортировка по имени
-     */
+    /** @return list<array<string, mixed>> [{id, name, color}], */
     public function list(string $canvasId, ?string $userId): array
     {
         $this->access->getCanvasContext($canvasId, $userId);
@@ -48,8 +33,7 @@ final class TagService
     }
 
     /**
-     * @param array<string, mixed> $data {name, color?}
-     *
+     * @param array<string, mixed> $data
      * @return array<string, mixed> Tag (201)
      */
     public function create(string $canvasId, string $userId, array $data): array
@@ -78,11 +62,7 @@ final class TagService
     }
 
     /**
-     * PATCH: минимум одно из {name, color}; пустое тело — no-op (200 с тем же
-     * тегом), как у PATCH /canvases/{id}.
-     *
      * @param array<string, mixed> $data
-     *
      * @return array<string, mixed> Tag (200)
      */
     public function update(string $tagId, string $userId, array $data): array
@@ -109,7 +89,7 @@ final class TagService
         }
 
         if ($fields === []) {
-            // нет полей для правки — no-op
+
             return self::toArray($tag);
         }
 
@@ -122,9 +102,7 @@ final class TagService
         return self::toArray($row ?? $tag);
     }
 
-    /**
-     * Hard delete: note_tags уходят каскадом (тег снимается со всех заметок).
-     */
+
     public function delete(string $tagId, string $userId): void
     {
         $tag = $this->tags->findById($tagId);
@@ -139,10 +117,7 @@ final class TagService
     }
 
     /**
-     * Публичная форма тега по docs/openapi.yaml → Tag.
-     *
      * @param array<string, mixed> $row
-     *
      * @return array<string, mixed>
      */
     private static function toArray(array $row): array
@@ -154,9 +129,7 @@ final class TagService
         ];
     }
 
-    /**
-     * Цвет: строка вида #rrggbb — иначе 422 (в openapi → pattern).
-     */
+
     private static function readColor(mixed $value): string
     {
         if (!is_string($value) || preg_match(self::COLOR_PATTERN, $value) !== 1) {
@@ -166,9 +139,7 @@ final class TagService
         return $value;
     }
 
-    /**
-     * 23505 (UNIQUE) → 409 CONFLICT; любая другая ошибка БД — наружу как 500.
-     */
+
     private static function rethrowAsConflictIfDuplicate(PDOException $e): never
     {
         if ((string) $e->getCode() === '23505') {

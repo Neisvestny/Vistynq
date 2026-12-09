@@ -7,13 +7,6 @@ namespace Vistynq\Services\Storage;
 use Aws\S3\S3Client;
 use RuntimeException;
 
-/**
- * S3/MinIO-адаптер на aws-sdk (docs/ROADMAP.md R17).
- *
- * Два клиента: внутренний (Put/Delete/Head) и публичный (только presign).
- * SigV4 подписывает Host, поэтому presigned URL, подписанный внутренним
- * endpoint'ом minio:9000, в браузере не откроется.
- */
 final class S3Adapter implements StorageInterface
 {
     private const DELETE_BATCH = 1000;
@@ -38,7 +31,7 @@ final class S3Adapter implements StorageInterface
 
     public function delete(string $key): void
     {
-        // DELETE объекта в S3 идемпотентен: отсутствие ключа не ошибка.
+
         $this->client->deleteObject([
             'Bucket' => $this->bucket,
             'Key' => $key,
@@ -59,8 +52,8 @@ final class S3Adapter implements StorageInterface
                 'Delete' => ['Objects' => $objects, 'Quiet' => true],
             ]);
 
-            // DeleteObjects отвечает 200 даже при частичных ошибках: их нужно
-            // поднять, чтобы StorageService повторил удаление по одному.
+
+
             $errors = $result['Errors'] ?? [];
             if (is_array($errors) && $errors !== []) {
                 $summary = implode(', ', array_map(

@@ -3,16 +3,6 @@
 
 declare(strict_types=1);
 
-/**
- * Кросс-платформенный dev-сервер backend (Windows/Linux/macOS).
- *
- * Замена POSIX-скрипта bin/serve: вызывается как `php bin/serve.php [port]`
- * и работает из package.json ("dev": "php bin/serve.php") на любой ОС.
- *
- * Если pdo_pgsql не загружен, скрипт один раз перезапускает сам себя с нужными
- * -d-флагами (на Windows дополнительно подставляет extension_dir рядом с php.exe,
- * т.к. winget-билд PHP часто запускается вообще без php.ini).
- */
 
 $baseDir = dirname(__DIR__);
 
@@ -61,7 +51,7 @@ if (!$pgsqlLoaded) {
     exit($exitCode);
 }
 
-// public/index.php doubling as router script: every path hits the front controller.
+
 $cmd = escapeshellarg(PHP_BINARY)
     . ' -S ' . escapeshellarg('127.0.0.1:' . $port)
     . ' -t ' . escapeshellarg($baseDir . '/public')

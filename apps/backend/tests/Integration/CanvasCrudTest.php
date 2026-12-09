@@ -7,11 +7,6 @@ require_once __DIR__ . '/IntegrationTestCase.php';
 use Vistynq\Http\Response;
 use Vistynq\Services\NoteService;
 
-/**
- * CRUD канваса (docs/ROADMAP.md R11, docs/openapi.yaml → Canvas):
- * 201 с полной сущностью, 200 Canvas на PATCH, 204 без тела на DELETE,
- * 403 — виден, но роли не хватает; 404 — не виден вовсе.
- */
 final class CanvasCrudTest extends IntegrationTestCase
 {
     private string $ownerId;
@@ -57,7 +52,7 @@ final class CanvasCrudTest extends IntegrationTestCase
         $this->assertSame('owner', $data['access']['myRole']);
         $this->assertIso8601($data['createdAt'], 'canvas.createdAt');
 
-        // созданный канвас должен попасть в tearDown-очистку
+
         $this->trackCanvasId((string) $data['id']);
     }
 
@@ -182,7 +177,7 @@ final class CanvasCrudTest extends IntegrationTestCase
 
         $this->assertSame(1, $this->itemById($view, $this->canvasId)['noteCount'], 'архивные не считаются');
 
-        // созданный через контроллер канвас без заметок — noteCount = 0
+
         $created = $this->json($this->canvasController->create($this->request(
             'POST',
             '/api/v1/canvases',
@@ -198,8 +193,8 @@ final class CanvasCrudTest extends IntegrationTestCase
 
     public function testIndexExcludesCanvasWhereUserIsAuthorWithoutGrants(): void
     {
-        // Грантов нет: авторство не даёт доступа — канваса нет в списке,
-        // иначе мёртвая карточка (баг с myRole 'none' и 404 на /graph).
+
+
         $this->createNote($this->canvasId, $this->strangerId, 'Моя заметка на чужом канвасе');
 
         $view = $this->json($this->canvasController->index(
@@ -220,13 +215,13 @@ final class CanvasCrudTest extends IntegrationTestCase
         $this->db->pdo()->prepare("UPDATE notes SET visibility = 'private' WHERE id = :id")
             ->execute(['id' => $private]);
 
-        // Владелец видит обе (private — он же владелец канваса)
+
         $ownerView = $this->json($this->canvasController->index(
             $this->request('GET', '/api/v1/canvases', [], null, [], [], $this->ownerId),
         ));
         $this->assertSame(2, $this->itemById($ownerView, $this->canvasId)['noteCount']);
 
-        // Участникам чужая private-заметка не видна — в noteCount не идёт
+
         foreach ([$this->editorId, $this->viewerId] as $userId) {
             $view = $this->json($this->canvasController->index(
                 $this->request('GET', '/api/v1/canvases', [], null, [], [], $userId),
@@ -241,7 +236,7 @@ final class CanvasCrudTest extends IntegrationTestCase
 
     public function testGraphIs404ForAuthorWithoutCanvasGrants(): void
     {
-        // Полный лок-аут: авторство без членства не открывает /graph.
+
         $this->createNote($this->canvasId, $this->strangerId, 'Своя заметка');
 
         $this->assertApiStatus(404, fn (): Response => $this->canvasController->graph($this->request(
@@ -259,7 +254,7 @@ final class CanvasCrudTest extends IntegrationTestCase
     {
         $this->createNote($this->canvasId, $this->strangerId, 'Своя заметка');
 
-        // Нет доступа к канвасу → 404 (не раскрываем существование), а не 403.
+
         $this->assertApiStatus(404, fn (): Response => $this->canvasController->update($this->request(
             'PATCH',
             "/api/v1/canvases/{$this->canvasId}",
@@ -305,7 +300,7 @@ final class CanvasCrudTest extends IntegrationTestCase
 
     public function testUpdateTitleByEditorIs403(): void
     {
-        // docs/api.md: PATCH /canvases/{id} — только владелец.
+
         $this->assertApiStatus(403, fn (): Response => $this->canvasController->update($this->request(
             'PATCH',
             "/api/v1/canvases/{$this->canvasId}",
@@ -431,12 +426,12 @@ final class CanvasCrudTest extends IntegrationTestCase
         $this->createTag($this->canvasId, 'тег');
 
         $pdo = $this->db->pdo();
-        // инвайт на канвас (инвайты на заметку удалены вместе с note_access)
+
         $pdo->prepare(
             'INSERT INTO invitations (canvas_id, email, role) VALUES (:rid, \'a@example.local\', \'editor\')'
         )->execute(['rid' => $this->canvasId]);
 
-        // Архивная заметка тоже должна уйти вместе с канвасом.
+
         $this->service(NoteService::class)->archive($noteB, $this->ownerId);
 
         $this->canvasController->delete($this->request(
@@ -464,7 +459,6 @@ final class CanvasCrudTest extends IntegrationTestCase
 
     /**
      * @param array<string, mixed> $payload
-     *
      * @return array<string, mixed>
      */
     private function itemById(array $payload, string $id): array
@@ -480,9 +474,7 @@ final class CanvasCrudTest extends IntegrationTestCase
         return [];
     }
 
-    /**
-     * @param array<string, mixed> $params
-     */
+    /** @param array<string, mixed> $params */
     private function countRows(string $sql, array $params): int
     {
         $stmt = $this->db->pdo()->prepare($sql);
@@ -491,9 +483,7 @@ final class CanvasCrudTest extends IntegrationTestCase
         return (int) $stmt->fetchColumn();
     }
 
-    /**
-     * @return array<string, mixed>|null
-     */
+    /** @return array<string, mixed>|null */
     private function canvasRow(string $id): ?array
     {
         $stmt = $this->db->pdo()->prepare('SELECT * FROM canvases WHERE id = :id');

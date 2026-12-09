@@ -9,23 +9,13 @@ use Vistynq\Support\Database;
 
 final class CanvasRepository implements CanvasRepositoryInterface
 {
-    /**
-     * Общий предикат «канвас виден пользователю» для COUNT и списка (R19):
-     * нельзя допустить, чтобы total и items считались по разным условиям.
-     *
-     * Только владелец или участник canvas_access: отзыв доступа сразу
-     * убирает канвас из списка (после удаления note_access предикатов
-     * «автор заметки» здесь быть не должно — авторство не даёт доступа).
-     */
     private const USER_CANVAS_WHERE = 'c.owner_id = :userId OR ca.user_id IS NOT NULL';
 
     public function __construct(private readonly Database $db)
     {
     }
 
-    /**
-     * @return array<string,mixed>|null
-     */
+    /** @return array<string,mixed>|null */
     public function findById(string $id): ?array
     {
         $stmt = $this->db->pdo()->prepare('SELECT * FROM canvases WHERE id = :id');
@@ -35,15 +25,11 @@ final class CanvasRepository implements CanvasRepositoryInterface
         return is_array($row) ? $row : null;
     }
 
-    /**
-     * @return array{items: list<array<string,mixed>>, total: int}
-     */
+    /** @return array{items: list<array<string,mixed>>, total: int} */
     public function findForUser(string $userId, int $limit, int $offset): array
     {
-        // note_count повторяет предикат NoteRepository::findGraphNotes (обе
-        // конъюнкции: есть доступ к канвасу AND заметка видима по visibility),
-        // чтобы число совпадало с числом нод в /graph для этого же
-        // пользователя и не раскрывало чужие private-заметки.
+
+
         $pdo = $this->db->pdo();
 
         $count = $pdo->prepare(
@@ -89,9 +75,7 @@ final class CanvasRepository implements CanvasRepositoryInterface
         ];
     }
 
-    /**
-     * @return array<string,mixed> the inserted row
-     */
+    /** @return array<string,mixed> */
     public function create(string $ownerId, string $title): array
     {
         $stmt = $this->db->pdo()->prepare(
@@ -103,12 +87,7 @@ final class CanvasRepository implements CanvasRepositoryInterface
         return is_array($row) ? $row : [];
     }
 
-    /**
-     * Whitelisted columns only — mass assignment of owner_id / access_level /
-     * public_slug must stay impossible.
-     *
-     * @param array<string,mixed> $fields
-     */
+    /** @param array<string,mixed> $fields */
     public function update(string $id, array $fields): void
     {
         $sets = [];
@@ -128,18 +107,11 @@ final class CanvasRepository implements CanvasRepositoryInterface
         $stmt->execute($params);
     }
 
-    /**
-     * Hard delete with cascade (docs/ROADMAP.md R11, docs/data-model.md).
-     *
-     * Everything reachable through an FK goes with the DELETE (notes, tags,
-     * note_tags, canvas_access, direct/indirect links, invitations и
-     * tombstone'ы deleted_notes — их FK на канвас, ON DELETE CASCADE,
-     * добавлены миграцией 0004).
-     */
+
     public function delete(string $id): void
     {
-        // Database::transaction реентерабелен: контроллер может удалить
-        // метаданные вложений в той же транзакции (R17).
+
+
         $this->db->transaction(function () use ($id): void {
             $stmt = $this->db->pdo()->prepare('DELETE FROM canvases WHERE id = :id');
             $stmt->execute(['id' => $id]);

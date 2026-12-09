@@ -11,11 +11,6 @@ use Vistynq\Http\Response;
 use Vistynq\Support\ApiException;
 use Vistynq\Support\Logger;
 
-/**
- * Outermost middleware: ApiException -> its JSON payload with matching status;
- * any other Throwable -> 500 INTERNAL. Stack trace leaks only in dev
- * (security requirement, roadmap R03).
- */
 final class ErrorHandlerMiddleware implements MiddlewareInterface
 {
     public function __construct(

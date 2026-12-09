@@ -4,29 +4,21 @@ declare(strict_types=1);
 
 use Vistynq\Repositories\TagRepositoryInterface;
 
-/**
- * In-memory fake for GraphService unit tests (roadmap R15/R17): no PDO,
- * rows are plain arrays seeded by the test.
- */
 final class FakeTagRepository implements TagRepositoryInterface
 {
     /** @var array<string, array<string,mixed>> */
     private array $tags = [];
 
-    /** @var array<string, list<string>> noteId => [tagName, ...] */
+    /** @var array<string, list<string>> */
     private array $noteTagNames = [];
 
-    /**
-     * @param array<string,mixed> $tag
-     */
+    /** @param array<string,mixed> $tag */
     public function add(array $tag): void
     {
         $this->tags[(string) $tag['id']] = $tag;
     }
 
-    /**
-     * @param list<string> $names
-     */
+    /** @param list<string> $names */
     public function setNoteTagNames(string $noteId, array $names): void
     {
         $this->noteTagNames[$noteId] = $names;

@@ -6,12 +6,6 @@ require_once __DIR__ . '/IntegrationTestCase.php';
 
 use Vistynq\Http\Response;
 
-/**
- * POST /notes/link-status (docs/openapi.yaml): статусы целей [[wikilink]]
- * для капсул редактора — active/archived/unavailable. Здесь проверяется
- * реальный SQL findVisibleLinkTargets (юнит-тест LinkStatusServiceTest
- * работает на фейке) и контракт контроллера.
- */
 final class LinkStatusTest extends IntegrationTestCase
 {
     private string $ownerId;
@@ -71,17 +65,17 @@ final class LinkStatusTest extends IntegrationTestCase
 
     public function testPrivateNoteVisibility(): void
     {
-        // Автор читает свою private-заметку…
+
         $this->assertSame(
             [$this->privateId => 'active'],
             $this->resolve($this->editorId, [$this->privateId]),
         );
-        // …владелец канваса — тоже…
+
         $this->assertSame(
             [$this->privateId => 'active'],
             $this->resolve($this->ownerId, [$this->privateId]),
         );
-        // …а участник канваса без авторства/владения — недоступна.
+
         $this->grantCanvasAccess($this->canvasId, $this->strangerId, 'viewer');
         $this->assertSame(
             [$this->privateId => 'unavailable'],
@@ -177,7 +171,6 @@ final class LinkStatusTest extends IntegrationTestCase
 
     /**
      * @param list<mixed> $targets
-     *
      * @return array<string, string>
      */
     private function resolve(string $userId, array $targets): array
@@ -191,9 +184,7 @@ final class LinkStatusTest extends IntegrationTestCase
         return $statuses;
     }
 
-    /**
-     * @param list<mixed>|mixed $targets
-     */
+    /** @param list<mixed>|mixed $targets */
     private function linkStatus(string $userId, string $canvasId, mixed $targets): Response
     {
         return $this->noteController->linkStatus($this->request(

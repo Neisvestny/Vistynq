@@ -4,16 +4,9 @@ declare(strict_types=1);
 
 namespace Vistynq\Models;
 
-/**
- * Note entity DTO (docs/data-model.md: notes table).
- * Read-only: constructed from repository rows, serialized to the
- * `Note` / `NoteDetail` shapes of docs/openapi.yaml.
- */
 final class Note
 {
-    /**
-     * @param list<string> $tagIds
-     */
+    /** @param list<string> $tagIds */
     public function __construct(
         public readonly string $id,
         public readonly string $canvasId,
@@ -26,7 +19,6 @@ final class Note
         public readonly float $x,
         public readonly float $y,
         public readonly int $width,
-        /** NULL = высота по содержимому (0007_note_height.sql). */
         public readonly ?int $height,
         public readonly string $createdAt,
         public readonly string $updatedAt,
@@ -35,9 +27,8 @@ final class Note
     }
 
     /**
-     * @param array<string, mixed> $row    notes row; may carry a `tag_ids` column
-     *                                     (comma-joined string_agg of note_tags.tag_id)
-     * @param list<string>         $tagIds fallback when the row has no tag_ids column
+     * @param array<string, mixed> $row
+     * @param list<string> $tagIds
      */
     public static function fromRow(array $row, ?array $tagIds = null): self
     {
@@ -63,8 +54,6 @@ final class Note
     }
 
     /**
-     * Public API shape (docs/openapi.yaml → Note).
-     *
      * @return array{
      *     id: string, canvasId: string, authorId: string, title: string,
      *     importance: int, isRelevant: bool, visibility: string,
@@ -95,10 +84,7 @@ final class Note
     }
 
     /**
-     * Detail shape (docs/openapi.yaml → NoteDetail = Note + bodyMd + myRole + attachments).
-     *
      * @param list<array<string, mixed>> $attachments
-     *
      * @return array<string, mixed>
      */
     public function toDetailArray(
@@ -123,13 +109,7 @@ final class Note
         return $detail;
     }
 
-    /**
-     * Tombstone row has no manifest (docs/data-model.md: only canvas_id,
-     * title_snapshot, deleted_at), so purged notes are serialized partially.
-     * The Note schema has no required fields — a partial object is valid.
-     *
-     * @return array<string, mixed>
-     */
+    /** @return array<string, mixed> */
     public static function tombstoneToArray(array $row): array
     {
         return [
@@ -140,9 +120,7 @@ final class Note
         ];
     }
 
-    /**
-     * @return list<string>
-     */
+    /** @return list<string> */
     private static function parseTagIds(mixed $raw): array
     {
         if (!is_string($raw) || $raw === '' || $raw === '{}') {

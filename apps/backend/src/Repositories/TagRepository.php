@@ -13,9 +13,7 @@ final class TagRepository implements TagRepositoryInterface
     {
     }
 
-    /**
-     * @return array<string,mixed>|null
-     */
+    /** @return array<string,mixed>|null */
     public function findById(string $id): ?array
     {
         $stmt = $this->db->pdo()->prepare('SELECT * FROM tags WHERE id = :id');
@@ -27,7 +25,7 @@ final class TagRepository implements TagRepositoryInterface
 
     /**
      * @param list<string> $ids
-     * @return list<array<string,mixed>> rows of the given ids (id, canvas_id, name)
+     * @return list<array<string,mixed>>
      */
     public function findManyByIds(array $ids): array
     {
@@ -42,11 +40,7 @@ final class TagRepository implements TagRepositoryInterface
         return $stmt->fetchAll(PDO::FETCH_ASSOC);
     }
 
-    /**
-     * All tags of a canvas (graph payload + tag pickers).
-     *
-     * @return list<array<string,mixed>>
-     */
+    /** @return list<array<string,mixed>> */
     public function findCanvasTags(string $canvasId): array
     {
         $stmt = $this->db->pdo()->prepare(
@@ -57,12 +51,7 @@ final class TagRepository implements TagRepositoryInterface
         return $stmt->fetchAll(PDO::FETCH_ASSOC);
     }
 
-    /**
-     * Новый тег канваса. Нарушение UNIQUE (canvas_id, name) не перехватывается
-     * здесь — его ловит TagService и превращает в 409.
-     *
-     * @return array<string, mixed> row (id, canvas_id, name, color, created_at)
-     */
+    /** @return array<string, mixed> */
     public function create(string $canvasId, string $name, string $color): array
     {
         $stmt = $this->db->pdo()->prepare(
@@ -75,11 +64,8 @@ final class TagRepository implements TagRepositoryInterface
     }
 
     /**
-     * Частичное обновление тега (только переданные поля).
-     *
-     * @param array<string, string> $fields name и/или color
-     *
-     * @return array<string, mixed>|null null, если тег исчез между чтением и записью
+     * @param array<string, string> $fields
+     * @return array<string, mixed>|null
      */
     public function update(string $id, array $fields): ?array
     {
@@ -90,7 +76,7 @@ final class TagRepository implements TagRepositoryInterface
         $set = [];
         $params = ['id' => $id];
         foreach ($fields as $column => $value) {
-            // whitelist: имя колонки подставляется в SQL
+
             if (!in_array($column, ['name', 'color'], true)) {
                 continue;
             }
@@ -110,24 +96,14 @@ final class TagRepository implements TagRepositoryInterface
         return is_array($row) ? $row : null;
     }
 
-    /**
-     * Hard delete тега: note_tags уходят каскадом (FK ON DELETE CASCADE) —
-     * тег «снимается со всех заметок канваса» (docs/api.md).
-     */
+
     public function delete(string $id): void
     {
         $stmt = $this->db->pdo()->prepare('DELETE FROM tags WHERE id = :id');
         $stmt->execute(['id' => $id]);
     }
 
-    /**
-     * note_id → tag names, resolved in one query scoped to the canvas.
-     * Deliberately not driven by an IN-list of note ids: the note set is
-     * already filtered by NoteRepository::findGraphNotes and re-binding it
-     * would only reintroduce the parameter-count bug this replaces.
-     *
-     * @return array<string, list<string>> noteId => [tagName, ...]
-     */
+    /** @return array<string, list<string>> */
     public function findNoteTagNames(string $canvasId): array
     {
         $stmt = $this->db->pdo()->prepare(

@@ -7,11 +7,6 @@ require_once __DIR__ . '/IntegrationTestCase.php';
 use Vistynq\Controllers\AccessController;
 use Vistynq\Http\Response;
 
-/**
- * Видимость заметки (docs/api.md §Доступ): public/private; меняют только
- * владелец канваса и автор заметки. Отдельных грантов на заметку больше
- * нет (миграция 0006_drop_note_access.sql).
- */
 final class NoteVisibilityTest extends IntegrationTestCase
 {
     private string $ownerId;
@@ -34,7 +29,7 @@ final class NoteVisibilityTest extends IntegrationTestCase
 
         $this->canvasId = $this->createCanvas($this->ownerId, 'Заметки и видимость');
         $this->grantCanvasAccess($this->canvasId, $this->editorId, 'editor');
-        // Автор — участник канваса: без членства лок-аут закрыл бы ему заметку.
+
         $this->grantCanvasAccess($this->canvasId, $this->authorId, 'editor');
         $this->noteId = $this->createNote($this->canvasId, $this->authorId, 'Заметка');
     }
@@ -50,7 +45,7 @@ final class NoteVisibilityTest extends IntegrationTestCase
 
     public function testVisibilityRequiresOwnerOrAuthor(): void
     {
-        // Editor канваса видит публичную заметку, но видимостью не управляет.
+
         $this->assertApiStatus(403, fn (): array => $this->setVisibility('private', $this->editorId));
         $this->assertApiStatus(404, fn (): array => $this->setVisibility('private', $this->strangerId));
         $this->assertApiStatus(422, fn (): array => $this->setVisibility('hidden', $this->authorId));
@@ -78,15 +73,13 @@ final class NoteVisibilityTest extends IntegrationTestCase
     {
         $this->setVisibility('private', $this->authorId);
 
-        // Приватная заметка editor'у канваса не видна вовсе → 404, а не 403.
+
         $this->assertApiStatus(404, fn (): Response => $this->noteDetail($this->editorId));
-        // Автор видит.
+
         $this->assertSame('private', $this->noteDetail($this->authorId)['visibility']);
     }
 
-    /**
-     * @return array<string, mixed>
-     */
+    /** @return array<string, mixed> */
     private function setVisibility(string $visibility, string $userId): array
     {
         $response = $this->access->setVisibility($this->request(
@@ -103,9 +96,7 @@ final class NoteVisibilityTest extends IntegrationTestCase
         return $this->json($response);
     }
 
-    /**
-     * @return array<string, mixed>
-     */
+    /** @return array<string, mixed> */
     private function noteDetail(string $userId): array
     {
         $response = $this->noteController->show($this->request(

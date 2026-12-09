@@ -4,9 +4,6 @@ declare(strict_types=1);
 
 namespace Vistynq\Models\Enums;
 
-/**
- * Role of a user on a canvas (canvas_access / owner).
- */
 enum AccessRole: string
 {
     case Owner = 'owner';

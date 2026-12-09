@@ -31,9 +31,7 @@ final class AuthService
         }
     }
 
-    /**
-     * Хеш пароля argon2id. Требует ext-sodium (проверяется в конструкторе).
-     */
+
     private static function hashPassword(string $password): string
     {
         $hash = password_hash($password, PASSWORD_ARGON2ID);
@@ -52,8 +50,7 @@ final class AuthService
 
         $user = $this->users->insert($email, self::hashPassword($password), $displayName);
 
-        // docs/ROADMAP.md: «войти без подтверждённого email нельзя» — скипа
-        // для dev нет, письмо уходит всегда (dev/test читают его из Mailpit).
+
         $this->sendVerification($user->id, $user->email);
     }
 
@@ -79,10 +76,7 @@ final class AuthService
         throw ApiException::gone('Токен недействителен или истёк');
     }
 
-    /**
-     * Переносит pending_email в email. Пользователь остаётся верифицированным
-     * всё время (docs/data-model.md §31): адрес подтверждён по старому.
-     */
+
     private function applyEmailChange(string $tokenId, string $userId): void
     {
         $user = $this->users->findById($userId);
@@ -90,9 +84,7 @@ final class AuthService
             throw ApiException::gone('Токен недействителен или истёк');
         }
 
-        // Гонка: между PATCH /profile и подтверждением кто-то мог занять адрес
-        // (в т.ч. зарегистрировавшись). pending_email не чистим — юзер сможет
-        // выбрать другой адрес повторным PATCH.
+
         if ($this->users->emailTaken($user->pendingEmail, $userId)) {
             throw ApiException::conflict('Email уже занят', ['email' => ['email занят']]);
         }
@@ -101,12 +93,7 @@ final class AuthService
         $this->users->applyPendingEmail($userId);
     }
 
-    /**
-     * PATCH /profile: имя меняется сразу, email — через pending_email
-     * (docs/api.md §Auth и профиль, architecture.md §2).
-     *
-     * @return User текущее состояние пользователя (с pendingEmail)
-     */
+    /** @return User */
     public function updateProfile(string $userId, ?string $displayName, ?string $email): User
     {
         $user = $this->users->findById($userId);
@@ -125,7 +112,7 @@ final class AuthService
 
             $this->users->setPendingEmail($userId, $email);
 
-            // Старый токен смены недействителен: подтверждается последний адрес.
+
             $this->authTokens->invalidatePending($userId, self::PURPOSE_EMAIL_CHANGE);
             $token = bin2hex(random_bytes(32));
             $this->authTokens->create($userId, self::PURPOSE_EMAIL_CHANGE, hash('sha256', $token), self::VERIFY_TTL_SECONDS);
@@ -151,9 +138,7 @@ final class AuthService
         $this->sendVerification($user->id, $user->email);
     }
 
-    /**
-     * @return array{user: User, accessToken: string, cookie: string}
-     */
+    /** @return array{user: User, accessToken: string, cookie: string} */
     public function login(string $email, string $password): array
     {
         $user = $this->users->findByEmail($email);

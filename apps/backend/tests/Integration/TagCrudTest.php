@@ -7,12 +7,6 @@ require_once __DIR__ . '/IntegrationTestCase.php';
 use Vistynq\Controllers\TagController;
 use Vistynq\Http\Response;
 
-/**
- * CRUD пер-канвасных тегов (docs/ROADMAP.md R13, docs/openapi.yaml → tags):
- * 200-массив/201/200 Tag/204 без тела, 409 на дубль (citext, без учёта
- * регистра), 403/404 по правам канваса-владельца тега, каскадное снятие
- * note_tags при удалении.
- */
 final class TagCrudTest extends IntegrationTestCase
 {
     private string $ownerId;
@@ -62,7 +56,7 @@ final class TagCrudTest extends IntegrationTestCase
 
         $names = array_column($this->listAs($this->ownerId), 'name');
 
-        // порядок вставки обратный — сортировка должна быть по имени
+
         $this->assertLessThan(
             array_search('zzz', $names, true),
             array_search('aaa', $names, true),
@@ -164,8 +158,7 @@ final class TagCrudTest extends IntegrationTestCase
         $this->assertSame('Новое имя', $tag['name']);
         $this->assertSame('#00ff00', $tag['color']);
 
-        // переименование отражается на заметках без отдельных UPDATE —
-        // заметки видят тег через join note_tags
+
         $graph = $this->canvasController->graph($this->request(
             'GET',
             "/api/v1/canvases/{$this->canvasId}/graph",
@@ -265,7 +258,7 @@ final class TagCrudTest extends IntegrationTestCase
         $foreignCanvas = $this->createCanvas($this->strangerId, 'Чужой');
         $foreignTag = $this->createTag($foreignCanvas, 'чужой');
 
-        // валидация падает до транзакции — частичной синхронизации быть не должно
+
         $this->assertApiStatus(422, fn (): Response => $this->noteController->update($this->request(
             'PATCH',
             "/api/v1/notes/{$this->noteId}",
@@ -297,7 +290,7 @@ final class TagCrudTest extends IntegrationTestCase
             $this->ownerId,
         )));
 
-        // порядок tagIds в ответе — по имени тега (ORDER BY t.name), сверяем как множество
+
         $expected = [$this->tagId, $another];
         $actual = $detail['tagIds'];
         sort($expected);
@@ -309,9 +302,7 @@ final class TagCrudTest extends IntegrationTestCase
         );
     }
 
-    /**
-     * @return list<array<string, mixed>>
-     */
+    /** @return list<array<string, mixed>> */
     private function listAs(?string $userId): array
     {
         $response = $this->tagController()->index($this->request(
@@ -329,9 +320,7 @@ final class TagCrudTest extends IntegrationTestCase
         return $this->json($response);
     }
 
-    /**
-     * @param array<string, mixed> $body
-     */
+    /** @param array<string, mixed> $body */
     private function createTagAs(string $userId, array $body): Response
     {
         return $this->tagController()->create($this->request(
@@ -345,9 +334,7 @@ final class TagCrudTest extends IntegrationTestCase
         ));
     }
 
-    /**
-     * @param array<string, mixed> $body
-     */
+    /** @param array<string, mixed> $body */
     private function patchTagAs(string $userId, array $body, ?string $tagId = null): Response
     {
         $id = $tagId ?? $this->tagId;
@@ -383,9 +370,7 @@ final class TagCrudTest extends IntegrationTestCase
         return $this->service(TagController::class);
     }
 
-    /**
-     * @return array<string, mixed>|null
-     */
+    /** @return array<string, mixed>|null */
     private function tagRow(string $id): ?array
     {
         $stmt = $this->db->pdo()->prepare('SELECT * FROM tags WHERE id = :id');
@@ -402,9 +387,7 @@ final class TagCrudTest extends IntegrationTestCase
         )->execute(['note_id' => $noteId, 'tag_id' => $tagId]);
     }
 
-    /**
-     * @param array<string, mixed> $params
-     */
+    /** @param array<string, mixed> $params */
     private function countRows(string $sql, array $params): int
     {
         $stmt = $this->db->pdo()->prepare($sql);

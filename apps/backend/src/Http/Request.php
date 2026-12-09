@@ -4,19 +4,15 @@ declare(strict_types=1);
 
 namespace Vistynq\Http;
 
-/**
- * Immutable HTTP request wrapper over PHP superglobals.
- * Deliberately not PSR-7: vanilla PHP, minimal surface.
- */
 final class Request
 {
     /**
-     * @param array<string, string>       $query
-     * @param array<string, string>       $headers lowercase-header => value
-     * @param array<string, string>       $cookies
-     * @param array<string, mixed>        $routeParams
-     * @param array<string, mixed>        $attributes
-     * @param string|null                 $remoteAddr
+     * @param array<string, string> $query
+     * @param array<string, string> $headers
+     * @param array<string, string> $cookies
+     * @param array<string, mixed> $routeParams
+     * @param array<string, mixed> $attributes
+     * @param string|null $remoteAddr
      */
     public function __construct(
         private readonly string $method,
@@ -62,8 +58,7 @@ final class Request
 
         $remoteAddr = $_SERVER['REMOTE_ADDR'] ?? null;
 
-        // multipart/form-data: PHP сам разбирает тело в $_POST/$_FILES
-        // (php://input для multipart недоступен) — прокидуем в атрибуты.
+
         $attributes = [];
         $contentType = $headers['content-type'] ?? '';
         if (stripos($contentType, 'multipart/form-data') === 0) {
@@ -93,9 +88,7 @@ final class Request
         return is_string($value) ? $value : $default;
     }
 
-    /**
-     * @return array<string, string>
-     */
+    /** @return array<string, string> */
     public function queryParams(): array
     {
         return $this->query;
@@ -111,11 +104,7 @@ final class Request
         return $this->rawBody;
     }
 
-    /**
-     * Parsed JSON body (already validated by JsonBodyMiddleware).
-     *
-     * @return array<string, mixed>
-     */
+    /** @return array<string, mixed> */
     public function json(): array
     {
         $body = $this->attributes['jsonBody'] ?? null;
@@ -128,11 +117,7 @@ final class Request
         return $this->json()[$name] ?? null;
     }
 
-    /**
-     * Поля multipart/form-data (только для запросов с таким Content-Type).
-     *
-     * @return array<string, mixed>
-     */
+    /** @return array<string, mixed> */
     public function multipartFields(): array
     {
         $multipart = $this->attributes['multipart'] ?? null;
@@ -143,9 +128,7 @@ final class Request
         return $multipart['fields'];
     }
 
-    /**
-     * Одно поле multipart как строка (нестроковые значения игнорируются).
-     */
+
     public function multipartField(string $name): ?string
     {
         $value = $this->multipartFields()[$name] ?? null;
@@ -153,12 +136,7 @@ final class Request
         return is_string($value) ? $value : null;
     }
 
-    /**
-     * Одна загруженная файловая часть $_FILES или null, если её нет.
-     * Ключи как в суперглобале: name, type, tmp_name, error, size.
-     *
-     * @return array<string, mixed>|null
-     */
+    /** @return array<string, mixed>|null */
     public function multipartFile(string $name): ?array
     {
         $multipart = $this->attributes['multipart'] ?? null;
@@ -171,9 +149,7 @@ final class Request
         return is_array($file) ? $file : null;
     }
 
-    /**
-     * @return array<string, string>
-     */
+    /** @return array<string, string> */
     public function cookies(): array
     {
         return $this->cookies;
@@ -184,19 +160,13 @@ final class Request
         return $this->cookies[$name] ?? null;
     }
 
-    /**
-     * Real client IP as seen by the web server (REMOTE_ADDR).
-     * Never spoofable by the client: use this as the rate-limit key unless
-     * a trusted reverse proxy is configured.
-     */
+
     public function remoteAddr(): ?string
     {
         return $this->remoteAddr;
     }
 
-    /**
-     * @return array<string, mixed>
-     */
+    /** @return array<string, mixed> */
     public function routeParams(): array
     {
         return $this->routeParams;
@@ -209,9 +179,7 @@ final class Request
         return is_string($value) ? $value : null;
     }
 
-    /**
-     * @param array<string, mixed> $params
-     */
+    /** @param array<string, mixed> $params */
     public function withRouteParams(array $params): self
     {
         $clone = clone $this;
@@ -220,9 +188,7 @@ final class Request
         return $clone;
     }
 
-    /**
-     * @return array<string, mixed>
-     */
+    /** @return array<string, mixed> */
     public function attributes(): array
     {
         return $this->attributes;
@@ -233,9 +199,7 @@ final class Request
         return $this->attributes[$name] ?? null;
     }
 
-    /**
-     * @param array<string, mixed> $attributes
-     */
+    /** @param array<string, mixed> $attributes */
     public function withAttributes(array $attributes): self
     {
         $clone = clone $this;

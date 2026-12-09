@@ -6,16 +6,6 @@ namespace Vistynq\Support;
 
 use Vistynq\Http\Request;
 
-/**
- * Пагинация списков (R19): `?page=1&perPage=50`.
- *
- * Дефолты — 1/50, максимум perPage — 200 (docs/api.md). Невалидные значения
- * дают 422 VALIDATION_FAILED через общий Validator, а не молчаливый clamp:
- * клиент должен видеть, что его параметры проигнорированы не будут.
- *
- * `page` за последней страницей — не ошибка: репозиторий вернёт пустой
- * `items`, а `total` останется общим числом элементов.
- */
 final class Pagination
 {
     public const DEFAULT_PAGE = 1;
@@ -28,13 +18,11 @@ final class Pagination
     ) {
     }
 
-    /**
-     * @param array<string, mixed> $query
-     */
+    /** @param array<string, mixed> $query */
     public static function fromQuery(array $query): self
     {
-        // Request::query() отдаёт только строки; массивы (`page[]=1`) считаем
-        // отсутствующими параметрами и применяем дефолт.
+
+
         $data = [];
         foreach (['page', 'perPage'] as $key) {
             $value = $query[$key] ?? null;
@@ -69,9 +57,7 @@ final class Pagination
         return ($this->page - 1) * $this->perPage;
     }
 
-    /**
-     * @return array{page: int, perPage: int, total: int}
-     */
+    /** @return array{page: int, perPage: int, total: int} */
     public function meta(int $total): array
     {
         return [
@@ -83,7 +69,6 @@ final class Pagination
 
     /**
      * @param list<array<string, mixed>> $items
-     *
      * @return array{items: list<array<string, mixed>>, page: int, perPage: int, total: int}
      */
     public function envelope(array $items, int $total): array

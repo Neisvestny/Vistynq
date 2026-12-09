@@ -6,10 +6,6 @@ namespace Vistynq\Models;
 
 use DateTimeImmutable;
 
-/**
- * User entity DTO (docs/data-model.md: users table).
- * Read-only: constructed from repository rows, serialized via toArray().
- */
 final class User
 {
     public function __construct(
@@ -25,9 +21,7 @@ final class User
     ) {
     }
 
-    /**
-     * @param array<string, mixed> $row
-     */
+    /** @param array<string, mixed> $row */
     public static function fromRow(array $row): self
     {
         return new self(
@@ -51,8 +45,6 @@ final class User
     }
 
     /**
-     * Public API shape (never exposes password_hash or internal attachment id).
-     *
      * @return array{
      *     id: string,
      *     email: string,

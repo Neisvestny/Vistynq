@@ -9,9 +9,6 @@ use Vistynq\Http\Response;
 use Vistynq\Middleware\AuthMiddleware;
 use Vistynq\Services\InvitationService;
 
-/**
- * Мои приглашения (docs/api.md §Доступ, R16): список и решение по инвайту.
- */
 final class InvitationController
 {
     public function __construct(private readonly InvitationService $invitations)

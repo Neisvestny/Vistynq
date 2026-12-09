@@ -13,10 +13,6 @@ use UnexpectedValueException;
 use Vistynq\Config\Config;
 use Vistynq\Support\ApiException;
 
-/**
- * Access-token JWT (HS256, TTL from ACCESS_TTL). Refresh tokens live in
- * httpOnly cookies and are handled by the auth service (roadmap R10).
- */
 final class JwtService
 {
     public function __construct(private readonly Config $config)
@@ -41,7 +37,6 @@ final class JwtService
 
     /**
      * @return array{sub: string, email: string}
-     *
      * @throws ApiException 401 UNAUTHORIZED / TOKEN_EXPIRED
      */
     public function verify(string $token): array
@@ -54,7 +49,7 @@ final class JwtService
             throw ApiException::unauthorized('UNAUTHORIZED', 'Некорректный токен');
         }
 
-        // ?? null: у битого payload свойства может не быть — не шумим warning'ом.
+
         $sub = $claims->sub ?? null;
         $email = $claims->email ?? null;
         if (!is_string($sub) || !is_string($email)) {

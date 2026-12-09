@@ -4,12 +4,6 @@ declare(strict_types=1);
 
 namespace Vistynq\Support;
 
-/**
- * RFC 4122 UUID v4 для ключей хранилища (docs/data-model.md §attachments, R17).
- *
- * Ключ объекта не должен содержать оригинальное имя файла: uuid исключает
- * коллизии и path traversal, а расширение выводится из mime.
- */
 final class Uuid
 {
     public static function v4(): string

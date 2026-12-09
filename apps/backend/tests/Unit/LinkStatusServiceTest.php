@@ -11,12 +11,7 @@ require_once __DIR__ . '/Fakes/FakeCanvasRepository.php';
 require_once __DIR__ . '/Fakes/FakeNoteRepository.php';
 require_once __DIR__ . '/Fakes/FakeUserRepository.php';
 
-/**
- * Статусы целей [[wikilink]] для капсул редактора (POST /notes/link-status):
- * active — живая видимая заметка, archived — в архиве, unavailable — нет /
- * удалена / не видна из-за приватности. Политика доступа — AccessService
- * (доступ к канвасу → 404), видимость — как у реального NoteRepository.
- */
+
 final class LinkStatusServiceTest extends TestCase
 {
     private const OWNER = 'user-owner';
@@ -56,7 +51,7 @@ final class LinkStatusServiceTest extends TestCase
         $this->addNote(self::DELETED_ID, 'Удалённая заметка', ['deleted_at' => '2026-01-01T00:00:00+00:00']);
     }
 
-    // --- классификация ---
+
 
     public function testClassifiesActiveArchivedAndUnavailable(): void
     {
@@ -141,14 +136,14 @@ final class LinkStatusServiceTest extends TestCase
 
     public function testPrivateNoteIsUnavailableForCanvasOwnerInRepositoryTerms(): void
     {
-        // Владелец видит private-заметку (правило автора/владельца) —
-        // canSee() с подключённым FakeCanvasRepository моделирует это.
+
+
         $statuses = $this->service->resolve(self::CANVAS, self::OWNER, [self::PRIVATE_ID]);
 
         $this->assertSame([self::PRIVATE_ID => 'active'], $statuses);
     }
 
-    // --- доступ к канвасу → 404 ---
+
 
     public function testUnknownCanvasIs404(): void
     {
@@ -168,7 +163,7 @@ final class LinkStatusServiceTest extends TestCase
         ));
     }
 
-    // --- валидация ---
+
 
     public function testNonUuidCanvasIdIs422(): void
     {
@@ -212,7 +207,7 @@ final class LinkStatusServiceTest extends TestCase
         $this->expectExceptionApi(422, fn (): array => $this->service->resolve(self::CANVAS, self::MEMBER, $targets));
     }
 
-    // --- нормализация ---
+
 
     public function testTrimsAndDeduplicatesTargets(): void
     {

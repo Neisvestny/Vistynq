@@ -11,16 +11,11 @@ use Vistynq\Support\ApiException;
 use Vistynq\Support\Logger;
 use Vistynq\Support\RequestContext;
 
-/**
- * Unit-тесты внешнего обработчика ошибок (R15): ApiException → её JSON
- * со статусом; прочие Throwable → 500 INTERNAL; стек уходит только в dev
- * (ROADMAP R03 — утечка стека в prod запрещена).
- */
 final class ErrorHandlerMiddlewareTest extends TestCase
 {
     protected function setUp(): void
     {
-        // prod по умолчанию: «no stack leak» — основной контракт (R03).
+
         $this->setAppEnv('prod');
     }
 
@@ -29,7 +24,6 @@ final class ErrorHandlerMiddlewareTest extends TestCase
         $this->setAppEnv('test');
     }
 
-    // --- ApiException проходит со своим статусом и телом ---
 
     public function testApiExceptionMapsToItsStatusAndBody(): void
     {
@@ -69,7 +63,6 @@ final class ErrorHandlerMiddlewareTest extends TestCase
         $this->assertSame(['ok' => true], $this->json($response));
     }
 
-    // --- Прочие Throwable → 500 INTERNAL ---
 
     public function testUnexpectedThrowableBecomes500Internal(): void
     {
@@ -102,7 +95,6 @@ final class ErrorHandlerMiddlewareTest extends TestCase
         $this->assertStringNotContainsString('supersecrettoken', $lines[0], 'секреты не должны утекать в лог');
     }
 
-    // --- dev: стек для отладки; prod/test: без стека ---
 
     public function testDevExposesExceptionClassAndTrace(): void
     {
@@ -133,8 +125,8 @@ final class ErrorHandlerMiddlewareTest extends TestCase
 
     public function testTestEnvIsTreatedAsDevForTrace(): void
     {
-        // Фактический контракт Config::isDev(): всё, кроме prod, — dev.
-        // APP_ENV=test ⇒ trace показывается (удобно для отладки падений в CI).
+
+
         $this->setAppEnv('test');
 
         $response = $this->process(static fn (): Response => throw new RuntimeException('x'));
@@ -145,7 +137,6 @@ final class ErrorHandlerMiddlewareTest extends TestCase
         $this->assertArrayHasKey('trace', $error);
     }
 
-    // --- хелперы ---
 
     private function process(callable $next): Response
     {
@@ -162,11 +153,7 @@ final class ErrorHandlerMiddlewareTest extends TestCase
         }
     }
 
-    /**
-     * Выполняет middleware и перехватывает JSON-строки лога.
-     *
-     * @return list<string>
-     */
+    /** @return list<string> */
     private function processWithLog(callable $next, string $requestId = 'req-log'): array
     {
         $logFile = tempnam(sys_get_temp_dir(), 'ehm-log-');
@@ -186,9 +173,7 @@ final class ErrorHandlerMiddlewareTest extends TestCase
         }
     }
 
-    /**
-     * @return array<string, mixed>
-     */
+    /** @return array<string, mixed> */
     private function json(Response $response): array
     {
         $decoded = json_decode($response->body(), true);

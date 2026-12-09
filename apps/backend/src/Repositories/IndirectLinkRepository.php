@@ -32,12 +32,7 @@ final class IndirectLinkRepository implements IndirectLinkRepositoryInterface
         ]);
     }
 
-    /**
-     * Permanent delete of a target: drop every wikilink pointing at it
-     * (also legacy rows already detached via deleted_target_id). Called in the
-     * same transaction as the note hard delete; the FK is ON DELETE CASCADE,
-     * this is the explicit, deterministic cleanup.
-     */
+
     public function deleteReferencesTo(string $toNoteId): void
     {
         $stmt = $this->db->pdo()->prepare(
@@ -47,9 +42,6 @@ final class IndirectLinkRepository implements IndirectLinkRepositoryInterface
     }
 
     /**
-     * Outgoing wikilinks of the given source notes. Only resolved links whose
-     * target row still exists are meaningful; GraphService drops the rest.
-     *
      * @param list<string> $fromNoteIds
      * @return list<array<string,mixed>>
      */

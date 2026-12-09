@@ -7,14 +7,6 @@ namespace Vistynq\Services;
 use Vistynq\Repositories\IndirectLinkRepositoryInterface;
 use Vistynq\Repositories\NoteRepositoryInterface;
 
-/**
- * Разбор [[wikilinks]] markdown-тела и пересоздание indirect_links
- * (docs/architecture.md §10, docs/ROADMAP.md R15).
- *
- * Резолв цели — двумя запросами на все ссылки (uuid-цели одним IN,
- * заголовки одним IN) вместо запроса на каждую [[...]]; повторяющиеся
- * цели дают одну строку.
- */
 final class LinkParserService
 {
     private const UUID_PATTERN = '/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i';
@@ -27,8 +19,8 @@ final class LinkParserService
 
     public function parseAndStore(string $canvasId, string $noteId, string $bodyMd): void
     {
-        // Полная замена строк заметки: старые линки уходят всегда, даже если
-        // в теле не осталось ни одной [[ссылки]].
+
+
         $this->indirectLinks->deleteForSource($noteId);
 
         preg_match_all('/\[\[([^\]|]+)(?:\|([^\]]+))?\]\]/', $bodyMd, $matches, PREG_SET_ORDER);
@@ -59,8 +51,7 @@ final class LinkParserService
 
     /**
      * @param list<string> $rawTargets
-     *
-     * @return array<string, string|null> rawTarget => id заметки либо null
+     * @return array<string, string|null> rawTarget => id
      */
     private function resolve(string $canvasId, array $rawTargets): array
     {
@@ -77,8 +68,7 @@ final class LinkParserService
         /** @var array<string, string|null> $resolved */
         $resolved = array_fill_keys($rawTargets, null);
 
-        // uuid в теле может быть в верхнем регистре, id в БД — канонический
-        // нижний; сравниваем без учёта регистра, чтобы цель не «терялась».
+
         $byLowerId = [];
         foreach ($this->notes->findVisibleIdsInCanvas($canvasId, $uuids) as $id) {
             $byLowerId[mb_strtolower($id)] = $id;

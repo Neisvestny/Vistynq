@@ -5,15 +5,12 @@ declare(strict_types=1);
 use Vistynq\Models\User;
 use Vistynq\Repositories\UserRepositoryInterface;
 
-/**
- * In-memory fake for AccessService unit tests (roadmap R15/R17).
- */
 final class FakeUserRepository implements UserRepositoryInterface
 {
     /** @var array<string, User> */
     private array $users = [];
 
-    /** @var array<string, string> email => userId */
+    /** @var array<string, string> */
     private array $byEmail = [];
 
     public function add(User $user): void
@@ -71,7 +68,7 @@ final class FakeUserRepository implements UserRepositoryInterface
 
     public function updatePassword(string $userId, string $passwordHash): void
     {
-        // Фейк не хранит смены пароля: контракт покрыт, поведение не проверяется.
+
     }
 
     public function updateDisplayName(string $userId, string $displayName): void

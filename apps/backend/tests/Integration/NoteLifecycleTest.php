@@ -6,11 +6,6 @@ require_once __DIR__ . '/IntegrationTestCase.php';
 
 use Vistynq\Http\Response;
 
-/**
- * Жизненный цикл заметки (docs/ROADMAP.md R12, docs/openapi.yaml → Note/NoteDetail):
- * валидация манифеста, тело + парсинг [[wikilinks]], позиции, архив
- * (is_relevant=false), восстановление и окончательное удаление.
- */
 final class NoteLifecycleTest extends IntegrationTestCase
 {
     private string $ownerId;
@@ -124,10 +119,7 @@ final class NoteLifecycleTest extends IntegrationTestCase
         }
     }
 
-    /**
-     * UI создаёт заметку с фикс-высотой 60 (NEW_NOTE_HEIGHT_PX) — она обязана
-     * пройти валидацию 40..400 и персиститься в notes.height (0007).
-     */
+
     public function testCreateAcceptsExplicitHeight(): void
     {
         $response = $this->createNoteAs($this->editorId, ['title' => 'С фикс-высотой', 'height' => 60]);
@@ -157,7 +149,7 @@ final class NoteLifecycleTest extends IntegrationTestCase
         $this->assertSame(200, $response->status());
         $detail = $this->json($response);
 
-        // docs/api.md: NoteDetail — плоский объект, а не {note, access}
+
         $this->assertArrayNotHasKey('note', $detail);
         $this->assertArrayNotHasKey('access', $detail);
         $this->assertArrayHasKey('bodyMd', $detail);
@@ -174,8 +166,8 @@ final class NoteLifecycleTest extends IntegrationTestCase
 
     public function testAuthorWithoutCanvasGrantIs404OnOwnNote(): void
     {
-        // Полный лок-аут: авторство без членства в канвасе не даёт доступа —
-        // и на канвас, и по прямой ссылке на заметку приходит 404.
+
+
         $authorId = $this->createUser();
         $noteId = $this->createNote($this->canvasId, $authorId, 'Чужая для канваса');
 
@@ -192,7 +184,7 @@ final class NoteLifecycleTest extends IntegrationTestCase
 
     public function testAuthorWithCanvasGrantReadsOwnNoteAsAuthor(): void
     {
-        // Участник-автор видит свою заметку; свёртка ролей — 'author'.
+
         $authorId = $this->createUser();
         $this->grantCanvasAccess($this->canvasId, $authorId, 'viewer');
         $noteId = $this->createNote($this->canvasId, $authorId, 'Своя на чужом канвасе');
@@ -289,7 +281,7 @@ final class NoteLifecycleTest extends IntegrationTestCase
 
     public function testManifestCannotChangeRelevance(): void
     {
-        // Архив — отдельный endpoint: PATCH с isRelevant не должен архивировать.
+
         $this->patchManifest(['isRelevant' => 'false'], $this->ownerId);
 
         $this->assertSame(200, $this->lastStatus);
@@ -308,8 +300,8 @@ final class NoteLifecycleTest extends IntegrationTestCase
 
     public function testAuthorWithoutGrantCannotEditOrPurge(): void
     {
-        // Грантов на заметку больше нет: без членства в канвасе автор
-        // получает 404 и на редактирование, и на purge.
+
+
         $authorId = $this->createUser();
         $noteId = $this->createNote($this->canvasId, $authorId, 'По инвайту');
 
@@ -358,7 +350,7 @@ final class NoteLifecycleTest extends IntegrationTestCase
 
     public function testPutBodyAcceptsEmptyBody(): void
     {
-        // Регрессия: полное удаление текста в редакторе должно сохраняться (пустое тело).
+
         $this->putBody('[[$this->noteId]]', $this->editorId);
 
         $detail = $this->json($this->putBody('', $this->editorId));
@@ -407,7 +399,7 @@ final class NoteLifecycleTest extends IntegrationTestCase
         $this->assertApiStatus(422, fn (): Response => $this->patchPosition(['height' => 900]));
         $this->assertApiStatus(422, fn (): Response => $this->patchPosition(['height' => 120.5]));
 
-        // Границы 40..400 валидны (0008_note_size_limits, 0009_note_min_size_60, 0012_note_min_size_40).
+
         $boundary = $this->patchPosition(['width' => 40, 'height' => 400], $this->editorId);
         $this->assertSame(204, $boundary->status());
 
@@ -421,7 +413,7 @@ final class NoteLifecycleTest extends IntegrationTestCase
         $this->assertSame(400, (int) $row['width']);
         $this->assertSame(160, (int) $row['height']);
 
-        // height: null валидатор пропускает как отсутствующее поле — значение не трогаем.
+
         $this->patchPosition(['height' => null], $this->editorId);
         $this->assertSame(160, (int) $this->noteRow($this->noteId)['height'], 'null не сбрасывает высоту');
     }
@@ -491,7 +483,7 @@ final class NoteLifecycleTest extends IntegrationTestCase
             'ссылки на архивную заметку сохраняются',
         );
 
-        // Архивная заметка редактируется: открывается из диалога архива.
+
         $patched = $this->patchManifest(['title' => 'Название в архиве'], $this->ownerId, $targetId);
         $this->assertSame(200, $patched->status());
         $this->assertSame('Название в архиве', $this->noteRow($targetId)['title']);
@@ -536,7 +528,7 @@ final class NoteLifecycleTest extends IntegrationTestCase
         $targetId = $this->createNote($this->canvasId, $this->ownerId, 'Цель purge');
         $sourceId = $this->createNote($this->canvasId, $this->ownerId, 'Источник');
         $this->insertIndirectLink($sourceId, $targetId, '[[Цель purge]]', true);
-        // Опечатка не ссылается на заметку — purge её не трогает.
+
         $typoId = $this->insertIndirectLink($sourceId, null, '[[Опечатка]]', false);
 
         $this->archiveNote($targetId, $this->ownerId);
@@ -563,7 +555,7 @@ final class NoteLifecycleTest extends IntegrationTestCase
         $this->assertCount(1, $typo, 'неразрешённая ссылка не относится к заметке');
         $this->assertNull($typo[0]['to_note_id']);
 
-        // После окончательного удаления восстановление невозможно.
+
         $this->assertApiStatus(404, fn (): Response => $this->restoreNote($targetId, $this->ownerId));
     }
 
@@ -584,9 +576,7 @@ final class NoteLifecycleTest extends IntegrationTestCase
         $this->assertApiStatus(404, fn (): Response => $this->restoreNote($targetId, $this->ownerId));
     }
 
-    /**
-     * @param array<string, mixed> $body
-     */
+    /** @param array<string, mixed> $body */
     private function createNoteAs(string $userId, array $body = []): Response
     {
         return $this->noteController->create($this->request(
@@ -600,9 +590,7 @@ final class NoteLifecycleTest extends IntegrationTestCase
         ));
     }
 
-    /**
-     * @param array<string, mixed> $body
-     */
+    /** @param array<string, mixed> $body */
     private function patchManifest(array $body, string $userId, ?string $noteId = null): Response
     {
         $id = $noteId ?? $this->noteId;
@@ -636,9 +624,7 @@ final class NoteLifecycleTest extends IntegrationTestCase
         return $response;
     }
 
-    /**
-     * @param array<string, mixed> $body
-     */
+    /** @param array<string, mixed> $body */
     private function patchPosition(array $body, ?string $userId = null, ?string $noteId = null): Response
     {
         return $this->noteController->updatePosition($this->request(
@@ -697,7 +683,7 @@ final class NoteLifecycleTest extends IntegrationTestCase
             'INSERT INTO indirect_links (from_note_id, to_note_id, raw_target, resolved)
              VALUES (:from, :to, :raw, :resolved) RETURNING id'
         );
-        // PDO приводит false к '' — Postgres для boolean ждёт 'true'/'false'
+
         $stmt->execute([
             'from' => $from,
             'to' => $to,
@@ -708,9 +694,7 @@ final class NoteLifecycleTest extends IntegrationTestCase
         return (string) $stmt->fetchColumn();
     }
 
-    /**
-     * Postgres отдаёт boolean как 't'/'f' в строковом режиме — приводим к PHP bool.
-     */
+
     private function pdoBool(mixed $value): bool
     {
         if (is_bool($value)) {
@@ -720,9 +704,7 @@ final class NoteLifecycleTest extends IntegrationTestCase
         return in_array($value, [true, 't', 'true', '1', 1], true);
     }
 
-    /**
-     * @return array<string, mixed>|null
-     */
+    /** @return array<string, mixed>|null */
     private function noteRow(string $id): ?array
     {
         $rows = $this->rows('SELECT * FROM notes WHERE id = :id', ['id' => $id]);
@@ -732,7 +714,6 @@ final class NoteLifecycleTest extends IntegrationTestCase
 
     /**
      * @param array<string, mixed> $params
-     *
      * @return list<array<string, mixed>>
      */
     private function rows(string $sql, array $params): array
@@ -743,9 +724,7 @@ final class NoteLifecycleTest extends IntegrationTestCase
         return $stmt->fetchAll();
     }
 
-    /**
-     * @param array<string, mixed> $params
-     */
+    /** @param array<string, mixed> $params */
     private function countRows(string $sql, array $params): int
     {
         $stmt = $this->db->pdo()->prepare($sql);

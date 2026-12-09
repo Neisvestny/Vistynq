@@ -15,9 +15,7 @@ final class NoteRepository implements NoteRepositoryInterface
     {
     }
 
-    /**
-     * @return array<string,mixed>|null
-     */
+    /** @return array<string,mixed>|null */
     public function findById(string $id): ?array
     {
         $stmt = $this->db->pdo()->prepare(
@@ -50,9 +48,7 @@ final class NoteRepository implements NoteRepositoryInterface
         return is_string($id) ? $id : '';
     }
 
-    /**
-     * @param array<string,mixed> $fields
-     */
+    /** @param array<string,mixed> $fields */
     public function update(string $id, array $fields): void
     {
         $allowed = ['title', 'importance', 'x', 'y', 'width', 'height'];
@@ -79,10 +75,7 @@ final class NoteRepository implements NoteRepositoryInterface
         $stmt->execute(['id' => $id, 'body_md' => $bodyMd]);
     }
 
-    /**
-     * Archive (is_relevant=false) / unarchive (is_relevant=true) a live note.
-     * Idempotent and does not touch deleted_at, body, tags or links.
-     */
+
     public function setArchiveState(string $id, bool $archived): void
     {
         $stmt = $this->db->pdo()->prepare(
@@ -94,29 +87,14 @@ final class NoteRepository implements NoteRepositoryInterface
         ]);
     }
 
-    /**
-     * Hard delete: строка уходит из notes. Вложения и входящие ссылки
-     * удаляет вызывающий код в той же транзакции; tombstone не создаётся.
-     */
+
     public function hardDelete(string $id): void
     {
         $stmt = $this->db->pdo()->prepare('DELETE FROM notes WHERE id = :id');
         $stmt->execute(['id' => $id]);
     }
 
-    /**
-     * Nodes of GET /canvases/{id}/graph.
-     *
-     * The canvas-level grant is already established by AccessService; the
-     * predicates below mirror the visibility rule of docs/architecture.md
-     * (private = author or canvas owner) and are kept as defence in depth so
-     * that a note can never leak through this endpoint. Anonymous callers get
-     * a variant without bound user parameters (native prepares need a type
-     * context, ":userId IS NOT NULL" has none — see migration/bug in git
-     * history).
-     *
-     * @return list<array<string,mixed>>
-     */
+    /** @return list<array<string,mixed>> */
     public function findGraphNotes(string $canvasId, ?string $userId): array
     {
         $select = 'SELECT n.id, n.title, n.importance, n.is_relevant, n.visibility,'
@@ -148,14 +126,7 @@ final class NoteRepository implements NoteRepositoryInterface
         return $stmt->fetchAll(PDO::FETCH_ASSOC);
     }
 
-    /**
-     * docs/data-model.md §notes: заметка `public` видна всем, у кого есть
-     * доступ к канвасу; `private` — только автор и владелец канваса
-     * (права editor/viewer канваса на неё не распространяются).
-     * Аноним получает только `public`.
-     *
-     * @return array{string, array<string, string>} SQL-фрагмент и его параметры
-     */
+    /** @return array{string, array<string, string>} */
     private function visibilityCondition(?string $userId): array
     {
         if ($userId === null) {
@@ -171,8 +142,6 @@ final class NoteRepository implements NoteRepositoryInterface
     }
 
     /**
-     * Full Note rows (with tagIds) of a canvas, for search and archive.
-     *
      * @param array<string,mixed> $params
      * @return list<array<string,mixed>>
      */
@@ -197,12 +166,7 @@ final class NoteRepository implements NoteRepositoryInterface
         return $stmt->fetchAll(PDO::FETCH_ASSOC);
     }
 
-    /**
-     * COUNT под тот же предикат, что и findNotesBy (R19). Без GROUP BY:
-     * заметка одна, теги в count не участвуют.
-     *
-     * @param array<string,mixed> $params
-     */
+    /** @param array<string,mixed> $params */
     private function countNotesBy(string $condition, array $params): int
     {
         $stmt = $this->db->pdo()->prepare('SELECT count(*) FROM notes n WHERE ' . $condition);
@@ -215,9 +179,7 @@ final class NoteRepository implements NoteRepositoryInterface
     }
 
     /**
-     * Archived notes (docs/data-model.md: is_relevant = false, живые).
-     *
-     * @param string|null $search Optional title search query (case-insensitive, literal LIKE)
+     * @param string|null $search
      * @return array{items: list<array<string,mixed>>, total: int}
      */
     public function findNotRelevant(string $canvasId, string $userId, int $limit, int $offset, ?string $search = null): array
@@ -238,12 +200,7 @@ final class NoteRepository implements NoteRepositoryInterface
         ];
     }
 
-    /**
-     * Legacy soft-deleted notes (deleted_at IS NOT NULL). Not exposed by the
-     * archive API anymore; kept for old data and fakes.
-     *
-     * @return array{items: list<array<string,mixed>>, total: int}
-     */
+    /** @return array{items: list<array<string,mixed>>, total: int} */
     public function findDeleted(string $canvasId, string $userId, int $limit, int $offset): array
     {
         [$visible, $visParams] = $this->visibilityCondition($userId);
@@ -256,16 +213,7 @@ final class NoteRepository implements NoteRepositoryInterface
         ];
     }
 
-    /**
-     * Поиск по заголовкам и тегам в рамках канваса (docs/api.md).
-     * Регистр не важен, Unicode — обычный LIKE по text; %/_ в запросе
-     * экранируются, чтобы поиск был литеральным.
-     *
-     * matched_tag: null, если совпал заголовок, иначе имя первого
-     * совпавшего тега (SearchHit, docs/openapi.yaml).
-     *
-     * @return array{items: list<array<string,mixed>>, total: int}
-     */
+    /** @return array{items: list<array<string,mixed>>, total: int} */
     public function search(string $canvasId, ?string $userId, string $q, int $limit, int $offset): array
     {
         $like = '%' . self::escapeLike($q) . '%';
@@ -311,11 +259,8 @@ final class NoteRepository implements NoteRepositoryInterface
     }
 
     /**
-     * Резолв [[uuid]]-цели: только живые заметки этого канваса.
-     *
      * @param list<string> $ids
-     *
-     * @return list<string> подмножество $ids
+     * @return list<string>
      */
     public function findVisibleIdsInCanvas(string $canvasId, array $ids): array
     {
@@ -336,12 +281,7 @@ final class NoteRepository implements NoteRepositoryInterface
     }
 
     /**
-     * Резолв [[Заголовок]]-цели одним запросом: ключ — lower(title) в
-     * регистронезависимом виде, значение — id заметки (при дубле — первая
-     * по created_at, чтобы результат был детерминированным).
-     *
      * @param list<string> $titles
-     *
      * @return array<string, string>
      */
     public function findVisibleByLowerTitles(string $canvasId, array $titles): array
@@ -370,16 +310,8 @@ final class NoteRepository implements NoteRepositoryInterface
     }
 
     /**
-     * Кандидаты целей [[wikilink]] для статуса капсул редактора
-     * (POST /notes/link-status): живые заметки канваса, включая архив
-     * (без фильтра is_relevant), но с тем же visibility-предикатом, что у
-     * findVisibleByLowerTitles. Дубли заголовков отдаются в порядке
-     * created_at — вызывающий берёт первую строку (детерминизм как в
-     * findVisibleByLowerTitles).
-     *
-     * @param list<string> $ids    uuid-цели (Postgres приводит uuid к нижнему регистру)
-     * @param list<string> $titles заголовки-цели (приводятся к нижнему регистру)
-     *
+     * @param list<string> $ids
+     * @param list<string> $titles
      * @return list<array<string,mixed>>
      */
     public function findVisibleLinkTargets(string $canvasId, ?string $userId, array $ids, array $titles): array
@@ -488,9 +420,7 @@ final class NoteRepository implements NoteRepositoryInterface
         return $byLower;
     }
 
-    /**
-     * @return list<array<string,mixed>>
-     */
+    /** @return list<array<string,mixed>> */
     public function findTags(string $noteId): array
     {
         $stmt = $this->db->pdo()->prepare(
@@ -502,9 +432,7 @@ final class NoteRepository implements NoteRepositoryInterface
         return $stmt->fetchAll(PDO::FETCH_ASSOC);
     }
 
-    /**
-     * @param list<mixed> $tagIds
-     */
+    /** @param list<mixed> $tagIds */
     public function syncTags(string $noteId, array $tagIds): void
     {
         $pdo = $this->db->pdo();

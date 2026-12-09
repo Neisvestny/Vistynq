@@ -7,11 +7,6 @@ require_once __DIR__ . '/IntegrationTestCase.php';
 use Vistynq\Controllers\SharedController;
 use Vistynq\Http\Response;
 
-/**
- * Аватар (R17, docs/api.md §Auth и профиль): image ≤5 МиБ, строка
- * attachments с note_id = NULL, users.avatar_attachment_id; замена/удаление
- * чистят старый объект после коммита; публичный User отдаёт avatarUrl.
- */
 final class AvatarTest extends IntegrationTestCase
 {
     private const PNG = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
@@ -66,8 +61,8 @@ final class AvatarTest extends IntegrationTestCase
         )));
 
         $this->assertIsString($me['avatarUrl']);
-        // Presigned URL пересоздаётся на каждый запрос: сверяем путь объекта,
-        // а не весь URL с подписью и timestamp.
+
+
         $this->assertSame(parse_url($url, PHP_URL_PATH), parse_url((string) $me['avatarUrl'], PHP_URL_PATH));
         $this->assertArrayNotHasKey('avatarAttachmentId', $me);
     }
@@ -90,7 +85,7 @@ final class AvatarTest extends IntegrationTestCase
         )));
 
         $this->assertArrayHasKey('authorAvatarUrl', $detail);
-        // Presigned URL пересоздаётся на каждый запрос — сверяем путь объекта.
+
         $this->assertSame(
             parse_url($avatarUrl, PHP_URL_PATH),
             parse_url((string) $detail['authorAvatarUrl'], PHP_URL_PATH),
@@ -116,11 +111,7 @@ final class AvatarTest extends IntegrationTestCase
         $this->assertArrayNotHasKey('authorAvatarUrl', $detail);
     }
 
-    /**
-     * Публичная заметка (/shared) отдаёт authorAvatarUrl так же, как обычный
-     * NoteDetail: аноним на публичной странице видит настоящую аватарку автора,
-     * а не фолбэк-инициалы в NoteSummary.
-     */
+
     public function testSharedNoteExposesAuthorAvatarUrl(): void
     {
         $avatarUrl = (string) $this->json($this->upload($this->png()))['avatarUrl'];
@@ -142,7 +133,7 @@ final class AvatarTest extends IntegrationTestCase
         )));
 
         $this->assertArrayHasKey('authorAvatarUrl', $data['note']);
-        // Presigned URL пересоздаётся на каждый запрос — сверяем путь объекта.
+
         $this->assertSame(
             parse_url($avatarUrl, PHP_URL_PATH),
             parse_url((string) $data['note']['authorAvatarUrl'], PHP_URL_PATH),
@@ -178,7 +169,7 @@ final class AvatarTest extends IntegrationTestCase
         $this->assertNull($this->attachments->findById($avatarId));
         $this->assertStorageMissing($key);
 
-        // Повторный DELETE — 204, без ошибок.
+
         $this->assertSame(204, $this->deleteAvatar()->status());
     }
 

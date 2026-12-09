@@ -14,13 +14,6 @@ use Vistynq\Support\ApiException;
 use Vistynq\Support\Database;
 use Vistynq\Support\Uuid;
 
-/**
- * Аватар пользователя (docs/api.md §Auth и профиль, R17).
- *
- * Строка attachments с note_id = NULL; users.avatar_attachment_id —
- * единственная ссылка. Замена/удаление удаляют старый объект только после
- * коммита БД.
- */
 final class AvatarService
 {
     public function __construct(
@@ -31,11 +24,7 @@ final class AvatarService
     ) {
     }
 
-    /**
-     * POST /profile/avatar: image ≤5 МБ, 201 {avatarUrl}.
-     *
-     * @param array<string, mixed>|null $file $_FILES['file']
-     */
+    /** @param array<string, mixed>|null $file */
     public function upload(string $userId, ?array $file): string
     {
         $user = $this->users->findById($userId);
@@ -79,7 +68,7 @@ final class AvatarService
                 return $row;
             });
         } catch (Throwable $e) {
-            // Строка не закоммичена — объект-сирота не нужен.
+
             $this->storage->deleteQuietly([$key]);
             throw $e;
         }
@@ -91,9 +80,7 @@ final class AvatarService
         return $this->storage->url((string) $newRow['s3_key'])['url'];
     }
 
-    /**
-     * DELETE /profile/avatar: идемпотентный 204.
-     */
+
     public function delete(string $userId): void
     {
         $user = $this->users->findById($userId);
@@ -118,9 +105,7 @@ final class AvatarService
         }
     }
 
-    /**
-     * Presigned/static URL текущего аватара для публичного JSON User.
-     */
+
     public function urlForUser(User $user): ?string
     {
         if ($user->avatarAttachmentId === null) {
