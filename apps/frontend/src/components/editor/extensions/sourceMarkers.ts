@@ -84,9 +84,19 @@ function linkRanges(state: EditorState, blocks: Range[]): LinkRange[] {
   return result
 }
 
+function allTextblockRanges(state: EditorState): Range[] {
+  const ranges: Range[] = []
+  state.doc.descendants((node: ProseMirrorNode, pos) => {
+    if (!node.isTextblock) return true
+    ranges.push([pos, pos + node.nodeSize])
+    return true
+  })
+  return ranges
+}
+
 function computeState(state: EditorState): SourceMarkersState {
   const blocks = activeBlockRanges(state)
-  return { blocks, links: linkRanges(state, blocks) }
+  return { blocks, links: linkRanges(state, allTextblockRanges(state)) }
 }
 
 export const SourceMarkers = Extension.create({

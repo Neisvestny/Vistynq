@@ -55,7 +55,7 @@ afterEach(() => {
 describe('smartEnter: Shift/Ctrl+Enter в заголовке', () => {
   it('Shift+Enter в конце заголовка → абзац, без hardBreak в заголовке', async () => {
     const editor = await mountEditor('# Заголовок')
-    const end = 1 + editor.state.doc.textContent.length
+    const end = 1 + (editor.state.doc.firstChild?.content.size ?? 0)
 
     expect(press(editor, 'Enter', end, { shiftKey: true })).toBe(true)
     expect(editor.state.doc.firstChild?.type.name).toBe('heading')
@@ -68,7 +68,7 @@ describe('smartEnter: Shift/Ctrl+Enter в заголовке', () => {
 
   it('Ctrl+Enter в конце заголовка (h4) → абзац, без hardBreak', async () => {
     const editor = await mountEditor('#### Глубокий')
-    const end = 1 + editor.state.doc.textContent.length
+    const end = 1 + (editor.state.doc.firstChild?.content.size ?? 0)
 
     expect(press(editor, 'Enter', end, { ctrlKey: true })).toBe(true)
     expect(editor.state.doc.firstChild?.type.name).toBe('heading')
@@ -79,7 +79,7 @@ describe('smartEnter: Shift/Ctrl+Enter в заголовке', () => {
 
   it('обычный Enter в конце заголовка — заголовок + абзац (база для эквивалентности)', async () => {
     const editor = await mountEditor('# Заголовок')
-    const end = 1 + editor.state.doc.textContent.length
+    const end = 1 + (editor.state.doc.firstChild?.content.size ?? 0)
 
     expect(press(editor, 'Enter', end)).toBe(true)
     expect(editor.state.doc.firstChild?.type.name).toBe('heading')

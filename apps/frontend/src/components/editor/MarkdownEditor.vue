@@ -7,10 +7,14 @@ import Image from '@tiptap/extension-image'
 import { TaskItem, TaskList } from '@tiptap/extension-list'
 import { TableKit } from '@tiptap/extension-table'
 import { Markdown } from '@tiptap/markdown'
+import { Fragment, Slice, type Node as ProseMirrorNode } from '@tiptap/pm/model'
 
 import { WikiLink } from '@/components/editor/extensions/WikiLink'
 import { WikiLinkSuggestion } from '@/components/editor/extensions/wikiLinkSuggestion'
 import { SourceMarkers } from '@/components/editor/extensions/sourceMarkers'
+import { MdMarker, isMdMarker } from '@/components/editor/extensions/mdMarker'
+import { MarkerSync, syncMarkerNodes } from '@/components/editor/extensions/markerSync'
+import { handleSmartMarkerKeys } from '@/components/editor/extensions/smartMarkerKeys'
 import { handleSmartBackspace } from '@/components/editor/extensions/smartBackspace'
 import { handleSmartEnter } from '@/components/editor/extensions/smartEnter'
 import { useWikiLinkStatuses } from '@/components/editor/useWikiLinkStatuses'
@@ -96,6 +100,19 @@ function dropPos(
   return coords?.pos ?? null
 }
 
+function stripMarkerNodes(fragment: Fragment): Fragment {
+  const nodes: ProseMirrorNode[] = []
+  fragment.forEach((child) => {
+    if (isMdMarker(child)) return
+    if (child.isText || child.isLeaf) {
+      nodes.push(child)
+      return
+    }
+    nodes.push(child.copy(stripMarkerNodes(child.content)))
+  })
+  return Fragment.fromArray(nodes)
+}
+
 const editor = useEditor({
   extensions: [
     StarterKit.configure({
@@ -124,6 +141,8 @@ const editor = useEditor({
       getItems: getWikiLinkItems,
     }),
     SourceMarkers,
+    MdMarker,
+    MarkerSync,
     Markdown,
   ],
   content: prepared.markdown,
@@ -135,8 +154,11 @@ const editor = useEditor({
       'aria-label': t('editor.noteTextAria'),
     },
     handleKeyDown: (view, event) =>
+      handleSmartMarkerKeys(view, event, props.editable) ||
       handleSmartEnter(editor.value, view, event, props.editable) ||
       handleSmartBackspace(view, event, props.editable),
+    transformCopied: (slice) =>
+      new Slice(stripMarkerNodes(slice.content), slice.openStart, slice.openEnd),
     handleDrop: (view, event, _slice, moved) => {
       if (moved || !props.editable) return false
       const files = filesFromDataTransfer(event.dataTransfer)
@@ -184,6 +206,7 @@ watch(
   editor,
   (instance) => {
     if (!instance) return
+    syncMarkerNodes(instance)
     syncLinkStatuses(instance)
     emit('ready', instance)
   },
@@ -386,21 +409,17 @@ watch([() => props.noteCandidates, () => props.canvasId], () => syncLinkStatuses
 </style>
 
 <style>
+/* Common faint styling for syntax decorations — shown on every line in edit mode. */
 .markdown-editor:not(.markdown-editor--readonly)
   .note-editor__prose
-  .md-block--active
   :is(strong, em, s, code:not(pre code), .md-linksrc)::before,
 .markdown-editor:not(.markdown-editor--readonly)
   .note-editor__prose
-  .md-block--active
   :is(strong, em, s, code:not(pre code), .md-linksrc)::after,
-.markdown-editor:not(.markdown-editor--readonly) .note-editor__prose h1::before,
-.markdown-editor:not(.markdown-editor--readonly) .note-editor__prose h2::before,
-.markdown-editor:not(.markdown-editor--readonly) .note-editor__prose h3::before,
 .markdown-editor:not(.markdown-editor--readonly) .note-editor__prose blockquote > p::before,
 .markdown-editor:not(.markdown-editor--readonly) .note-editor__prose ul > li::before,
 .markdown-editor:not(.markdown-editor--readonly) .note-editor__prose ol > li::before,
-.markdown-editor:not(.markdown-editor--readonly) .note-editor__prose pre.md-block--active::before {
+.markdown-editor:not(.markdown-editor--readonly) .note-editor__prose pre::before {
   color: var(--color-text-faint);
   font-weight: 400;
   font-style: normal;
@@ -409,85 +428,97 @@ watch([() => props.noteCandidates, () => props.canvasId], () => syncLinkStatuses
   pointer-events: none;
 }
 
-.markdown-editor:not(.markdown-editor--readonly)
-  .note-editor__prose
-  .md-block--active
-  strong::before,
-.markdown-editor:not(.markdown-editor--readonly)
-  .note-editor__prose
-  .md-block--active
-  strong::after {
+/* Real syntax marker atoms: heading hash characters and inline emphasis characters. */
+.markdown-editor:not(.markdown-editor--readonly) .note-editor__prose .md-marker {
+  color: var(--color-text-faint);
+  font-weight: 400;
+  font-style: normal;
+  opacity: 0.8;
+  user-select: none;
+}
+
+.markdown-editor--readonly .note-editor__prose .md-marker {
+  display: none;
+}
+
+/* Fallback syntax pseudos for mark runs that have no marker atoms
+   (nested or overlapping marks, links). */
+.markdown-editor:not(.markdown-editor--readonly) .note-editor__prose strong::before,
+.markdown-editor:not(.markdown-editor--readonly) .note-editor__prose strong::after {
   content: '**';
 }
 
-.markdown-editor:not(.markdown-editor--readonly) .note-editor__prose .md-block--active em::before,
-.markdown-editor:not(.markdown-editor--readonly) .note-editor__prose .md-block--active em::after {
+.markdown-editor:not(.markdown-editor--readonly) .note-editor__prose em::before,
+.markdown-editor:not(.markdown-editor--readonly) .note-editor__prose em::after {
   content: '*';
 }
 
-.markdown-editor:not(.markdown-editor--readonly) .note-editor__prose .md-block--active s::before,
-.markdown-editor:not(.markdown-editor--readonly) .note-editor__prose .md-block--active s::after {
+.markdown-editor:not(.markdown-editor--readonly) .note-editor__prose s::before,
+.markdown-editor:not(.markdown-editor--readonly) .note-editor__prose s::after {
   content: '~~';
 }
 
-.markdown-editor:not(.markdown-editor--readonly)
-  .note-editor__prose
-  .md-block--active
-  code:not(pre code)::before,
-.markdown-editor:not(.markdown-editor--readonly)
-  .note-editor__prose
-  .md-block--active
-  code:not(pre code)::after {
+.markdown-editor:not(.markdown-editor--readonly) .note-editor__prose code:not(pre code)::before,
+.markdown-editor:not(.markdown-editor--readonly) .note-editor__prose code:not(pre code)::after {
   content: '`';
 }
 
-.markdown-editor:not(.markdown-editor--readonly)
-  .note-editor__prose
-  .md-block--active
-  .md-linksrc::before {
+.markdown-editor:not(.markdown-editor--readonly) .note-editor__prose .md-linksrc::before {
   content: '[';
 }
 
-.markdown-editor:not(.markdown-editor--readonly)
-  .note-editor__prose
-  .md-block--active
-  .md-linksrc::after {
+.markdown-editor:not(.markdown-editor--readonly) .note-editor__prose .md-linksrc::after {
   content: '](' attr(data-href) ')';
 }
 
 .markdown-editor:not(.markdown-editor--readonly)
   .note-editor__prose
-  .md-block--active
   .md-linksrc.md-autolink::before,
 .markdown-editor:not(.markdown-editor--readonly)
   .note-editor__prose
-  .md-block--active
   .md-linksrc.md-autolink::after {
   content: none;
 }
 
-.markdown-editor:not(.markdown-editor--readonly) .note-editor__prose h1::before {
-  content: '# ';
-}
-
-.markdown-editor:not(.markdown-editor--readonly) .note-editor__prose h2::before {
-  content: '## ';
-}
-
-.markdown-editor:not(.markdown-editor--readonly) .note-editor__prose h3::before {
-  content: '### ';
-}
-
-.markdown-editor:not(.markdown-editor--readonly) .note-editor__prose h4::before {
-  content: '#### ';
-}
-
-.markdown-editor:not(.markdown-editor--readonly) .note-editor__prose h5::before {
-  content: '##### ';
-}
-
-.markdown-editor:not(.markdown-editor--readonly) .note-editor__prose h6::before {
-  content: '###### ';
+/* The marker atoms replace these pseudos wherever they are present. */
+.markdown-editor .note-editor__prose [data-md-marker][data-mark='bold'] + strong::before,
+.markdown-editor .note-editor__prose [data-md-marker][data-mark='bold'] + a strong::before,
+.markdown-editor .note-editor__prose strong:has(+ [data-md-marker][data-mark='bold'])::after,
+.markdown-editor
+  .note-editor__prose
+  a:has(+ [data-md-marker][data-mark='bold'])
+  strong:last-child::after,
+.markdown-editor .note-editor__prose [data-md-marker][data-mark='italic'] + em::before,
+.markdown-editor .note-editor__prose [data-md-marker][data-mark='italic'] + a em::before,
+.markdown-editor .note-editor__prose em:has(+ [data-md-marker][data-mark='italic'])::after,
+.markdown-editor
+  .note-editor__prose
+  a:has(+ [data-md-marker][data-mark='italic'])
+  em:last-child::after,
+.markdown-editor .note-editor__prose [data-md-marker][data-mark='strike'] + s::before,
+.markdown-editor .note-editor__prose [data-md-marker][data-mark='strike'] + a s::before,
+.markdown-editor .note-editor__prose s:has(+ [data-md-marker][data-mark='strike'])::after,
+.markdown-editor
+  .note-editor__prose
+  a:has(+ [data-md-marker][data-mark='strike'])
+  s:last-child::after,
+.markdown-editor
+  .note-editor__prose
+  [data-md-marker][data-mark='code']
+  + code:not(pre code)::before,
+.markdown-editor
+  .note-editor__prose
+  [data-md-marker][data-mark='code']
+  + a
+  code:not(pre code)::before,
+.markdown-editor
+  .note-editor__prose
+  code:not(pre code):has(+ [data-md-marker][data-mark='code'])::after,
+.markdown-editor
+  .note-editor__prose
+  a:has(+ [data-md-marker][data-mark='code'])
+  code:not(pre code):last-child::after {
+  content: none;
 }
 
 .markdown-editor:not(.markdown-editor--readonly) .note-editor__prose blockquote > p::before {
@@ -536,7 +567,7 @@ watch([() => props.noteCandidates, () => props.canvasId], () => syncLinkStatuses
   text-align: right;
 }
 
-.markdown-editor:not(.markdown-editor--readonly) .note-editor__prose pre.md-block--active::before {
+.markdown-editor:not(.markdown-editor--readonly) .note-editor__prose pre::before {
   content: '```';
   display: block;
   margin-bottom: 0.4em;

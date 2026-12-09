@@ -1,6 +1,7 @@
 import type { Mark, MarkType, Node as ProseMirrorNode, ResolvedPos } from '@tiptap/pm/model'
 import { TextSelection } from '@tiptap/pm/state'
 import type { EditorView } from '@tiptap/pm/view'
+import { leadingHeadingMarkerCount } from './mdMarker'
 
 const SKIPPED_MARKS = new Set(['link'])
 
@@ -69,9 +70,10 @@ function unpackWikiLink(view: EditorView, $from: ResolvedPos): boolean {
   return true
 }
 
-function downgradeHeading(view: EditorView, $from: ResolvedPos): boolean {
+export function downgradeHeading(view: EditorView, $from: ResolvedPos): boolean {
   const parent = $from.parent
-  if (parent.type.name !== 'heading' || $from.parentOffset !== 0) return false
+  if (parent.type.name !== 'heading') return false
+  if ($from.parentOffset > leadingHeadingMarkerCount(parent)) return false
   const paragraph = view.state.schema.nodes.paragraph
   if (!paragraph) return false
   const level = Number(parent.attrs.level ?? 1)
