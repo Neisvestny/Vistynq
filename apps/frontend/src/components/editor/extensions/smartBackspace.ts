@@ -102,6 +102,7 @@ function stripMarkBoundary(view: EditorView, $from: ResolvedPos): boolean {
   const right = afterVisible.filter((mark) => !beforeNames.has(mark.type.name))
   const left = beforeVisible.filter((mark) => !afterNames.has(mark.type.name))
   if (right.length === 0 && left.length === 0) return false
+  if (parentOffset > 0 && beforeVisible.length === 0 && right.length > 0) return false
   const contentStart = $from.start()
   const tr = view.state.tr
   for (const mark of right) {

@@ -4,12 +4,15 @@ import { useI18n } from 'vue-i18n'
 import { EditorContent, useEditor, type Editor } from '@tiptap/vue-3'
 import StarterKit from '@tiptap/starter-kit'
 import Image from '@tiptap/extension-image'
+import { TaskItem, TaskList } from '@tiptap/extension-list'
+import { TableKit } from '@tiptap/extension-table'
 import { Markdown } from '@tiptap/markdown'
 
 import { WikiLink } from '@/components/editor/extensions/WikiLink'
 import { WikiLinkSuggestion } from '@/components/editor/extensions/wikiLinkSuggestion'
 import { SourceMarkers } from '@/components/editor/extensions/sourceMarkers'
 import { handleSmartBackspace } from '@/components/editor/extensions/smartBackspace'
+import { handleSmartEnter } from '@/components/editor/extensions/smartEnter'
 import { useWikiLinkStatuses } from '@/components/editor/useWikiLinkStatuses'
 import type { WikiLinkItem } from '@/components/editor/WikiLinkList.vue'
 import {
@@ -96,7 +99,7 @@ function dropPos(
 const editor = useEditor({
   extensions: [
     StarterKit.configure({
-      heading: { levels: [1, 2, 3] },
+      heading: { levels: [1, 2, 3, 4, 5, 6] },
       trailingNode: props.editable ? undefined : false,
       link: {
         openOnClick: false,
@@ -106,6 +109,9 @@ const editor = useEditor({
         HTMLAttributes: { rel: 'noopener noreferrer nofollow', target: '_blank' },
       },
     }),
+    TaskList,
+    TaskItem.configure({ nested: true }),
+    TableKit.configure({ table: { resizable: false } }),
     Image.configure({
       inline: false,
       allowBase64: false,
@@ -128,7 +134,9 @@ const editor = useEditor({
       class: 'note-editor__prose',
       'aria-label': t('editor.noteTextAria'),
     },
-    handleKeyDown: (view, event) => handleSmartBackspace(view, event, props.editable),
+    handleKeyDown: (view, event) =>
+      handleSmartEnter(editor.value, view, event, props.editable) ||
+      handleSmartBackspace(view, event, props.editable),
     handleDrop: (view, event, _slice, moved) => {
       if (moved || !props.editable) return false
       const files = filesFromDataTransfer(event.dataTransfer)
@@ -267,6 +275,19 @@ watch([() => props.noteCandidates, () => props.canvasId], () => syncLinkStatuses
   font-size: 1.1rem;
 }
 
+.markdown-editor :deep(.note-editor__prose h4) {
+  font-size: 1rem;
+}
+
+.markdown-editor :deep(.note-editor__prose h5) {
+  font-size: 0.9375rem;
+}
+
+.markdown-editor :deep(.note-editor__prose h6) {
+  font-size: 0.875rem;
+  color: var(--color-text-faint, inherit);
+}
+
 .markdown-editor :deep(.note-editor__prose ul),
 .markdown-editor :deep(.note-editor__prose ol) {
   padding-left: 1.4rem;
@@ -304,6 +325,63 @@ watch([() => props.noteCandidates, () => props.canvasId], () => syncLinkStatuses
   margin: 0.75rem 0;
   border-radius: 8px;
   border: 1px solid var(--color-border);
+}
+
+.markdown-editor :deep(.note-editor__prose .tableWrapper) {
+  overflow-x: auto;
+}
+
+.markdown-editor :deep(.note-editor__prose table) {
+  width: 100%;
+  margin: 0.75rem 0;
+  border-collapse: collapse;
+  table-layout: fixed;
+  font-size: 0.9375rem;
+}
+
+.markdown-editor :deep(.note-editor__prose table p) {
+  margin: 0;
+}
+
+.markdown-editor :deep(.note-editor__prose th),
+.markdown-editor :deep(.note-editor__prose td) {
+  padding: 0.4rem 0.6rem;
+  border: 1px solid var(--color-border);
+  vertical-align: top;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+
+.markdown-editor :deep(.note-editor__prose th) {
+  background: var(--color-surface-alt, rgba(0, 0, 0, 0.05));
+  font-weight: 600;
+}
+
+.markdown-editor :deep(.note-editor__prose ul[data-type='taskList']) {
+  padding-left: 0;
+}
+
+.markdown-editor :deep(.note-editor__prose ul[data-type='taskList'] > li) {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.45rem;
+}
+
+.markdown-editor :deep(.note-editor__prose ul[data-type='taskList'] > li > div) {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.markdown-editor :deep(.note-editor__prose ul[data-type='taskList'] label) {
+  display: inline-flex;
+  align-items: flex-start;
+  padding-top: 0.2em;
+}
+
+.markdown-editor :deep(.note-editor__prose ul[data-type='taskList'] input[type='checkbox']) {
+  margin: 0;
+  accent-color: var(--color-accent);
+  cursor: pointer;
 }
 </style>
 
@@ -400,6 +478,18 @@ watch([() => props.noteCandidates, () => props.canvasId], () => syncLinkStatuses
   content: '### ';
 }
 
+.markdown-editor:not(.markdown-editor--readonly) .note-editor__prose h4::before {
+  content: '#### ';
+}
+
+.markdown-editor:not(.markdown-editor--readonly) .note-editor__prose h5::before {
+  content: '##### ';
+}
+
+.markdown-editor:not(.markdown-editor--readonly) .note-editor__prose h6::before {
+  content: '###### ';
+}
+
 .markdown-editor:not(.markdown-editor--readonly) .note-editor__prose blockquote > p::before {
   content: '> ';
 }
@@ -428,6 +518,13 @@ watch([() => props.noteCandidates, () => props.canvasId], () => syncLinkStatuses
   left: -1.15rem;
   width: 0.9rem;
   text-align: right;
+}
+
+.markdown-editor:not(.markdown-editor--readonly)
+  .note-editor__prose
+  ul[data-type='taskList']
+  > li::before {
+  content: none;
 }
 
 .markdown-editor:not(.markdown-editor--readonly) .note-editor__prose ol > li::before {

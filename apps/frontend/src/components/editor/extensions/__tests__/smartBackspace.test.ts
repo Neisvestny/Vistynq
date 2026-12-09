@@ -194,6 +194,39 @@ describe('smartBackspace: границы инлайн-маркеров', () => {
     expect(backspace(editor)).toBe(false)
     expect(editor.view.dom.querySelector('a')).not.toBeNull()
   })
+
+  it('граница жирного после обычного текста — бэкспейс удаляет символ, а не снимает форматирование', () => {
+    const editor = createEditor('текст **жирный**')
+    editor.commands.setTextSelection(7)
+
+    expect(backspace(editor)).toBe(false)
+    expect(editor.view.dom.querySelector('strong')).not.toBeNull()
+    expect(editor.state.doc.textContent).toBe('текст жирный')
+  })
+
+  it('граница жирного после обычного текста («до **после**») — дефолтное поведение', () => {
+    const editor = createEditor('до **после**')
+    editor.commands.setTextSelection(4)
+
+    expect(backspace(editor)).toBe(false)
+    expect(editor.view.dom.querySelector('strong')).not.toBeNull()
+  })
+
+  it('конец жирного с текстом после — бэкспейс удаляет символ внутри ранга, форматирование остаётся', () => {
+    const editor = createEditor('**жирный** хвост')
+    editor.commands.setTextSelection(7)
+
+    expect(backspace(editor)).toBe(false)
+    expect(editor.view.dom.querySelector('strong')).not.toBeNull()
+  })
+
+  it('литеральные ** без пары — дефолтное поведение, символы удаляем', () => {
+    const editor = createEditor('а ** б')
+    editor.commands.setTextSelection(6)
+
+    expect(backspace(editor)).toBe(false)
+    expect(editor.state.doc.textContent).toBe('а ** б')
+  })
 })
 
 describe('smartBackspace: распаковка [[wikilink]]', () => {
