@@ -524,7 +524,7 @@
       },
       {
         "title": "Connections between notes",
-        "text": "Connect records with an arrow from the menu or just insert a link to another note right in the text."
+        "text": "Mention other notes right in the text — a link between them appears on the map."
       },
       {
         "title": "Tags and importance",
@@ -552,7 +552,7 @@
       {
         "num": "02",
         "title": "Write and connect",
-        "text": "Connect notes with an arrow from the menu or insert a link right in the text — and they become visible together."
+        "text": "Connect notes by mentioning them in each other's text — a link between them appears on the map."
       },
       {
         "num": "03",
