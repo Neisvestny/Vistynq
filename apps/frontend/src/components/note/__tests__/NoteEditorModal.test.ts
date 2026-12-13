@@ -641,7 +641,6 @@ describe('NoteEditorModal: переподпись истёкших ссылок 
     const w = await mountWithStaleImage()
     const freshBody = `До\n\n![pic.png](${FRESH})\n\nПосле\n`
 
-    // как в проде: редактор эмитит update:modelValue внутри обработки image-error
     editorStub(w).vm.$emit('image-error', STALE)
     editorStub(w).vm.$emit('update:modelValue', freshBody)
     await flushPromises()

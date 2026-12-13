@@ -54,10 +54,6 @@ function runStart(entries: ChildEntry[], end: number, type: MarkType): number {
   return start
 }
 
-/**
- * Backspace сразу после капсулы-ссылки: удаляет капсулу целиком
- * одним нажатием (как один объект), не распаковывая её в сырой текст [[...]].
- */
 function deleteWikiLinkBefore(view: EditorView, $from: ResolvedPos): boolean {
   const node = $from.nodeBefore
   if (!node || node.type.name !== 'wikiLink') return false

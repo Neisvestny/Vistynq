@@ -91,8 +91,6 @@ const imageRecovery = useAttachmentImageRecovery({
     attachments.value = attachments.value.map((candidate) =>
       attachmentUrlPath(candidate.url) === stalePath ? { ...candidate, url: freshUrl } : candidate
     )
-    // редактор уже переписал src и продемитил update:modelValue — подтягиваем
-    // baseline, чтобы переподпись не выглядела как «есть несохранённые изменения»
     baseline.value = {
       ...baseline.value,
       bodyMd: replaceAttachmentUrl(baseline.value.bodyMd, staleUrl, freshUrl),

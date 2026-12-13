@@ -41,11 +41,6 @@ const LINK_REMOVE_RE = /!?\[[^\]]*\]\(\s*<?([^)\s>]+)>?(?:\s+(?:"[^"]*"|'[^']*')
 
 const LINK_REPLACE_RE = /(\]\(\s*<?)([^)\s>]+)(>?(?:\s+(?:"[^"]*"|'[^']*'))?\s*\))/g
 
-/**
- * Заменяет presigned-ссылку на вложение в markdown-destinations (по path —
- * подпись в query может отличаться). Нужно, чтобы синхронизировать baseline
- * после переподписи URL и не помечать заметку изменённой.
- */
 export function replaceAttachmentUrl(bodyMd: string, staleUrl: string, freshUrl: string): string {
   const target = attachmentUrlPath(staleUrl)
   if (target.length === 0 || bodyMd.length === 0) return bodyMd

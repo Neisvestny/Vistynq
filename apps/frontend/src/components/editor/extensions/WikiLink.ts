@@ -34,16 +34,6 @@ declare module '@tiptap/core' {
 
 const WIKI_LINK_INPUT_RE = /^\[\[([^[\]|]+)(?:\|([^\]]+))?\]\]$/
 
-/**
- * Клик по капсуле-ссылке: вместо выделения капсулы целиком (NodeSelection,
- * из-за которого набор текста уничтожает ссылку) ставит курсор сразу ПОСЛЕ
- * неё — так клик в конец строки с капсулой всегда попадает в конец строки.
- *
- * Модификаторные клики (Ctrl — переход по ссылке, Shift — расширение выделения)
- * и read-only режим пропускаются: работает поведение по умолчанию.
- *
- * @returns true, если клик обработан и курсор установлен
- */
 export function handleWikiLinkChipClick(
   view: EditorView,
   node: ProseMirrorNode | null | undefined,
@@ -176,14 +166,6 @@ export const WikiLink = Node.create<WikiLinkOptions>({
       return tr
     }
 
-    /**
-     * Собственная каретка у капсулы: Chrome не рисует нативную каретку на
-     * границе элементов там, где рядом нет текстового узла (за капсулой
-     * `contenteditable=false` в конце строки, перед ней в начале строки).
-     * Виджет-декорация рисует мигающую полоску на позиции курсора, а CSS
-     * скрывает нативную каретку через `caret-color: transparent`, пока
-     * виджет на экране.
-     */
     const caretDecoration = (state: EditorState): DecorationSet | null => {
       if (!this.editor.isEditable) return null
       const { selection } = state
@@ -193,17 +175,11 @@ export const WikiLink = Node.create<WikiLinkOptions>({
       const after = $pos.nodeAfter
       const chipBefore = before?.type.name === 'wikiLink'
       const chipAfter = after?.type.name === 'wikiLink'
-      // Позиция на границе элементов (рядом нет текста) — нативная каретка
-      // там не отрисовывается. Граница с текстом хотя бы с одной стороны
-      // рисуется браузером сама — виджет не нужен.
       if (!chipBefore && !chipAfter) return null
       if (before?.isText || after?.isText) return null
       const dom = document.createElement('span')
       dom.className = 'wiki-link-caret'
       dom.setAttribute('aria-hidden', 'true')
-      // Не-редактируемый: иначе Chrome вставляет набираемый текст внутрь
-      // пустого виджета на позиции каретки, а PM откатывает такую мутацию —
-      // символы «съедаются».
       dom.setAttribute('contenteditable', 'false')
       return DecorationSet.create(state.doc, [
         Decoration.widget(selection.from, dom, {

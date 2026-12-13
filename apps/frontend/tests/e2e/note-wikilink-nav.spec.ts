@@ -181,10 +181,8 @@ test.describe('note editor: переходы по [[wikilink]]', () => {
     const box = await chip(sheet).boundingBox()
     expect(box, 'у капсулы должен быть бокс').toBeTruthy()
 
-    // клик по правой половине капсулы → курсор после неё, капсула не выделяется целиком
     await page.mouse.click(box!.x + box!.width * 0.75, box!.y + box!.height / 2)
     await expect(sheet.locator('.note-editor__prose .ProseMirror-selectednode')).toHaveCount(0)
-    // курсор после капсулы: нативная каретка не рисуется — видна своя (виджет)
     await expect(sheet.locator('.note-editor__prose .wiki-link-caret')).toHaveCount(1)
     await page.keyboard.type(' продолжено')
 
@@ -192,7 +190,6 @@ test.describe('note editor: переходы по [[wikilink]]', () => {
     await expect(sheet.locator('.note-editor__prose .wiki-link-caret')).toHaveCount(0)
     await expect.poll(proseText).toContain(`${TITLE_B} продолжено`)
 
-    // чистое состояние: клик по левой половине — курсор всё равно после капсулы
     await page.goto(`/canvas/${ids.canvasId}`)
     const sheet2 = await openEditor(page, TITLE_A)
     const box2 = await chip(sheet2).boundingBox()
@@ -208,8 +205,6 @@ test.describe('note editor: переходы по [[wikilink]]', () => {
     await expect.poll(proseText).toContain(`${TITLE_B}Начало`)
     await expect.poll(proseText).toContain('См.')
 
-    // чистое состояние: клик по капсуле, затем Backspace удаляет её целиком
-    // одним нажатием (без распаковки в сырой текст [[...]])
     await page.goto(`/canvas/${ids.canvasId}`)
     const sheet3 = await openEditor(page, TITLE_A)
     const box3 = await chip(sheet3).boundingBox()
@@ -225,8 +220,6 @@ test.describe('note editor: переходы по [[wikilink]]', () => {
     await expect.poll(proseText).not.toContain('[[')
     await expect.poll(proseText).toContain('См.')
 
-    // заметка общая для всего файла: перезагрузка сбрасывает несохранённый
-    // черновик, затем возвращаем исходное тело через API
     await page.goto(`/canvas/${ids.canvasId}`)
     await request.put(`${API_BASE}/notes/${ids.noteA}/body`, {
       headers: authHeaders(),

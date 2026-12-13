@@ -55,8 +55,6 @@ function carriesMark(node: ProseMirrorNode, markName: string): boolean {
   return node.isText && node.marks.some((mark) => mark.type.name === markName)
 }
 
-// A marker atom closes every active mark and reopens none, so it may only sit at
-// a gap where no mark continues across it — otherwise the run would split.
 function gapIsSafe(left: ProseMirrorNode, right: ProseMirrorNode): boolean {
   return !left.marks.some((mark) =>
     right.marks.some((other) => other.type === mark.type && attrsEqual(mark.attrs, other.attrs))

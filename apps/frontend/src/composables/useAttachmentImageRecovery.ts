@@ -5,23 +5,11 @@ import type { Attachment } from '@/api/types'
 import { attachmentUrlPath } from '@/lib/attachmentUsage'
 
 export interface AttachmentImageRecoveryOptions {
-  /** Список вложений заметки — по нему находится id для переподписи. */
   attachments: Ref<Attachment[]>
-  /** Редактор, чьи image-узлы нужно переписать на свежий src. */
   editor: Ref<Editor | null>
-  /**
-   * Вызывается после успешной переподписи: `staleUrl` — то, что было в src,
-   * `freshUrl` — свежий presigned URL. Здесь синхронизируется baseline, чтобы
-   * заметка не пометилась изменённой.
-   */
   onRefreshed?: (staleUrl: string, freshUrl: string) => void
 }
 
-/**
- * Восстановление картинок с истёкшим presigned-URL (403 → браузер показывает
- * alt-текст вместо изображения). Один путь переподписывается максимум один раз
- * за жизнь компонента, поэтому повторные ошибки не уходят в цикл запросов.
- */
 export function useAttachmentImageRecovery(options: AttachmentImageRecoveryOptions) {
   const refreshedPaths = new Set<string>()
 
@@ -39,9 +27,7 @@ export function useAttachmentImageRecovery(options: AttachmentImageRecoveryOptio
       const refreshed = await attachmentsApi.getUrl(attachment.id)
       patchImageSrc(options.editor.value, target, refreshed.url)
       options.onRefreshed?.(src, refreshed.url)
-    } catch {
-      // свежую ссылку получить не удалось — путь уже помечен, повтора не будет
-    }
+    } catch {}
   }
 
   function reset(): void {
@@ -51,7 +37,6 @@ export function useAttachmentImageRecovery(options: AttachmentImageRecoveryOptio
   return { recover, reset }
 }
 
-/** Переписывает src у всех image-узлов редактора, чей path совпал с `target`. */
 function patchImageSrc(editor: Editor | null, target: string, freshUrl: string): void {
   if (!editor || editor.isDestroyed) return
 

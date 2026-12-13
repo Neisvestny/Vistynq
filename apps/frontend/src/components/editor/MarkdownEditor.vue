@@ -209,7 +209,6 @@ watch(
     if (!instance) return
     syncMarkerNodes(instance)
     syncLinkStatuses(instance)
-    // error не всплывает — ловим в capture-фазе на контенте редактора
     instance.view.dom.addEventListener('error', onImageError, true)
     emit('ready', instance)
   },
@@ -419,10 +418,6 @@ watch([() => props.noteCandidates, () => props.canvasId], () => syncLinkStatuses
 </style>
 
 <style>
-/* Собственная каретка у капсулы-ссылки: Chrome не рисует нативную каретку
-   на границе элементов рядом с contenteditable=false капсулой (конец строки
-   после капсулы, начало строки перед ней). Виджет-декорация .wiki-link-caret
-   рисует полоску курсора, а нативная каретка в этот момент скрывается. */
 .note-editor__prose:has(.wiki-link-caret) {
   caret-color: transparent;
 }
@@ -459,7 +454,6 @@ watch([() => props.noteCandidates, () => props.canvasId], () => syncLinkStatuses
   }
 }
 
-/* Common faint styling for syntax decorations — shown on every line in edit mode. */
 .markdown-editor:not(.markdown-editor--readonly)
   .note-editor__prose
   :is(strong, em, s, code:not(pre code), .md-linksrc)::before,
@@ -478,7 +472,6 @@ watch([() => props.noteCandidates, () => props.canvasId], () => syncLinkStatuses
   pointer-events: none;
 }
 
-/* Real syntax marker atoms: heading hash characters and inline emphasis characters. */
 .markdown-editor:not(.markdown-editor--readonly) .note-editor__prose .md-marker {
   color: var(--color-text-faint);
   font-weight: 400;
@@ -491,8 +484,6 @@ watch([() => props.noteCandidates, () => props.canvasId], () => syncLinkStatuses
   display: none;
 }
 
-/* Fallback syntax pseudos for mark runs that have no marker atoms
-   (nested or overlapping marks, links). */
 .markdown-editor:not(.markdown-editor--readonly) .note-editor__prose strong::before,
 .markdown-editor:not(.markdown-editor--readonly) .note-editor__prose strong::after {
   content: '**';
@@ -530,7 +521,6 @@ watch([() => props.noteCandidates, () => props.canvasId], () => syncLinkStatuses
   content: none;
 }
 
-/* The marker atoms replace these pseudos wherever they are present. */
 .markdown-editor .note-editor__prose [data-md-marker][data-mark='bold'] + strong::before,
 .markdown-editor .note-editor__prose [data-md-marker][data-mark='bold'] + a strong::before,
 .markdown-editor .note-editor__prose strong:has(+ [data-md-marker][data-mark='bold'])::after,

@@ -105,7 +105,6 @@ describe('WikiLink: клик по капсуле ставит курсор ря�
     return count
   }
 
-  // jsdom без layout: подменяем rect капсулы (левая граница 100, ширина 60)
   function stubChipRect(editor: Editor): void {
     const el = document.createElement('span')
     el.getBoundingClientRect = () =>
@@ -279,8 +278,6 @@ describe('WikiLink: каретка у капсулы (виджет-декора�
     return editor.view.dom.querySelector('.wiki-link-caret')
   }
 
-  /** Рядом с contenteditable=false капсулой PM вставляет нулевой хак
-   *  `<img class="ProseMirror-separator">` (Chrome) — пропускаем его. */
   function nextSignificant(el: Element | null): Element | null {
     let node = el?.nextElementSibling ?? null
     while (node && node.classList.contains('ProseMirror-separator')) {
