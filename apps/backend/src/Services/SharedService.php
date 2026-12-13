@@ -25,6 +25,7 @@ final class SharedService
         private readonly MarkdownRenderer $renderer,
         private readonly AttachmentRepositoryInterface $attachments,
         private readonly StorageService $storage,
+        private readonly AttachmentUrlRewriter $urlRewriter,
     ) {
     }
 
@@ -90,13 +91,15 @@ final class SharedService
             $this->notes->findTags($noteId),
         ));
         $bodyMd = (string) $row['body_md'];
-        $resolved = $this->resolvePublicTargets($canvasId, $this->renderer->extractTargets($bodyMd));
 
         $attachments = [];
         foreach ($this->attachments->findByNoteId($noteId) as $attachmentRow) {
             $url = $this->storage->url((string) $attachmentRow['s3_key'])['url'];
             $attachments[] = Attachment::fromRow($attachmentRow)->toArray($url);
         }
+
+        $bodyMd = $this->urlRewriter->rewrite($bodyMd, $attachments);
+        $resolved = $this->resolvePublicTargets($canvasId, $this->renderer->extractTargets($bodyMd));
 
         return [
 

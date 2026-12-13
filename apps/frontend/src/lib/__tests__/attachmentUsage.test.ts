@@ -3,6 +3,7 @@ import {
   attachmentUrlPath,
   isAttachmentUsed,
   removeMarkdownLinksTo,
+  replaceAttachmentUrl,
   sameAttachmentUrl,
 } from '../attachmentUsage'
 
@@ -60,6 +61,43 @@ describe('isAttachmentUsed', () => {
     expect(isAttachmentUsed({ url: URL_A }, '')).toBe(false)
     expect(isAttachmentUsed({ url: URL_A }, null)).toBe(false)
     expect(isAttachmentUsed({ url: URL_A }, undefined)).toBe(false)
+  })
+})
+
+describe('replaceAttachmentUrl', () => {
+  it('подменяет destination у картинки на свежий presigned-URL', () => {
+    const body = `До\n\n![aaa.png](${URL_A}?sig=old)\n\nКонец`
+    const result = replaceAttachmentUrl(body, `${URL_A}?sig=old`, `${URL_A}?sig=new`)
+
+    expect(result).toBe(`До\n\n![aaa.png](${URL_A}?sig=new)\n\nКонец`)
+  })
+
+  it('подменяет и обычную ссылку, сохраняя заголовок', () => {
+    const body = `[файл](${URL_A}?sig=old "подпись")`
+    const result = replaceAttachmentUrl(body, `${URL_A}?sig=old`, `${URL_A}?sig=new`)
+
+    expect(result).toBe(`[файл](${URL_A}?sig=new "подпись")`)
+  })
+
+  it('совпадение по path: подпись в запросе может отличаться', () => {
+    const body = `![aaa.png](${URL_A}?X-Amz-Signature=stale)`
+    const result = replaceAttachmentUrl(body, `${URL_A}?X-Amz-Signature=other`, `${URL_A}?fresh=1`)
+
+    expect(result).toBe(`![aaa.png](${URL_A}?fresh=1)`)
+  })
+
+  it('чужие ссылки и внешние URL не трогает', () => {
+    const body = `![bbb.png](${URL_B}?sig=1)\n\n[сайт](https://example.com/page?x=1)`
+    const result = replaceAttachmentUrl(body, `${URL_A}?sig=old`, `${URL_A}?sig=new`)
+
+    expect(result).toBe(body)
+  })
+
+  it('без совпадений или с пустым URL возвращает исходный текст', () => {
+    const body = `![bbb.png](${URL_B}?sig=1)`
+    expect(replaceAttachmentUrl(body, '', `${URL_A}?sig=new`)).toBe(body)
+    expect(replaceAttachmentUrl(body, URL_A, `${URL_A}?sig=new`)).toBe(body)
+    expect(replaceAttachmentUrl('', URL_A, `${URL_A}?sig=new`)).toBe('')
   })
 })
 

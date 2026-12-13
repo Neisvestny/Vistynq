@@ -26,6 +26,7 @@ final class NoteService
         private readonly Database $db,
         private readonly AttachmentRepositoryInterface $attachments,
         private readonly StorageService $storage,
+        private readonly AttachmentUrlRewriter $urlRewriter,
     ) {
     }
 
@@ -122,11 +123,12 @@ final class NoteService
     public function get(string $noteId, ?string $userId): array
     {
         $ctx = $this->access->getNoteContext($noteId, $userId);
+        $payloads = $this->attachmentPayloads($noteId);
 
         return Note::fromRow($ctx['note'], $this->tagIds($noteId))->toDetailArray(
-            (string) $ctx['note']['body_md'],
+            $this->urlRewriter->rewrite((string) $ctx['note']['body_md'], $payloads),
             $this->access->describeNoteRole($ctx),
-            $this->attachmentPayloads($noteId),
+            $payloads,
             self::authorDisplayName($ctx['note']),
             $this->authorAvatarUrl($ctx['note']),
         );
@@ -350,11 +352,12 @@ final class NoteService
     private function detail(string $noteId, ?string $userId): array
     {
         $ctx = $this->access->getNoteContext($noteId, $userId);
+        $payloads = $this->attachmentPayloads($noteId);
 
         return Note::fromRow($ctx['note'], $this->tagIds($noteId))->toDetailArray(
-            (string) $ctx['note']['body_md'],
+            $this->urlRewriter->rewrite((string) $ctx['note']['body_md'], $payloads),
             $this->access->describeNoteRole($ctx),
-            $this->attachmentPayloads($noteId),
+            $payloads,
             self::authorDisplayName($ctx['note']),
             $this->authorAvatarUrl($ctx['note']),
         );

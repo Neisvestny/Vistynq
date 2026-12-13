@@ -56,6 +56,7 @@ const emit = defineEmits<{
   ready: [editor: Editor]
   'files-drop': [payload: { files: File[]; pos: number | null }]
   'open-link': [payload: { noteId: string }]
+  'image-error': [src: string]
 }>()
 
 const { t } = useI18n()
@@ -208,10 +209,19 @@ watch(
     if (!instance) return
     syncMarkerNodes(instance)
     syncLinkStatuses(instance)
+    // error не всплывает — ловим в capture-фазе на контенте редактора
+    instance.view.dom.addEventListener('error', onImageError, true)
     emit('ready', instance)
   },
   { immediate: true, flush: 'post' }
 )
+
+function onImageError(event: Event): void {
+  const target = event.target
+  if (!(target instanceof HTMLImageElement)) return
+  const src = target.getAttribute('src')
+  if (src !== null && src !== '') emit('image-error', src)
+}
 
 watch(
   () => props.editable,

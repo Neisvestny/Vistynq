@@ -76,3 +76,39 @@ describe('MarkdownEditor: фантомные изменения при выде�
     expect(editor.getMarkdown()).not.toBe(before)
   })
 })
+
+describe('MarkdownEditor: ошибка загрузки картинки', () => {
+  const URL_STALE = 'https://cdn.example/canvases/c1/notes/n1/pic.png?sig=expired'
+
+  function image(w: VueWrapper): HTMLImageElement | null {
+    const found = w.find<HTMLImageElement>('.markdown-editor__content img')
+    return found.exists() ? found.element : null
+  }
+
+  it('error на <img> эмитит image-error с исходным src', async () => {
+    const w = await mountEditor(`![pic.png](${URL_STALE})`, true)
+
+    const el = image(w)
+    expect(el, 'картинка отрендерена в DOM').not.toBeNull()
+    el!.dispatchEvent(new Event('error'))
+
+    expect(w.emitted('image-error')).toEqual([[URL_STALE]])
+  })
+
+  it('в read-only ошибка тоже эмитится — попап только для чтения чинится так же', async () => {
+    const w = await mountEditor(`![pic.png](${URL_STALE})`, false)
+
+    image(w)!.dispatchEvent(new Event('error'))
+
+    expect(w.emitted('image-error')).toEqual([[URL_STALE]])
+  })
+
+  it('ошибка не на картинке не эмитится', async () => {
+    const w = await mountEditor('Просто текст', true)
+
+    const prose = document.querySelector('.markdown-editor__content .ProseMirror')
+    prose!.dispatchEvent(new Event('error'))
+
+    expect(w.emitted('image-error')).toBeUndefined()
+  })
+})

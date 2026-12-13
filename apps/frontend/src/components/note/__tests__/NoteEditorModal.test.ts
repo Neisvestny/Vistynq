@@ -7,6 +7,7 @@ import { attachmentsApi } from '@/api/attachments'
 import { notesApi } from '@/api/notes'
 import { notify } from '@/api/notify'
 import MarkdownEditor from '@/components/editor/MarkdownEditor.vue'
+import NoteFilesSection from '../NoteFilesSection.vue'
 import { useCanvasStore } from '@/stores/canvas'
 import { useNotesStore } from '@/stores/notes'
 import { createTestI18n } from '@/test/i18n'
@@ -573,5 +574,104 @@ describe('NoteEditorModal: импортированные файлы', () => {
     await flushPromises()
 
     expect(attachmentsApi.remove).toHaveBeenCalledWith('att-new')
+  })
+})
+
+describe('NoteEditorModal: переподпись истёкших ссылок на картинки', () => {
+  const STALE = `https://cdn.example/canvases/c1/notes/${ID_A}/pic.png?sig=expired`
+  const FRESH = `https://cdn.example/canvases/c1/notes/${ID_A}/pic.png?sig=fresh`
+
+  function imageAttachment(): Attachment {
+    return {
+      id: 'att-img',
+      noteId: ID_A,
+      kind: 'image',
+      filename: 'pic.png',
+      mime: 'image/png',
+      sizeBytes: 1024,
+      width: 10,
+      height: 10,
+      url: STALE,
+    }
+  }
+
+  async function mountWithStaleImage(): Promise<VueWrapper> {
+    const att = imageAttachment()
+    getNote.mockImplementation(() =>
+      Promise.resolve({
+        ...NOTES[ID_A],
+        bodyMd: `До\n\n![pic.png](${STALE})\n\nПосле`,
+        attachments: [att],
+      })
+    )
+    vi.mocked(attachmentsApi.getUrl).mockResolvedValue({ url: FRESH, expiresIn: 3600 })
+    return mountModal(ID_A)
+  }
+
+  function editorStub(w: VueWrapper) {
+    return w.findComponent(MarkdownEditor)
+  }
+
+  it('ошибка картинки в редакторе: getUrl по вложению, список файлов обновлён', async () => {
+    const w = await mountWithStaleImage()
+
+    editorStub(w).vm.$emit('image-error', STALE)
+    await flushPromises()
+
+    expect(attachmentsApi.getUrl).toHaveBeenCalledTimes(1)
+    expect(attachmentsApi.getUrl).toHaveBeenCalledWith('att-img')
+
+    const files = w.findComponent(NoteFilesSection).props('attachments') as Attachment[]
+    expect(files[0]?.url, 'в списке файлов свежая подпись').toBe(FRESH)
+  })
+
+  it('повторная ошибка того же пути не уходит в цикл запросов', async () => {
+    const w = await mountWithStaleImage()
+
+    editorStub(w).vm.$emit('image-error', STALE)
+    await flushPromises()
+    editorStub(w).vm.$emit('image-error', STALE)
+    editorStub(w).vm.$emit('image-error', FRESH)
+    await flushPromises()
+
+    expect(attachmentsApi.getUrl).toHaveBeenCalledTimes(1)
+  })
+
+  it('после переподписи baseline синхронизирован — «несохранённых изменений» нет', async () => {
+    const w = await mountWithStaleImage()
+    const freshBody = `До\n\n![pic.png](${FRESH})\n\nПосле\n`
+
+    // как в проде: редактор эмитит update:modelValue внутри обработки image-error
+    editorStub(w).vm.$emit('image-error', STALE)
+    editorStub(w).vm.$emit('update:modelValue', freshBody)
+    await flushPromises()
+
+    expect(visibleText(), 'переподпись не должна выглядеть как правка заметки').not.toContain(
+      'Есть несохранённые изменения'
+    )
+    expect(visibleText()).not.toContain('Не сохранено')
+    expect(dialogButton('Сохранить')!.disabled, 'нечего сохранять').toBe(true)
+  })
+
+  it('ошибка картинки в списке файлов проходит через тот же guard', async () => {
+    const w = await mountWithStaleImage()
+    const files = w.findComponent(NoteFilesSection)
+
+    files.vm.$emit('mediaError', imageAttachment())
+    await flushPromises()
+    files.vm.$emit('mediaError', imageAttachment())
+    await flushPromises()
+
+    expect(attachmentsApi.getUrl).toHaveBeenCalledTimes(1)
+    expect((files.props('attachments') as Attachment[])[0]?.url).toBe(FRESH)
+  })
+
+  it('неизвестный src (вне вложений) игнорируется', async () => {
+    const w = await mountWithStaleImage()
+
+    editorStub(w).vm.$emit('image-error', 'https://cdn.example/elsewhere/other.png?sig=1')
+    await flushPromises()
+
+    expect(attachmentsApi.getUrl).not.toHaveBeenCalled()
   })
 })

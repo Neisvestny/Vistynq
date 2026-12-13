@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, ref, shallowRef, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import type { Editor } from '@tiptap/vue-3'
 import type { Fragment } from '@tiptap/pm/model'
@@ -28,10 +28,16 @@ import {
   type SavePlan,
 } from '@/composables/useNoteDraft'
 import { useAccessGuard } from '@/composables/useAccessGuard'
+import { useAttachmentImageRecovery } from '@/composables/useAttachmentImageRecovery'
 import { useNoteNavigation } from '@/composables/useNoteNavigation'
 import { useCanvasStore } from '@/stores/canvas'
 import { useNotesStore } from '@/stores/notes'
-import { attachmentUrlPath, isAttachmentUsed, removeMarkdownLinksTo } from '@/lib/attachmentUsage'
+import {
+  attachmentUrlPath,
+  isAttachmentUsed,
+  removeMarkdownLinksTo,
+  replaceAttachmentUrl,
+} from '@/lib/attachmentUsage'
 import { matchesImageMime } from '@/lib/fileType'
 import { resolveWikiLinkTarget } from '@/lib/wikiLinkTarget'
 
@@ -62,7 +68,7 @@ const loadError = ref<ApiError | null>(null)
 const saveError = ref(false)
 const attachments = ref<Attachment[]>([])
 const pendingUploads = ref<PendingUpload[]>([])
-const editorRef = ref<Editor | null>(null)
+const editorRef = shallowRef<Editor | null>(null)
 const titleInputRef = ref<HTMLInputElement | null>(null)
 let requestSeq = 0
 const discardOpen = ref(false)
@@ -76,6 +82,23 @@ const IMAGE_MAX_BYTES = 5 * 1024 * 1024
 const TEXT_IMPORT_MAX_BYTES = 1024 * 1024
 const IMAGE_EXTS = ['png', 'jpg', 'jpeg', 'gif', 'webp']
 const TEXT_EXTS = ['md', 'txt']
+
+const imageRecovery = useAttachmentImageRecovery({
+  attachments,
+  editor: editorRef,
+  onRefreshed: (staleUrl, freshUrl) => {
+    const stalePath = attachmentUrlPath(staleUrl)
+    attachments.value = attachments.value.map((candidate) =>
+      attachmentUrlPath(candidate.url) === stalePath ? { ...candidate, url: freshUrl } : candidate
+    )
+    // редактор уже переписал src и продемитил update:modelValue — подтягиваем
+    // baseline, чтобы переподпись не выглядела как «есть несохранённые изменения»
+    baseline.value = {
+      ...baseline.value,
+      bodyMd: replaceAttachmentUrl(baseline.value.bodyMd, staleUrl, freshUrl),
+    }
+  },
+})
 
 type SaveStatus = 'loading' | 'load-error' | 'saving' | 'save-error' | 'dirty' | 'saved'
 
@@ -200,6 +223,7 @@ watch(
     draft.value = emptyDraft()
     baseline.value = emptyDraft()
     attachments.value = []
+    imageRecovery.reset()
     pendingUploads.value = []
     loadError.value = null
     saveError.value = false
@@ -637,12 +661,11 @@ function dismissPendingUpload(id: string): void {
 }
 
 async function onMediaError(attachment: Attachment): Promise<void> {
-  try {
-    const refreshed = await attachmentsApi.getUrl(attachment.id)
-    attachments.value = attachments.value.map((a) =>
-      a.id === attachment.id ? { ...a, url: refreshed.url } : a
-    )
-  } catch {}
+  await imageRecovery.recover(attachment.url)
+}
+
+async function onEditorImageError(src: string): Promise<void> {
+  await imageRecovery.recover(src)
 }
 </script>
 
@@ -743,6 +766,7 @@ async function onMediaError(attachment: Attachment): Promise<void> {
             @ready="onEditorReady"
             @files-drop="handleEditorFilesDrop"
             @open-link="onOpenLink"
+            @image-error="onEditorImageError"
           />
         </section>
 

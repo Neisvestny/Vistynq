@@ -1,6 +1,7 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue'
+import { computed, ref, shallowRef, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
+import type { Editor } from '@tiptap/vue-3'
 import { AlertCircle, Loader2 } from '@lucide/vue'
 import { ApiError } from '@/api/http'
 import { notify } from '@/api/notify'
@@ -11,6 +12,7 @@ import NoteEditorDialog from '@/components/note/NoteEditorDialog.vue'
 import NoteSummary from '@/components/note/NoteSummary.vue'
 import UiBadge from '@/components/ui/UiBadge.vue'
 import UiButton from '@/components/ui/UiButton.vue'
+import { useAttachmentImageRecovery } from '@/composables/useAttachmentImageRecovery'
 import { useNoteNavigation } from '@/composables/useNoteNavigation'
 import { resolveWikiLinkTarget } from '@/lib/wikiLinkTarget'
 import { useCanvasStore } from '@/stores/canvas'
@@ -37,8 +39,24 @@ const canGoBack = navigation.canGoBack
 const loading = ref(false)
 const loadError = ref<ApiError | null>(null)
 const data = ref<SharedNoteResponse | null>(null)
+const editorRef = shallowRef<Editor | null>(null)
 let requestSeq = 0
 let internalNoteChange = false
+
+const sharedAttachments = computed(() => data.value?.note.attachments ?? [])
+
+const imageRecovery = useAttachmentImageRecovery({
+  attachments: sharedAttachments,
+  editor: editorRef,
+})
+
+function onEditorReady(editor: Editor): void {
+  editorRef.value = editor
+}
+
+async function onEditorImageError(src: string): Promise<void> {
+  await imageRecovery.recover(src)
+}
 
 const tags = computed(() => canvasStore.tags)
 
@@ -51,6 +69,8 @@ async function load(noteId: string): Promise<void> {
   loading.value = true
   loadError.value = null
   data.value = null
+  editorRef.value = null
+  imageRecovery.reset()
   try {
     const next = await sharedApi.note(props.slug, noteId)
     if (sequence !== requestSeq) return
@@ -168,7 +188,9 @@ function onOpenLink(payload: { noteId: string }): void {
             :note-candidates="noteCandidates"
             :current-note-id="data.note.id"
             :canvas-id="null"
+            @ready="onEditorReady"
             @open-link="onOpenLink"
+            @image-error="onEditorImageError"
           />
         </section>
       </div>

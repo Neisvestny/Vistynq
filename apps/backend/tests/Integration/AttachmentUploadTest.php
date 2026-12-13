@@ -192,6 +192,104 @@ final class AttachmentUploadTest extends IntegrationTestCase
         )), 'unknown attachment');
     }
 
+    public function testNoteDetailResignsStaleAttachmentUrlsInBody(): void
+    {
+        $attachment = $this->json($this->upload($this->noteId, $this->ownerId, $this->png(), 'a.png'));
+        $freshUrl = (string) $attachment['url'];
+        $staleUrl = $this->staleVariant($freshUrl);
+
+        $put = $this->noteController->updateBody($this->request(
+            'PUT',
+            "/api/v1/notes/{$this->noteId}/body",
+            ['id' => $this->noteId],
+            ['bodyMd' => "Схема\n\n![a.png]({$staleUrl})\n"],
+            [],
+            [],
+            $this->ownerId,
+        ));
+        $this->assertSame(200, $put->status());
+
+        $response = $this->noteController->show($this->request(
+            'GET',
+            "/api/v1/notes/{$this->noteId}",
+            ['id' => $this->noteId],
+            null,
+            [],
+            [],
+            $this->ownerId,
+        ));
+
+        $this->assertSame(200, $response->status());
+        $detail = $this->json($response);
+        $bodyMd = (string) $detail['bodyMd'];
+        $destination = $this->markdownDestination($bodyMd);
+
+        // подпись и X-Amz-Date генерируются заново при каждом чтении — сравниваем path
+        $this->assertSame($this->urlPath($freshUrl), $this->urlPath($destination), 'устаревшая подпись заменена свежей');
+        $this->assertStringContainsString('X-Amz-Signature=', $destination);
+        $this->assertStringNotContainsString('Signature=stale', $bodyMd);
+        $this->assertStringNotContainsString('20200101T000000Z', $bodyMd);
+        $this->assertSame($this->png(), $this->download($destination), 'переподписанная ссылка открывается');
+        $this->assertSame($this->png(), $this->download($freshUrl), 'исходная ссылка ещё жива');
+    }
+
+    public function testNoteDetailKeepsExternalLinksInBody(): void
+    {
+        $bodyMd = "[сайт](https://example.com/page?a=1) и ![нет](https://cdn.example.com/x.png)\n";
+
+        $this->noteController->updateBody($this->request(
+            'PUT',
+            "/api/v1/notes/{$this->noteId}/body",
+            ['id' => $this->noteId],
+            ['bodyMd' => $bodyMd],
+            [],
+            [],
+            $this->ownerId,
+        ));
+
+        $response = $this->noteController->show($this->request(
+            'GET',
+            "/api/v1/notes/{$this->noteId}",
+            ['id' => $this->noteId],
+            null,
+            [],
+            [],
+            $this->ownerId,
+        ));
+
+        $this->assertSame($bodyMd, $this->json($response)['bodyMd'], 'чужие ссылки не трогаются');
+    }
+
+    /** Превращает свежий presigned URL в «просроченный»: та же path, другая подпись и дата. */
+    private function staleVariant(string $url): string
+    {
+        $parts = parse_url($url);
+        $query = [];
+        parse_str((string) ($parts['query'] ?? ''), $query);
+        $query['X-Amz-Date'] = '20200101T000000Z';
+        $query['X-Amz-Signature'] = 'stale';
+
+        return ($parts['scheme'] ?? 'https') . '://' . ($parts['host'] ?? '') . ($parts['path'] ?? '')
+            . '?' . http_build_query($query);
+    }
+
+    /** Destination единственной markdown-картинки в теле заметки. */
+    private function markdownDestination(string $bodyMd): string
+    {
+        $matched = preg_match('/!\[[^\]]*\]\(([^)\s]+)\)/', $bodyMd, $matches);
+        $this->assertSame(1, $matched, 'в теле есть картинка');
+
+        return (string) ($matches[1] ?? '');
+    }
+
+    /** Scheme+host+path presigned-URL без query: подпись и дата меняются при каждой переподписи. */
+    private function urlPath(string $url): string
+    {
+        $parts = parse_url($url);
+
+        return ($parts['scheme'] ?? '') . '://' . ($parts['host'] ?? '') . ($parts['path'] ?? '');
+    }
+
     private function upload(string $noteId, string $userId, string $content, string $name): Response
     {
         return $this->attachmentController->uploadNote($this->requestWithFile(

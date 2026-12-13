@@ -145,6 +145,51 @@ final class SharedAccessTest extends IntegrationTestCase
         $this->assertSame(200, $response->status());
     }
 
+    public function testSharedNoteResignsStaleAttachmentUrls(): void
+    {
+        $this->requireStorage();
+        $attachments = $this->service(\Vistynq\Controllers\AttachmentController::class);
+
+        $png = (string) base64_decode(
+            'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==',
+            true,
+        );
+        $upload = $attachments->uploadNote($this->requestWithFile(
+            'POST',
+            "/api/v1/notes/{$this->notePublicId}/attachments",
+            ['id' => $this->notePublicId],
+            $this->uploadedFile($png, 'a.png'),
+            $this->ownerId,
+        ));
+        $this->assertSame(201, $upload->status());
+        $freshUrl = (string) $this->json($upload)['url'];
+
+        $stale = preg_replace('/X-Amz-Date=[^&]+/', 'X-Amz-Date=20200101T000000Z', $freshUrl);
+        $stale = (string) preg_replace('/X-Amz-Signature=[^&]+/', 'X-Amz-Signature=stale', (string) $stale);
+        $this->db->pdo()->prepare('UPDATE notes SET body_md = :body WHERE id = :id')->execute([
+            'id' => $this->notePublicId,
+            'body' => "![a.png]({$stale})\n",
+        ]);
+
+        $response = $this->shared->note($this->request(
+            'GET',
+            "/api/v1/shared/canvases/{$this->slug}/notes/{$this->notePublicId}",
+            ['slug' => $this->slug, 'noteId' => $this->notePublicId],
+        ));
+
+        $this->assertSame(200, $response->status());
+        $data = $this->json($response);
+
+        $bodyMd = (string) $data['note']['bodyMd'];
+        $destination = $this->markdownDestination($bodyMd);
+
+        // подпись и X-Amz-Date генерируются заново при каждом чтении — сравниваем path
+        $this->assertSame($this->urlPath($freshUrl), $this->urlPath($destination), 'bodyMd переподписан');
+        $this->assertStringContainsString('X-Amz-Signature=', $destination);
+        $this->assertStringNotContainsString('Signature=stale', $bodyMd);
+        $this->assertStringNotContainsString('Signature=stale', (string) $data['bodyHtml'], 'bodyHtml рендерится из переписанного bodyMd');
+    }
+
     public function testNoteRendersMarkdownAndOnlyPublicWikilinks(): void
     {
         $response = $this->shared->note($this->request(
@@ -188,6 +233,23 @@ final class SharedAccessTest extends IntegrationTestCase
                 ['slug' => $this->slug, 'noteId' => $noteId],
             )), 'note ' . $noteId);
         }
+    }
+
+    /** Destination единственной markdown-картинки в теле заметки. */
+    private function markdownDestination(string $bodyMd): string
+    {
+        $matched = preg_match('/!\[[^\]]*\]\(([^)\s]+)\)/', $bodyMd, $matches);
+        $this->assertSame(1, $matched, 'в теле есть картинка');
+
+        return (string) ($matches[1] ?? '');
+    }
+
+    /** Scheme+host+path presigned-URL без query: подпись и дата меняются при каждой переподписи. */
+    private function urlPath(string $url): string
+    {
+        $parts = parse_url($url);
+
+        return ($parts['scheme'] ?? '') . '://' . ($parts['host'] ?? '') . ($parts['path'] ?? '');
     }
 
     private function canvasSlug(): string
