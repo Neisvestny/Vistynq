@@ -5,7 +5,14 @@ import type { Ref } from 'vue'
 import type { LinkTargetStatus } from '@/api/notes'
 import { isHistoryTransaction } from '@tiptap/pm/history'
 import type { Node as ProseMirrorNode } from '@tiptap/pm/model'
-import { Plugin, type EditorState, type Transaction } from '@tiptap/pm/state'
+import {
+  Plugin,
+  Selection,
+  TextSelection,
+  type EditorState,
+  type Transaction,
+} from '@tiptap/pm/state'
+import { Decoration, DecorationSet, type EditorView } from '@tiptap/pm/view'
 import WikiLinkChip from './WikiLinkChip.vue'
 
 export interface WikiLinkAttrs {
@@ -26,6 +33,32 @@ declare module '@tiptap/core' {
 }
 
 const WIKI_LINK_INPUT_RE = /^\[\[([^[\]|]+)(?:\|([^\]]+))?\]\]$/
+
+/**
+ * Клик по капсуле-ссылке: вместо выделения капсулы целиком (NodeSelection,
+ * из-за которого набор текста уничтожает ссылку) ставит курсор сразу ПОСЛЕ
+ * неё — так клик в конец строки с капсулой всегда попадает в конец строки.
+ *
+ * Модификаторные клики (Ctrl — переход по ссылке, Shift — расширение выделения)
+ * и read-only режим пропускаются: работает поведение по умолчанию.
+ *
+ * @returns true, если клик обработан и курсор установлен
+ */
+export function handleWikiLinkChipClick(
+  view: EditorView,
+  node: ProseMirrorNode | null | undefined,
+  nodePos: number,
+  event: MouseEvent
+): boolean {
+  if (!node || node.type.name !== 'wikiLink') return false
+  if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return false
+  if (!view.editable) return false
+  const target = nodePos + node.nodeSize
+  const selection = Selection.near(view.state.doc.resolve(target))
+  view.dispatch(view.state.tr.setSelection(selection).setMeta('pointer', true))
+  view.focus()
+  return true
+}
 
 interface WikiLinkMatch {
   from: number
@@ -143,8 +176,50 @@ export const WikiLink = Node.create<WikiLinkOptions>({
       return tr
     }
 
+    /**
+     * Собственная каретка у капсулы: Chrome не рисует нативную каретку на
+     * границе элементов там, где рядом нет текстового узла (за капсулой
+     * `contenteditable=false` в конце строки, перед ней в начале строки).
+     * Виджет-декорация рисует мигающую полоску на позиции курсора, а CSS
+     * скрывает нативную каретку через `caret-color: transparent`, пока
+     * виджет на экране.
+     */
+    const caretDecoration = (state: EditorState): DecorationSet | null => {
+      if (!this.editor.isEditable) return null
+      const { selection } = state
+      if (!(selection instanceof TextSelection) || !selection.empty) return null
+      const $pos = state.doc.resolve(selection.from)
+      const before = $pos.nodeBefore
+      const after = $pos.nodeAfter
+      const chipBefore = before?.type.name === 'wikiLink'
+      const chipAfter = after?.type.name === 'wikiLink'
+      // Позиция на границе элементов (рядом нет текста) — нативная каретка
+      // там не отрисовывается. Граница с текстом хотя бы с одной стороны
+      // рисуется браузером сама — виджет не нужен.
+      if (!chipBefore && !chipAfter) return null
+      if (before?.isText || after?.isText) return null
+      const dom = document.createElement('span')
+      dom.className = 'wiki-link-caret'
+      dom.setAttribute('aria-hidden', 'true')
+      // Не-редактируемый: иначе Chrome вставляет набираемый текст внутрь
+      // пустого виджета на позиции каретки, а PM откатывает такую мутацию —
+      // символы «съедаются».
+      dom.setAttribute('contenteditable', 'false')
+      return DecorationSet.create(state.doc, [
+        Decoration.widget(selection.from, dom, {
+          side: chipAfter && !chipBefore ? -1 : 1,
+          raw: true,
+        }),
+      ])
+    }
+
     return [
       new Plugin({
+        props: {
+          handleClickOn: (view, _pos, node, nodePos, event) =>
+            handleWikiLinkChipClick(view, node, nodePos, event),
+          decorations: (state) => caretDecoration(state),
+        },
         appendTransaction: (transactions, _oldState, newState) =>
           toTransaction(transactions, newState),
       }),

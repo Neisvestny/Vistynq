@@ -54,17 +54,17 @@ function runStart(entries: ChildEntry[], end: number, type: MarkType): number {
   return start
 }
 
-function unpackWikiLink(view: EditorView, $from: ResolvedPos): boolean {
+/**
+ * Backspace сразу после капсулы-ссылки: удаляет капсулу целиком
+ * одним нажатием (как один объект), не распаковывая её в сырой текст [[...]].
+ */
+function deleteWikiLinkBefore(view: EditorView, $from: ResolvedPos): boolean {
   const node = $from.nodeBefore
   if (!node || node.type.name !== 'wikiLink') return false
-  const noteId = String(node.attrs.noteId ?? '').trim()
-  if (!noteId) return false
-  const label = String(node.attrs.label ?? '').trim() || noteId
-  const text = label === noteId ? `[[${noteId}]]` : `[[${noteId}|${label}]]`
   const from = $from.pos - node.nodeSize
   const tr = view.state.tr
-  tr.replaceWith(from, $from.pos, view.state.schema.text(text, node.marks))
-  tr.setSelection(TextSelection.create(tr.doc, from + Math.max(text.length - 2, 1)))
+  tr.delete(from, $from.pos)
+  tr.setSelection(TextSelection.create(tr.doc, from))
   tr.scrollIntoView()
   view.dispatch(tr)
   return true
@@ -136,7 +136,7 @@ export function handleSmartBackspace(
   const { selection } = state
   if (!(selection instanceof TextSelection) || !selection.empty) return false
   const $from = state.doc.resolve(selection.from)
-  if (unpackWikiLink(view, $from)) return true
+  if (deleteWikiLinkBefore(view, $from)) return true
   if (downgradeHeading(view, $from)) return true
   if (stripMarkBoundary(view, $from)) return true
   return false

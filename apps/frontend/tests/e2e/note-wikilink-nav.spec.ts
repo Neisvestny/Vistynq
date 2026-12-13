@@ -165,6 +165,75 @@ test.describe('note editor: переходы по [[wikilink]]', () => {
     expect(await backButton(page).count(), 'после закрытия истории нет').toBe(0)
   })
 
+  test('обычный клик по капсуле ставит курсор рядом, набор текста не уничтожает ссылку', async ({
+    page,
+    context,
+    request,
+  }) => {
+    await loginViaApi(context)
+    const ids = await ensureNotes(request)
+
+    const proseText = (): Promise<string> =>
+      page.evaluate(() => document.querySelector('.note-editor__prose')?.textContent ?? '')
+
+    await page.goto(`/canvas/${ids.canvasId}`)
+    const sheet = await openEditor(page, TITLE_A)
+    const box = await chip(sheet).boundingBox()
+    expect(box, 'у капсулы должен быть бокс').toBeTruthy()
+
+    // клик по правой половине капсулы → курсор после неё, капсула не выделяется целиком
+    await page.mouse.click(box!.x + box!.width * 0.75, box!.y + box!.height / 2)
+    await expect(sheet.locator('.note-editor__prose .ProseMirror-selectednode')).toHaveCount(0)
+    // курсор после капсулы: нативная каретка не рисуется — видна своя (виджет)
+    await expect(sheet.locator('.note-editor__prose .wiki-link-caret')).toHaveCount(1)
+    await page.keyboard.type(' продолжено')
+
+    await expect(chip(sheet)).toHaveCount(1)
+    await expect(sheet.locator('.note-editor__prose .wiki-link-caret')).toHaveCount(0)
+    await expect.poll(proseText).toContain(`${TITLE_B} продолжено`)
+
+    // чистое состояние: клик по левой половине — курсор всё равно после капсулы
+    await page.goto(`/canvas/${ids.canvasId}`)
+    const sheet2 = await openEditor(page, TITLE_A)
+    const box2 = await chip(sheet2).boundingBox()
+    expect(box2, 'у капсулы должен быть бокс').toBeTruthy()
+
+    await page.mouse.click(box2!.x + box2!.width * 0.25, box2!.y + box2!.height / 2)
+    await expect(sheet2.locator('.note-editor__prose .ProseMirror-selectednode')).toHaveCount(0)
+    await expect(sheet2.locator('.note-editor__prose .wiki-link-caret')).toHaveCount(1)
+    await page.keyboard.type('Начало ')
+
+    await expect(chip(sheet2)).toHaveCount(1)
+    await expect(sheet2.locator('.note-editor__prose .wiki-link-caret')).toHaveCount(0)
+    await expect.poll(proseText).toContain(`${TITLE_B}Начало`)
+    await expect.poll(proseText).toContain('См.')
+
+    // чистое состояние: клик по капсуле, затем Backspace удаляет её целиком
+    // одним нажатием (без распаковки в сырой текст [[...]])
+    await page.goto(`/canvas/${ids.canvasId}`)
+    const sheet3 = await openEditor(page, TITLE_A)
+    const box3 = await chip(sheet3).boundingBox()
+    expect(box3, 'у капсулы должен быть бокс').toBeTruthy()
+
+    await page.mouse.click(box3!.x + box3!.width * 0.75, box3!.y + box3!.height / 2)
+    await expect(sheet3.locator('.note-editor__prose .ProseMirror-selectednode')).toHaveCount(0)
+    await expect(sheet3.locator('.note-editor__prose .wiki-link-caret')).toHaveCount(1)
+    await page.keyboard.press('Backspace')
+
+    await expect(chip(sheet3)).toHaveCount(0)
+    await expect(sheet3.locator('.note-editor__prose .wiki-link-caret')).toHaveCount(0)
+    await expect.poll(proseText).not.toContain('[[')
+    await expect.poll(proseText).toContain('См.')
+
+    // заметка общая для всего файла: перезагрузка сбрасывает несохранённый
+    // черновик, затем возвращаем исходное тело через API
+    await page.goto(`/canvas/${ids.canvasId}`)
+    await request.put(`${API_BASE}/notes/${ids.noteA}/body`, {
+      headers: authHeaders(),
+      data: { bodyMd: `См. [[${ids.noteB}|${TITLE_B}]]` },
+    })
+  })
+
   test('несохранённый черновик: «Отмена» остаётся, «Перейти без сохранения» отбрасывает правки', async ({
     page,
     context,

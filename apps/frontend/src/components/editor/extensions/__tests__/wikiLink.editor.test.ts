@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 /* eslint-disable @typescript-eslint/no-explicit-any -- TODO(R33): Tiptap node view/editor internals are untyped in tests */
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { nextTick, ref } from 'vue'
 import { Editor } from '@tiptap/core'
 import StarterKit from '@tiptap/starter-kit'
@@ -8,7 +8,7 @@ import { Markdown } from '@tiptap/markdown'
 import { mount } from '@vue/test-utils'
 import type { LinkTargetStatus } from '@/api/notes'
 import { createTestI18n } from '@/test/i18n'
-import { WikiLink } from '../WikiLink'
+import { handleWikiLinkChipClick, WikiLink } from '../WikiLink'
 import WikiLinkChip from '../WikiLinkChip.vue'
 
 const editors: Editor[] = []
@@ -80,6 +80,289 @@ describe('WikiLink editor integration', () => {
     )
     const wikiNode = editor.getJSON().content?.[0]?.content?.find((n: any) => n.type === 'wikiLink')
     expect(wikiNode?.attrs).toMatchObject({ noteId: 'n1', label: 'L' })
+  })
+})
+
+describe('WikiLink: клик по капсуле ставит курсор рядом', () => {
+  interface ChipInfo {
+    pos: number
+    size: number
+  }
+
+  function chipAt(editor: Editor): ChipInfo | null {
+    let found: ChipInfo | null = null
+    editor.state.doc.descendants((node, pos) => {
+      if (node.type.name === 'wikiLink') found = { pos, size: node.nodeSize }
+    })
+    return found
+  }
+
+  function wikiLinkCount(editor: Editor): number {
+    let count = 0
+    editor.state.doc.descendants((node) => {
+      if (node.type.name === 'wikiLink') count += 1
+    })
+    return count
+  }
+
+  // jsdom без layout: подменяем rect капсулы (левая граница 100, ширина 60)
+  function stubChipRect(editor: Editor): void {
+    const el = document.createElement('span')
+    el.getBoundingClientRect = () =>
+      ({
+        left: 100,
+        width: 60,
+        right: 160,
+        top: 0,
+        bottom: 20,
+        x: 100,
+        y: 0,
+        height: 20,
+        toJSON: () => ({}),
+      }) as DOMRect
+    vi.spyOn(editor.view, 'nodeDOM').mockReturnValue(el)
+  }
+
+  function clickAt(editor: Editor, clientX: number, init: MouseEventInit = {}): MouseEvent {
+    return new MouseEvent('click', { clientX, bubbles: true, ...init })
+  }
+
+  it('клик по правой половине — курсор после капсулы, набор текста её не уничтожает', () => {
+    const editor = createEditor('См. [[note|Имя]]')
+    const chip = chipAt(editor)
+    expect(chip).toBeTruthy()
+    stubChipRect(editor)
+
+    const handled = handleWikiLinkChipClick(
+      editor.view,
+      editor.state.doc.nodeAt(chip!.pos),
+      chip!.pos,
+      clickAt(editor, 140)
+    )
+
+    expect(handled).toBe(true)
+    expect(editor.state.selection.empty).toBe(true)
+    expect(editor.state.selection.from).toBe(chip!.pos + chip!.size)
+
+    editor.commands.insertContent('XYZ')
+
+    expect(wikiLinkCount(editor)).toBe(1)
+    expect(editor.state.doc.textContent).toBe('См. XYZ')
+  })
+
+  it('клик по левой половине — курсор всё равно после капсулы, текст вставляется после неё', () => {
+    const editor = createEditor('См. [[note|Имя]]')
+    const chip = chipAt(editor)
+    expect(chip).toBeTruthy()
+    stubChipRect(editor)
+
+    const handled = handleWikiLinkChipClick(
+      editor.view,
+      editor.state.doc.nodeAt(chip!.pos),
+      chip!.pos,
+      clickAt(editor, 110)
+    )
+
+    expect(handled).toBe(true)
+    expect(editor.state.selection.empty).toBe(true)
+    expect(editor.state.selection.from).toBe(chip!.pos + chip!.size)
+
+    editor.commands.insertContent('ABC')
+
+    expect(wikiLinkCount(editor)).toBe(1)
+    expect(editor.state.doc.textContent).toBe('См. ABC')
+  })
+
+  it('Ctrl+клик не перехватывается — переход по ссылке остаётся за обработчиком редактора', () => {
+    const editor = createEditor('См. [[note|Имя]]')
+    const chip = chipAt(editor)
+    expect(chip).toBeTruthy()
+    stubChipRect(editor)
+    editor.commands.setTextSelection(1)
+
+    const handled = handleWikiLinkChipClick(
+      editor.view,
+      editor.state.doc.nodeAt(chip!.pos),
+      chip!.pos,
+      clickAt(editor, 140, { ctrlKey: true })
+    )
+
+    expect(handled).toBe(false)
+    expect(editor.state.selection.from).toBe(1)
+  })
+
+  it('Shift+клик не перехватывается — расширение выделения остаётся за ProseMirror', () => {
+    const editor = createEditor('См. [[note|Имя]]')
+    const chip = chipAt(editor)
+    expect(chip).toBeTruthy()
+    stubChipRect(editor)
+    editor.commands.setTextSelection(1)
+
+    const handled = handleWikiLinkChipClick(
+      editor.view,
+      editor.state.doc.nodeAt(chip!.pos),
+      chip!.pos,
+      clickAt(editor, 140, { shiftKey: true })
+    )
+
+    expect(handled).toBe(false)
+    expect(editor.state.selection.from).toBe(1)
+  })
+
+  it('read-only — клик не перехватывается', () => {
+    const editor = createEditor('См. [[note|Имя]]')
+    const chip = chipAt(editor)
+    expect(chip).toBeTruthy()
+    stubChipRect(editor)
+    editor.setEditable(false)
+    editor.commands.setTextSelection(1)
+
+    const handled = handleWikiLinkChipClick(
+      editor.view,
+      editor.state.doc.nodeAt(chip!.pos),
+      chip!.pos,
+      clickAt(editor, 140)
+    )
+
+    expect(handled).toBe(false)
+    expect(editor.state.selection.from).toBe(1)
+  })
+
+  it('клик не по капсуле не перехватывается', () => {
+    const editor = createEditor('См. [[note|Имя]]')
+    const chip = chipAt(editor)
+    expect(chip).toBeTruthy()
+    editor.commands.setTextSelection(1)
+
+    const textNode = editor.state.doc.firstChild?.firstChild
+    const handled = handleWikiLinkChipClick(editor.view, textNode ?? null, 1, clickAt(editor, 140))
+
+    expect(handled).toBe(false)
+    expect(editor.state.selection.from).toBe(1)
+  })
+
+  it('обработчик подключён в цепочку handleClickOn редактора', () => {
+    const editor = createEditor('См. [[note|Имя]]')
+    const chip = chipAt(editor)
+    expect(chip).toBeTruthy()
+    stubChipRect(editor)
+
+    const node = editor.state.doc.nodeAt(chip!.pos)
+    const handled = editor.view.someProp('handleClickOn', (handler) =>
+      handler(editor.view, chip!.pos + 1, node!, chip!.pos, clickAt(editor, 140), true)
+    )
+
+    expect(handled).toBe(true)
+    expect(editor.state.selection.from).toBe(chip!.pos + chip!.size)
+  })
+})
+
+describe('WikiLink: каретка у капсулы (виджет-декорация)', () => {
+  interface ChipInfo {
+    pos: number
+    size: number
+  }
+
+  function chipAt(editor: Editor): ChipInfo | null {
+    let found: ChipInfo | null = null
+    editor.state.doc.descendants((node, pos) => {
+      if (node.type.name === 'wikiLink') found = { pos, size: node.nodeSize }
+    })
+    return found
+  }
+
+  function caretCount(editor: Editor): number {
+    return editor.view.dom.querySelectorAll('.wiki-link-caret').length
+  }
+
+  function caretEl(editor: Editor): Element | null {
+    return editor.view.dom.querySelector('.wiki-link-caret')
+  }
+
+  /** Рядом с contenteditable=false капсулой PM вставляет нулевой хак
+   *  `<img class="ProseMirror-separator">` (Chrome) — пропускаем его. */
+  function nextSignificant(el: Element | null): Element | null {
+    let node = el?.nextElementSibling ?? null
+    while (node && node.classList.contains('ProseMirror-separator')) {
+      node = node.nextElementSibling
+    }
+    return node
+  }
+
+  function prevSignificant(el: Element | null): Element | null {
+    let node = el?.previousElementSibling ?? null
+    while (node && node.classList.contains('ProseMirror-separator')) {
+      node = node.previousElementSibling
+    }
+    return node
+  }
+
+  it('курсор после капсулы в конце абзаца — каретка сразу после неё', () => {
+    const editor = createEditor('См. [[note|Имя]]')
+    const chip = chipAt(editor)
+    expect(chip).toBeTruthy()
+    editor.commands.setTextSelection(chip!.pos + chip!.size)
+
+    expect(caretCount(editor)).toBe(1)
+    expect(prevSignificant(caretEl(editor))?.classList.contains('wiki-link-chip')).toBe(true)
+  })
+
+  it('курсор в конце обычного текста — каретки нет, доверяем браузеру', () => {
+    const editor = createEditor('обычный текст')
+    editor.commands.setTextSelection(editor.state.doc.content.size - 1)
+
+    expect(caretCount(editor)).toBe(0)
+  })
+
+  it('курсор между текстом и капсулой — каретки нет (граница текстовая)', () => {
+    const editor = createEditor('См. [[note|Имя]]')
+    const chip = chipAt(editor)
+    expect(chip).toBeTruthy()
+    editor.commands.setTextSelection(chip!.pos)
+
+    expect(caretCount(editor)).toBe(0)
+  })
+
+  it('капсула в начале абзаца, курсор перед ней — каретка перед капсулой', () => {
+    const editor = createEditor('[[note|Имя]] хвост')
+    const chip = chipAt(editor)
+    expect(chip).toBeTruthy()
+    editor.commands.setTextSelection(chip!.pos)
+
+    expect(caretCount(editor)).toBe(1)
+    expect(nextSignificant(caretEl(editor))?.classList.contains('wiki-link-chip')).toBe(true)
+  })
+
+  it('капсула в конце абзаца, курсор после неё — каретка на месте, набор текста её снимает', () => {
+    const editor = createEditor('[[note|Имя]]')
+    const chip = chipAt(editor)
+    expect(chip).toBeTruthy()
+    editor.commands.setTextSelection(chip!.pos + chip!.size)
+    expect(caretCount(editor)).toBe(1)
+
+    editor.commands.insertContent('X')
+
+    expect(caretCount(editor)).toBe(0)
+    expect(editor.state.doc.textContent).toBe('X')
+  })
+
+  it('read-only — каретка не рисуется', () => {
+    const editor = createEditor('См. [[note|Имя]]')
+    const chip = chipAt(editor)
+    expect(chip).toBeTruthy()
+    editor.setEditable(false)
+    editor.commands.setTextSelection(chip!.pos + chip!.size)
+
+    expect(caretCount(editor)).toBe(0)
+  })
+
+  it('выделение (не схлопнутое) — каретка не рисуется', () => {
+    const editor = createEditor('См. [[note|Имя]]')
+    const chip = chipAt(editor)
+    expect(chip).toBeTruthy()
+    editor.commands.setTextSelection(chip!.pos, chip!.pos + chip!.size)
+
+    expect(caretCount(editor)).toBe(0)
   })
 })
 

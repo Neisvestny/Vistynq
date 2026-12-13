@@ -419,6 +419,46 @@ watch([() => props.noteCandidates, () => props.canvasId], () => syncLinkStatuses
 </style>
 
 <style>
+/* Собственная каретка у капсулы-ссылки: Chrome не рисует нативную каретку
+   на границе элементов рядом с contenteditable=false капсулой (конец строки
+   после капсулы, начало строки перед ней). Виджет-декорация .wiki-link-caret
+   рисует полоску курсора, а нативная каретка в этот момент скрывается. */
+.note-editor__prose:has(.wiki-link-caret) {
+  caret-color: transparent;
+}
+
+.wiki-link-caret {
+  display: inline-block;
+  width: 0;
+  height: 1.15em;
+  position: relative;
+  vertical-align: -0.25em;
+  pointer-events: none;
+}
+
+.wiki-link-caret::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  width: 1px;
+  background: currentColor;
+  animation: wiki-link-caret-blink 1.1s step-end infinite;
+}
+
+@keyframes wiki-link-caret-blink {
+  50% {
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .wiki-link-caret::before {
+    animation: none;
+  }
+}
+
 /* Common faint styling for syntax decorations — shown on every line in edit mode. */
 .markdown-editor:not(.markdown-editor--readonly)
   .note-editor__prose

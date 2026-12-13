@@ -229,8 +229,8 @@ describe('smartBackspace: границы инлайн-маркеров', () => {
   })
 })
 
-describe('smartBackspace: распаковка [[wikilink]]', () => {
-  it('бэкспейс после капсулы → текст с курсором перед ]]', () => {
+describe('smartBackspace: удаление [[wikilink]] одним нажатием', () => {
+  it('бэкспейс после капсулы удаляет её целиком, не распаковывая в текст', () => {
     const editor = createEditor('[[note]]')
     const chip = wikiNodes(editor)[0]
     expect(chip).toBeTruthy()
@@ -238,11 +238,11 @@ describe('smartBackspace: распаковка [[wikilink]]', () => {
 
     expect(backspace(editor)).toBe(true)
     expect(wikiNodes(editor)).toHaveLength(0)
-    expect(editor.state.doc.textContent).toBe('[[note]]')
-    expect(editor.state.selection.from).toBe(chip.pos + 6)
+    expect(editor.state.doc.textContent).toBe('')
+    expect(editor.state.selection.from).toBe(chip.pos)
   })
 
-  it('капсула с подписью распаковывается в [[цель|имя]]', () => {
+  it('капсула с подписью удаляется целиком, сырой [[цель|имя]] не появляется', () => {
     const editor = createEditor('[[uuid-1|Имя заметки]]')
     const chip = wikiNodes(editor)[0]
     expect(chip).toBeTruthy()
@@ -250,8 +250,20 @@ describe('smartBackspace: распаковка [[wikilink]]', () => {
 
     expect(backspace(editor)).toBe(true)
     expect(wikiNodes(editor)).toHaveLength(0)
-    expect(editor.state.doc.textContent).toBe('[[uuid-1|Имя заметки]]')
-    expect(editor.state.selection.from).toBe(chip.pos + 20)
+    expect(editor.state.doc.textContent).toBe('')
+    expect(editor.state.selection.from).toBe(chip.pos)
+  })
+
+  it('текст перед капсулой сохраняется, курсор встаёт на место капсулы', () => {
+    const editor = createEditor('См. [[note]]')
+    const chip = wikiNodes(editor)[0]
+    expect(chip).toBeTruthy()
+    editor.commands.setTextSelection(chip.pos + chip.size)
+
+    expect(backspace(editor)).toBe(true)
+    expect(wikiNodes(editor)).toHaveLength(0)
+    expect(editor.state.doc.textContent).toBe('См. ')
+    expect(editor.state.selection.from).toBe(chip.pos)
   })
 
   it('бэкспейс перед капсулой — дефолтное поведение', () => {
